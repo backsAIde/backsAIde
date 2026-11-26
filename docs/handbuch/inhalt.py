@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Inhalt des backsAIde-Handbuchs 8.2.3 (Deutsch), Plattform-Teil.
+"""Inhalt des backsAIde-Handbuchs 8.2.5 (Deutsch), Plattform-Teil.
 Plattformen: PI (Raspberry Pi 4 über Windows-PC), LX (Linux-Server / Cloud), MAC (Mac als Server), MS (Windows-Server).
 Diese Datei enthält die Kapitel rund um Installation und Betrieb (Einleitung, Begriffe, Vorbereitung, Installation,
 Webserver, Heimnetz, Erste Anmeldung, Datensicherung, Updates, Entfernen, Hilfe, Rechtliches). Die Kapitel zur
@@ -7,7 +7,7 @@ Benutzung kommen aus kap_arbeiten.py (Arbeiten mit Notizen) und kap_team_claude.
 kapitel(pf) setzt alles zusammen. Grundlage ist docs/ANLEITUNG.md und das, was die Installer wirklich tun.
 inhalt_nas.py nutzt einige Kapitel und Bausteine von hier (Fassung LX) mit gezielten Ersetzungen."""
 
-VERSION = '8.2.3'
+VERSION = '8.2.5'
 STAND = '26.11.2026'
 COPYRIGHT = 'Copyright (C) 2026 Timo Käpplinger, Hagenbach. Freie Software unter der AGPL-3.0-or-later.'
 

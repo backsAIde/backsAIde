@@ -583,7 +583,12 @@ export function events(c: Call, vaultId: string, filtered = false): void {
   const { req, res, service } = c;
   const sid = cookie(req, 'bsa_session');
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-  const send = (rev: number): void => void res.write(`data: ${JSON.stringify({ rev })}\n\n`);
+  // 8.2.5: a write after the end threw an unhandled error and stopped the server; an ended stream takes nothing more.
+  res.on('error', () => undefined);
+  const write = (s: string): void => {
+    if (!res.writableEnded && !res.destroyed) res.write(s);
+  };
+  const send = (rev: number): void => write(`data: ${JSON.stringify({ rev })}\n\n`);
   const store = service.vaults.store(vaultId);
   send(filtered ? service.notes.visibleRevision(c.principal, vaultId, 0) : store.revision);
   const off = filtered
@@ -600,12 +605,19 @@ export function events(c: Call, vaultId: string, filtered = false): void {
     ? service.chat.attach({
         principal: c.principal,
         vaultId,
-        send: (event, data) => void res.write(`event: ${event}\ndata: ${data}\n\n`),
+        send: (event, data) => write(`event: ${event}\ndata: ${data}\n\n`),
         end: () => {
           if (ended) return;
           ended = true;
+          done();
           res.end();
         },
+      })
+    : () => undefined;
+  // 8.2.4: the person's own Vorgänge changed (a cockpit session runs): only that, no content, not to Claude.
+  const offVorgaenge = filtered && !c.principal.claude
+    ? service.onVorgaenge((userId) => {
+        if (userId === c.principal.userId) write('event: vorgaenge\ndata: {}\n\n');
       })
     : () => undefined;
   const fromCookie = sid !== undefined && !req.headers.authorization && service.webSession(sid, false) !== null;
@@ -613,17 +625,18 @@ export function events(c: Call, vaultId: string, filtered = false): void {
     // A stream opened with a key ends when that key is revoked (review 6.1, L4).
     const w = fromCookie ? service.webSession(sid, false) : service.tokens().some((t) => t.id === c.session.tokenId) ? true : null;
     if (w === null || w === 'idle') {
-      offChat();
+      done();
       res.end();
       return;
     }
-    res.write(': keep-alive\n\n');
+    write(': keep-alive\n\n');
   }, HEARTBEAT_MS);
-  const done = (): void => {
+  function done(): void {
     off();
     offChat();
+    offVorgaenge();
     clearInterval(beat);
-  };
+  }
   req.on('close', done);
   res.on('close', done);
 }

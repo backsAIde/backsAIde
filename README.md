@@ -8,6 +8,22 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>8.2.5</b> (26.11.2026): Fehler aus dem Handy-Video behoben, Server robuster</summary>
+
+8.2.5 enthält alle Änderungen von 8.2.4 (8.2.4 wurde nicht veröffentlicht).
+
+- Android-App: Das Logo erscheint wieder auf der Anmeldeseite und oben in der App.
+- Android-App: Die Zurück-Taste führt zur Notizliste, statt die App zu schließen, auch wenn keine Notiz offen ist.
+- Handy: Die Tabs stehen in einer eigenen Zeile, das Kreuz zum Schließen ist nicht mehr vom Menü „⋯“ verdeckt. Die
+  Statuszeile einer Notiz liegt nicht mehr über der Formatierleiste und zeigt kein „0 Wörter“ mehr beim Öffnen.
+- Agenten-Cockpit: Eine laufende Claude-Sitzung erscheint nach wenigen Sekunden unter „Vorgänge“, nicht erst nach
+  bis zu 30 Sekunden. Lange Sitzungen bremsen den Server dabei nicht aus (wichtig auf dem Raspberry Pi).
+- Server: Ein beendeter Live-Kanal kann den Server nicht mehr abstürzen lassen. Mehrere offene Tresore laden die
+  Vorgänge nur einmal neu.
+
+</details>
+
+<details>
 <summary><b>8.2.3</b> (26.11.2026): Claude nutzt backsAIde besser, Installations-Skill, besser lesbar</summary>
 
 - Claude bekommt beim Verbinden eine kurze Gebrauchsanweisung des Servers: Tresore wählen, erst lesen, ergänzen statt

@@ -456,12 +456,14 @@ export function App() {
   // The Android back key on a page other than the notes leads back to them (the work area handles its own steps).
   useEffect(() => {
     if (page === 'notes') return;
-    window.__bsaBack = () => {
+    const back = (): boolean => {
       setPage('notes');
       return true;
     };
+    window.__bsaBack = back;
+    // Only clear the own handler: the work area sets its handler in the same commit, before this cleanup runs.
     return () => {
-      window.__bsaBack = undefined;
+      if (window.__bsaBack === back) window.__bsaBack = undefined;
     };
   }, [page]);
 

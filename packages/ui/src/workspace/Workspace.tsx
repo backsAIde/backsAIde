@@ -36,6 +36,7 @@ import { ExtHost } from '../ext/host.js';
 import { Reader } from '../app/speech.js';
 import { ExtSidebar, ExtViewFrame, useHost } from '../ext/components.js';
 import { composed, extractedText, snippetCss } from './tools65.js';
+import { backStep } from './back.js';
 import {
   applyLayout, currentLayout, DEFAULT_GRAPH, DEFAULT_LEFT, DEFAULT_RIGHT, flatBookmarks, loadWorkState, WorkStateSaver, writeLayout,
   type Bookmark, type GraphSettings, type Layout, type Side, type SideTab, type WorkState,
@@ -779,27 +780,30 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
     return () => window.removeEventListener('keydown', esc);
   }, [narrow, leftOpen, rightOpen]);
 
-  // The Android back key: first close a drawer, then go back in the history.
+  // The Android back key (steps in back.ts).
   useEffect(() => {
-    window.__bsaBack = () => {
-      if (palette || ask || pick || merging) {
+    const back = (): boolean => {
+      const step = backStep({ dialog: !!(palette || ask || pick || merging), narrow, leftOpen, rightOpen, listShown: left.tab === 'files', canBack: ws.canBack() });
+      if (step === 'close-dialog') {
         setPalette(null);
         setAsk(null);
         setPick(null);
         setMerging(null);
-        return true;
-      }
-      if (narrow && (leftOpen || rightOpen)) {
+      } else if (step === 'close-drawer') {
         setLeftOpen(false);
         setRightOpen(false);
-        return true;
+      } else if (step === 'history') ws.goBack();
+      else if (step === 'show-list') {
+        setLeft('files');
+        setLeftOpen(true);
       }
-      return ws.goBack();
+      return step !== 'exit';
     };
+    window.__bsaBack = back;
     return () => {
-      window.__bsaBack = undefined;
+      if (window.__bsaBack === back) window.__bsaBack = undefined;
     };
-  }, [palette, ask, pick, merging, narrow, leftOpen, rightOpen]);
+  }, [palette, ask, pick, merging, narrow, leftOpen, rightOpen, left.tab]);
 
   const leftTabLabel: Record<LeftTab, string> = { files: t('Dateien'), search: t('Suche'), tags: t('Tags'), bookmarks: t('Lesezeichen'), recent: t('Zuletzt'), tasks: t('Aufgaben') };
   const unread = chat?.unread ?? 0;

@@ -123,6 +123,7 @@ export class Service {
   private staleTimer: NodeJS.Timeout | null = null;
   private unlocking: Promise<void> | null = null;
   private readonly listeners = new Set<(rev: number) => void>();
+  private readonly vorgangListeners = new Set<(userId: string) => void>();
 
   readonly operator: OperatorStore;
   /** Second factor of the owner (first admin); further users have their own (`users.mfaFor`). */
@@ -524,7 +525,9 @@ export class Service {
         this.usersInst = users;
         this.notesInst = notes;
         this.workspaceInst = new WorkspaceStore(dir, master);
-        this.vorgaengeInst = new VorgangStore(dir, master, Date.now, (id) => users.user(id) !== null);
+        this.vorgaengeInst = new VorgangStore(dir, master, Date.now, (id) => users.user(id) !== null, (id) => {
+          for (const fn of this.vorgangListeners) fn(id);
+        });
         this.extStore = await ExtStore.open(dir, master);
         this.extInst = null;
         this.queryInst = null;
@@ -729,6 +732,12 @@ export class Service {
   onChange(fn: (rev: number) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** 8.2.4: a person's Vorgänge changed (only the person's id, never content). */
+  onVorgaenge(fn: (userId: string) => void): () => void {
+    this.vorgangListeners.add(fn);
+    return () => this.vorgangListeners.delete(fn);
   }
 
   // ---- keys and devices ----

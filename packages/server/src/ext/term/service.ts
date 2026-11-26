@@ -470,6 +470,7 @@ export class TerminalService {
     s.seq += d.length;
     s.out = (s.out + d).slice(-MAX_BUFFER);
     if (s.ws && s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify({ t: 'out', d }));
+    if (s.program === 'claude') this.vorgangSync.activity(s.userId);
   }
 
   private exited(s: Session, code: number | null): void {

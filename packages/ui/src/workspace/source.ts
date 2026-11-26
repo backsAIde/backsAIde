@@ -135,10 +135,27 @@ export function onVaultSignal(vaultId: string, fn: (s: VaultSignal) => void): ()
   };
 }
 
+/** 8.2.4: the person's own Vorgänge changed (any open vault stream says so, without content). */
+const vorgaengeListeners = new Set<() => void>();
+export function onVorgaengeSignal(fn: () => void): () => void {
+  vorgaengeListeners.add(fn);
+  return () => vorgaengeListeners.delete(fn);
+}
+/** 8.2.5: every open vault stream brings the same signal; the listeners hear it once (within 300 ms). */
+let vorgaengeSoon: ReturnType<typeof setTimeout> | null = null;
+function vorgaengeChanged(): void {
+  if (vorgaengeSoon) return;
+  vorgaengeSoon = setTimeout(() => {
+    vorgaengeSoon = null;
+    for (const fn of vorgaengeListeners) fn();
+  }, 300);
+}
+
 function events(url: string, onChange: () => void, vaultId?: string): () => void {
   if (typeof EventSource === 'undefined') return () => undefined;
   const es = new EventSource(url);
   es.onmessage = () => onChange();
+  es.addEventListener('vorgaenge', vorgaengeChanged);
   if (vaultId) {
     for (const kind of ['chat', 'presence'] as const) es.addEventListener(kind, () => { for (const fn of signalListeners.get(vaultId) ?? []) fn(kind); });
     // After a reconnect (the stream ended: network, lost vault) the chat asks again.

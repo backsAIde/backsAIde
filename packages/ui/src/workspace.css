@@ -50,6 +50,13 @@ main.ws-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width
 .otab button { border: 0; background: none; min-height: 30px; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otab .x { padding: 2px 6px; color: var(--muted); }
 .note { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; height: 100%; position: relative; }
+/* 8.2.4 (phone): fixed rows for title bar, properties, content, formatting bar and status line. Placed by order, the
+   content slid into the properties row when there were none, and the status line lay on the formatting bar. */
+.note { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.note > .props { grid-row: 2; }
+.note > :not(.notebar, .props, .mobile-toolbar, .statusbar) { grid-row: 3; }
+.note > .mobile-toolbar { grid-row: 4; position: static; }
+.note > .statusbar { grid-row: 5; }
 .note.full { --line-width: 100%; }
 .notebar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .inline-title { margin: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

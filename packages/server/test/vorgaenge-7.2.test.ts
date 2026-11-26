@@ -496,6 +496,100 @@ describe('server', () => {
     assert.equal(await b.service.vorgaenge.get(b.owner.userId, U4), null);
   });
 
+  test('8.2.4: output of a running Claude terminal brings its log within seconds; nothing is read while idle', async () => {
+    const U5 = 'eeeeeeee-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    // No timed pulls (interval 0): only the activity of the terminal triggers one, 30 ms after it.
+    const sync = new CockpitSync(() => b.service.vorgaenge, () => b.service.ext.terminal.mode(), 0, undefined, undefined, undefined, 30);
+    sync.activity(b.owner.userId);
+    assert.equal(sync.running(b.owner.userId), false);
+    sync.started(b.owner.userId);
+    assert.equal(sync.running(b.owner.userId), true);
+    await writeFile(join(logDir(b.owner.userId), `${U5}.jsonl`), sampleLog().replace('Notizen aufräumen', 'Sofort sichtbar'));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(await b.service.vorgaenge.get(b.owner.userId, U5), null, 'no pull without activity');
+    for (let i = 0; i < 20; i++) sync.activity(b.owner.userId);
+    for (let i = 0; i < 50 && !(await b.service.vorgaenge.get(b.owner.userId, U5)); i++) await new Promise((r) => setTimeout(r, 20));
+    const v = await b.service.vorgaenge.get(b.owner.userId, U5);
+    assert.equal(v?.titel, 'Sofort sichtbar');
+    assert.equal(v?.laeuft, true);
+    sync.ended(b.owner.userId);
+    await sync.idle();
+    assert.equal(sync.running(b.owner.userId), false);
+    assert.equal((await b.service.vorgaenge.get(b.owner.userId, U5))?.laeuft, false);
+    assert.equal(await b.service.vorgaenge.remove(b.owner.userId, U5), true);
+  });
+
+  test('8.2.5: output reads only new and small logs; a big known log waits for the full pull at the end', async () => {
+    const U6 = 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const file = join(logDir(b.owner.userId), `${U6}.jsonl`);
+    const line = (text: string): string => `${JSON.stringify({ type: 'assistant', timestamp: '2026-11-21T10:06:00.000Z', message: { role: 'assistant', content: [{ type: 'text', text }] } })}\n`;
+    const big = sampleLog().replace('Notizen aufräumen', 'Groß') + line('x'.repeat(300 * 1024));
+    const sync = new CockpitSync(() => b.service.vorgaenge, () => b.service.ext.terminal.mode(), 0, undefined, undefined, undefined, 10);
+    sync.started(b.owner.userId);
+    await writeFile(file, big);
+    // New: taken after output although it is big.
+    sync.activity(b.owner.userId);
+    for (let i = 0; i < 50 && !(await b.service.vorgaenge.get(b.owner.userId, U6)); i++) await new Promise((r) => setTimeout(r, 20));
+    const count = (await b.service.vorgaenge.get(b.owner.userId, U6))?.eintraege.length ?? 0;
+    assert.ok(count > 0);
+    // Known and big: output does not read it again.
+    await writeFile(file, big + line('später'));
+    sync.activity(b.owner.userId);
+    await new Promise((r) => setTimeout(r, 150));
+    await sync.idle();
+    assert.equal((await b.service.vorgaenge.get(b.owner.userId, U6))?.eintraege.length, count);
+    // The end reads it in full.
+    sync.ended(b.owner.userId);
+    await sync.idle();
+    const v = await b.service.vorgaenge.get(b.owner.userId, U6);
+    assert.equal(v?.eintraege.length, count + 1);
+    assert.equal(v?.laeuft, false);
+    assert.equal(await b.service.vorgaenge.remove(b.owner.userId, U6), true);
+  });
+
+  test('8.2.4: the live channel tells only the person that their Vorgänge changed (no content); the list says when a Claude terminal runs', async () => {
+    const m = await b.member('Signal');
+    const mWeb = await b.browser(m);
+    const open = async (who: Who, v: string) => {
+      const ctl = new AbortController();
+      const res = await fetch(`${b.base}/v3/vaults/${v}/events`, { headers: { cookie: who.cookie as string }, signal: ctl.signal });
+      assert.equal(res.status, 200);
+      const got = { text: '' };
+      const reader = res.body?.getReader();
+      void (async () => {
+        try {
+          for (;;) {
+            const r = await reader!.read();
+            if (r.done) break;
+            got.text += Buffer.from(r.value).toString('utf8');
+          }
+        } catch {
+          /* aborted */
+        }
+      })();
+      return { got, stop: () => ctl.abort() };
+    };
+    const mine = await open(web, vault);
+    const theirs = await open(mWeb, b.vaultOf(m.userId));
+    await new Promise((r) => setTimeout(r, 100));
+    const id = await b.service.vorgaenge.report(b.owner.userId, { quelle: 'pc', titel: 'Geheimer Titel' });
+    for (let i = 0; i < 50 && !mine.got.text.includes('event: vorgaenge'); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.match(mine.got.text, /event: vorgaenge\ndata: \{\}\n\n/);
+    assert.doesNotMatch(mine.got.text, /Geheimer Titel/);
+    assert.doesNotMatch(theirs.got.text, /vorgaenge/);
+    mine.stop();
+    theirs.stop();
+    assert.equal(await b.service.vorgaenge.remove(b.owner.userId, id), true);
+    assert.equal((await b.call(web, 'GET', '/v3/vorgaenge')).body.cockpitLaeuft, false);
+    const term = await b.call(web, 'POST', `/v3/vaults/${vault}/ext/cockpit-test/terminal`, { program: 'claude' });
+    assert.equal(term.status, 201, JSON.stringify(term.body));
+    assert.equal((await b.call(web, 'GET', '/v3/vorgaenge')).body.cockpitLaeuft, true);
+    assert.equal((await b.call(mWeb, 'GET', '/v3/vorgaenge')).body.cockpitLaeuft, false, 'only the own terminals count');
+    assert.equal((await b.call(web, 'DELETE', `/v3/ext/terminal/${term.body.id as string}`)).status, 200);
+    await b.service.ext.terminal.vorgangSync.idle();
+    assert.equal((await b.call(web, 'GET', '/v3/vorgaenge')).body.cockpitLaeuft, false);
+  });
+
   test('review 7.2 (5): the person deletes one or all; the cockpit setting stops new readings', async () => {
     const m = await b.member('Lösch');
     const a = (await b.call(m, 'POST', '/v3/vorgaenge', { quelle: 'pc', titel: 'a' })).body.id as string;

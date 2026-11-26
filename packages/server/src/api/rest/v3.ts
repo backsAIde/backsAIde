@@ -216,7 +216,8 @@ export function v3Routes(): Route[] {
         const all = await c.service.vorgaenge.list(c.auth.userId);
         // Review 8.2 (C3): a Claude key gets the same framed text as the MCP tool, never the bare texts.
         if (c.auth.claude) return json(c.res, 200, { gerahmt: true, text: vorgaengeListeText(all) });
-        json(c.res, 200, { vorgaenge: all, ausCockpit: c.service.users.user(c.auth.userId)?.vorgaengeSync !== false, fuerClaude: c.service.users.user(c.auth.userId)?.vorgaengeClaude !== false });
+        // 8.2.4: `cockpitLaeuft` (a Claude terminal of the person runs): the list then asks again every few seconds.
+        json(c.res, 200, { vorgaenge: all, ausCockpit: c.service.users.user(c.auth.userId)?.vorgaengeSync !== false, fuerClaude: c.service.users.user(c.auth.userId)?.vorgaengeClaude !== false, cockpitLaeuft: c.service.extIfRunning?.terminal.vorgangSync.running(c.auth.userId) ?? false });
       },
     },
     {

@@ -2,7 +2,6 @@
 .pinnwand { position: relative; height: 100%; min-height: 320px; border: 1px solid var(--line, #dbd8e0); border-radius: 8px; overflow: hidden; background: var(--bg, #fdfcfd); --pw-line: #8a8a8a; --pw-card: var(--card, #fff); }
 .pinnwand.pw-embedded { height: 420px; }
 .note > .pinnwand, .note > .pw-canvas-file { grid-row: 3; min-height: 320px; }
-.note:has(> .pinnwand) > .statusbar, .note:has(> .pw-canvas-file) > .statusbar { grid-row: 4; }
 .pw-canvas-file { display: flex; flex-direction: column; min-height: 0; }
 .pw-canvas-file > .pinnwand { flex: 1; }
 .pw-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none; cursor: default;

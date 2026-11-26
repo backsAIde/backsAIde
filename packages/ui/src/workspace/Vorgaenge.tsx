@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.js';
 import { useConfirm } from '../common.js';
+import { onVorgaengeSignal } from './source.js';
 import { locale, t, ts } from '../i18n.js';
 
 /**
@@ -12,6 +13,8 @@ import { locale, t, ts } from '../i18n.js';
  */
 
 const LIST_EVERY_MS = 30_000;
+/** 8.2.4: while a Claude terminal of the person runs (the app has no live channel for the Vorgänge). */
+const LIST_RUNNING_EVERY_MS = 5_000;
 const RUNNING_EVERY_MS = 10_000;
 
 const quelleLabel = (q: VorgangKurz['quelle']): string => (q === 'cockpit' ? t('Cockpit') : q === 'pc' ? t('PC') : t('Andere'));
@@ -63,13 +66,17 @@ const errorText = (e: unknown): string => (e instanceof ApiError && e.status ===
 export function VorgaengePane({ onOpen, current, reload = 0 }: { onOpen(v: VorgangKurz): void; current?: string | null; reload?: number }) {
   const [list, setList] = useState<VorgangKurz[] | null>(null);
   const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
   const load = (): void => {
-    void api<{ vorgaenge?: VorgangKurz[] }>('GET', '/v3/vorgaenge').then((r) => {
+    void api<{ vorgaenge?: VorgangKurz[]; cockpitLaeuft?: boolean }>('GET', '/v3/vorgaenge').then((r) => {
       setList(Array.isArray(r.vorgaenge) ? r.vorgaenge : []);
+      setRunning(r.cockpitLaeuft === true);
       setError('');
     }).catch((e: unknown) => setError(errorText(e)));
   };
-  usePoll(load, LIST_EVERY_MS, [reload]);
+  usePoll(load, running ? LIST_RUNNING_EVERY_MS : LIST_EVERY_MS, [reload]);
+  // The browser hears at once when the server took a new state of a cockpit session.
+  useEffect(() => onVorgaengeSignal(load), []);
   return (
     <section class="vorgaenge" aria-label={t('Vorgänge')}>
       <div class="pane-head">
@@ -121,6 +128,7 @@ export function VorgangView({ id, onDeleted }: { id: string; onDeleted?(): void 
     }).catch((e: unknown) => setError(e instanceof ApiError && e.status === 404 ? t('Diesen Vorgang gibt es nicht (mehr).') : t('Der Vorgang konnte nicht geladen werden.'))).finally(() => setBusy(false));
   };
   usePoll(load, v?.laeuft ? RUNNING_EVERY_MS : 0, [id, v?.laeuft]);
+  useEffect(() => onVorgaengeSignal(load), [id]);
   return (
     <article class="vorgang-view pad" aria-label={t('Vorgang')} aria-busy={busy}>
       <header class="vg-head">

@@ -367,7 +367,7 @@ in einer Sandbox ohne Dateien und ohne Internet. Eine Erweiterung darf nie mehr 
   - **Agent-Knopf ✦** in der Symbolleiste links öffnet das Agenten-Cockpit mit Claude sofort (ohne Strg+P). Er ist
     nur da, wenn das Cockpit für dich in diesem Tresor eingeschaltet ist.
   - **Vorgänge** stehen in der linken Leiste unter den Notizen: jede Claude-Sitzung aus dem Cockpit (der Server
-    übernimmt sie alle 30 Sekunden von selbst) und alles, was Claude am PC als Vorgang meldet. Du siehst Quelle,
+    übernimmt sie von selbst, seit 8.2.4 wenige Sekunden nach jeder Ausgabe) und alles, was Claude am PC als Vorgang meldet. Du siehst Quelle,
     Uhrzeit, die letzten Befehle und „läuft“. Ein Klick öffnet den Verlauf zum Lesen. Die Trennlinie zwischen Notizen
     und Vorgängen kannst du ziehen. Gespeichert werden höchstens 50 Vorgänge (die ältesten fallen weg), nur auf dem
     Server und nur für dich sichtbar. Erkennbare Geheimnisse schwärzt der Server beim Speichern (private Schlüssel,

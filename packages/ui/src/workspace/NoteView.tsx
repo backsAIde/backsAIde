@@ -500,8 +500,9 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
           </span>
         )}
         <span class="backlinks-count">{tr('{n} Rückverweise', { n: ws.view.backlinks(path).length })}</span>
-        {/* 7.4.4: numbers in the person's language, with even digits so the counter does not jitter while typing. */}
-        <span class="wc" style={{ fontVariantNumeric: 'tabular-nums' }}>{tr('{w} Wörter · {c} Zeichen', { w: fmt(wc.words), c: fmt(wc.chars) })}</span>
+        {/* 7.4.4: numbers in the person's language, with even digits so the counter does not jitter while typing. 8.2.4: a
+            live note counts only once its text is there (it showed "0 Wörter" right after opening). */}
+        {(!useLive || ready) && <span class="wc" style={{ fontVariantNumeric: 'tabular-nums' }}>{tr('{w} Wörter · {c} Zeichen', { w: fmt(wc.words), c: fmt(wc.chars) })}</span>}
       </div>
       {versions && <Versions note={note} list={versions} ws={ws} onClose={() => setVersions(null)} say={actions.say} canWrite={canWrite} />}
       {confirmDelete && <Confirm text={tr('„{n}“ in den Papierkorb legen?', { n: noteName(path) })} okText={tr('In den Papierkorb')} danger onClose={() => setConfirmDelete(false)} onOk={() => {

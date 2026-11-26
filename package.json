@@ -1,6 +1,6 @@
 {
   "name": "backsaide-2",
-  "version": "8.2.3",
+  "version": "8.2.5",
   "private": true,
   "type": "module",
   "description": "backsAIde 2: one central place for all notes, synced to every device and to Claude",

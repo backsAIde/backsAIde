@@ -8,6 +8,21 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>8.2.5</b> (26.11.2026): fixes from the phone video, sturdier server</summary>
+
+8.2.5 contains all changes of 8.2.4 (8.2.4 was not published).
+
+- Android app: the logo shows again on the sign-in page and at the top of the app.
+- Android app: the back key leads to the note list instead of closing the app, also when no note is open.
+- Phone: the tabs have their own row, so the tab menu "⋯" no longer covers a close cross. A note's status line no
+  longer covers the formatting bar and no longer shows "0 words" while the note opens.
+- Agent cockpit: a running Claude session shows under "Vorgänge" within a few seconds, not after up to 30 seconds.
+  Long sessions no longer slow the server down (important on the Raspberry Pi).
+- Server: an ended live channel can no longer crash the server. Several open vaults reload the Vorgänge only once.
+
+</details>
+
+<details>
 <summary><b>8.2.3</b> (26.11.2026): Claude uses backsAIde better, installation skill, easier to read</summary>
 
 - When Claude connects, the server gives it short instructions for use: choose vaults, read first, add instead of

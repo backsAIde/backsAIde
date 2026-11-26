@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""English handbook for backsAIde 8.2.3, platform part (same structure as inhalt.py, which is the source of truth).
+"""English handbook for backsAIde 8.2.5, platform part (same structure as inhalt.py, which is the source of truth).
 Platforms: PI (Raspberry Pi 4 via a Windows PC), LX (Linux server / cloud), MAC (Mac as a server), MS (Windows server).
 The chapters on daily use come from kap_arbeiten_en.py and kap_team_claude_en.py; kapitel(pf) puts everything together.
 The program interface is English (button names here follow packages/ui/src/i18n-en.ts). The pages before sign-in
@@ -9,7 +9,7 @@ German wording is given with the English meaning in brackets. inhalt_nas.py reus
 from inhalt import (DATEN, DEFS, IIS_APPCMD, PROTOKOLL, SERVERBEFEHL, SICHERUNG, bild, checkliste, code, esc, faq, h2, h3, k, kasten,
                     p, pfeil, schritte, svg, term as _t, ul)
 
-VERSION = '8.2.3'
+VERSION = '8.2.5'
 STAND = '26 November 2026'
 COPYRIGHT = 'Copyright (C) 2026 Timo Käpplinger, Hagenbach (Germany). Free software under the AGPL-3.0-or-later.'
 

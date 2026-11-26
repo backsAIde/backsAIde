@@ -10,6 +10,23 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>8.2.5</b> (26.11.2026): correcciones del vídeo en el móvil, servidor más robusto</summary>
+
+La 8.2.5 contiene todos los cambios de la 8.2.4 (la 8.2.4 no se publicó).
+
+- App de Android: el logotipo vuelve a verse en la página de inicio de sesión y arriba en la app.
+- App de Android: la tecla atrás lleva a la lista de notas en lugar de cerrar la app, también si no hay ninguna nota
+  abierta.
+- Móvil: las pestañas tienen su propia fila, el menú «⋯» ya no tapa la cruz de cerrar. La línea de estado de una nota
+  ya no tapa la barra de formato y ya no muestra «0 palabras» al abrirla.
+- Cockpit de agentes: una sesión de Claude en curso aparece en «Vorgänge» en pocos segundos, no tras hasta 30 segundos.
+  Las sesiones largas ya no frenan el servidor (importante en la Raspberry Pi).
+- Servidor: un canal en directo terminado ya no puede hacer caer el servidor. Varias bóvedas abiertas recargan los
+  Vorgänge una sola vez.
+
+</details>
+
+<details>
 <summary><b>8.2.3</b> (26.11.2026): Claude usa mejor backsAIde, skill de instalación, mejor legibilidad</summary>
 
 - Al conectarse, Claude recibe del servidor unas breves instrucciones de uso: elegir bóvedas, leer primero, completar

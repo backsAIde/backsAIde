@@ -21,6 +21,10 @@ export const LOG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export const MAX_LOG_BYTES = 4 * 1024 * 1024;
 export const MAX_LOG_FILES = 20;
 export const SYNC_MS = 30_000;
+/** 8.2.4: after output of a running Claude terminal the log is read again this soon (at most this often). */
+export const ACTIVE_MS = 4_000;
+/** 8.2.5: a known log is read again after terminal output only below this size; bigger ones wait for the 30 s pull. */
+export const LIGHT_MAX_BYTES = 256 * 1024;
 
 export interface LogFile {
   uuid: string;
@@ -216,8 +220,13 @@ interface UserSync {
   /** When the first of the running Claude terminals started (logs changed before are not taken). */
   since: number;
   timer: NodeJS.Timeout | null;
+  /** 8.2.4: the pull after the terminal's latest output, already planned. */
+  soon: NodeJS.Timeout | null;
   chain: Promise<void>;
-  pending: boolean;
+  /** A pull is waiting; 'light' (8.2.5): only new and small logs, after terminal output. */
+  pending: false | 'light' | 'full';
+  /** 8.2.5: how long the last light pull took (ms); the next one waits ten times as long, at least `activeMs`. */
+  lastLightMs: number;
   /** uuid → size, time and state last taken, so an unchanged log is not read again. */
   seen: Map<string, string>;
   /** Review 7.2 (H1): sessions whose Vorgang the person deleted; not taken again while this sync runs. */
@@ -233,8 +242,10 @@ export interface RemoteLogs {
 }
 
 /**
- * Keeps the cockpit's Vorgänge of every person with a running Claude terminal up to date: every 30 s and once when a
- * terminal ends. The TerminalService calls `started` and `ended`; nothing here ever throws into it.
+ * Keeps the cockpit's Vorgänge of every person with a running Claude terminal up to date: every 30 s, a few seconds
+ * after the terminal printed something (8.2.4: a new session showed only after up to 30 s), and once when a terminal
+ * ends. Nothing is read while no Claude terminal of the person runs. The TerminalService calls `started`, `activity`
+ * and `ended`; nothing here ever throws into it.
  */
 export class CockpitSync {
   private readonly users = new Map<string, UserSync>();
@@ -249,20 +260,40 @@ export class CockpitSync {
     private readonly now: () => number = Date.now,
     private readonly enabled: (userId: string) => boolean = () => true,
     private readonly remote?: RemoteLogs,
+    private readonly activeMs = ACTIVE_MS,
   ) {}
+
+  /** A Claude terminal of the person runs now (the Vorgänge list then asks the server more often). */
+  running(userId: string): boolean {
+    return (this.users.get(userId)?.running ?? 0) > 0;
+  }
+
+  /**
+   * 8.2.4: a Claude terminal of the person printed something: read its log soon (once per `activeMs`). 8.2.5: only a
+   * light pull (new sessions and small logs), and never more often than ten times the last one took.
+   */
+  activity(userId: string): void {
+    const u = this.users.get(userId);
+    if (!u || u.running === 0 || u.soon || this.activeMs <= 0) return;
+    u.soon = setTimeout(() => {
+      u.soon = null;
+      this.queue(userId, 'light');
+    }, Math.max(this.activeMs, 10 * u.lastLightMs));
+    u.soon.unref();
+  }
 
   started(userId: string, place: 'server' | 'rechner' = 'server'): void {
     if (this.dropped.has(userId)) return;
     let u = this.users.get(userId);
     if (!u) {
-      u = { running: 0, since: this.now(), timer: null, chain: Promise.resolve(), pending: false, seen: new Map(), blocked: new Set(), places: new Set() };
+      u = { running: 0, since: this.now(), timer: null, soon: null, chain: Promise.resolve(), pending: false, lastLightMs: 0, seen: new Map(), blocked: new Set(), places: new Set() };
       this.users.set(userId, u);
     }
     if (u.running === 0) u.since = Math.min(u.since, this.now());
     u.places.add(place);
     u.running++;
     if (!u.timer && this.intervalMs > 0) {
-      u.timer = setInterval(() => this.queue(userId, false), this.intervalMs);
+      u.timer = setInterval(() => this.queue(userId, 'full'), this.intervalMs);
       u.timer.unref();
     }
   }
@@ -272,11 +303,8 @@ export class CockpitSync {
     if (!u) return;
     u.places.add(place);
     u.running = Math.max(0, u.running - 1);
-    if (u.running === 0 && u.timer) {
-      clearInterval(u.timer);
-      u.timer = null;
-    }
-    this.queue(userId, true);
+    if (u.running === 0) this.halt(u);
+    this.queue(userId, 'final');
   }
 
   /** Waits for the pulls under way (tests, shutdown). */
@@ -289,8 +317,7 @@ export class CockpitSync {
     this.dropped.add(userId);
     const u = this.users.get(userId);
     if (!u) return;
-    if (u.timer) clearInterval(u.timer);
-    u.timer = null;
+    this.halt(u);
     u.running = 0;
     await u.chain;
     this.users.delete(userId);
@@ -311,21 +338,35 @@ export class CockpitSync {
 
   /** Server stops: no more timed pulls. */
   stop(): void {
-    for (const u of this.users.values()) {
-      if (u.timer) clearInterval(u.timer);
-      u.timer = null;
-    }
+    for (const u of this.users.values()) this.halt(u);
   }
 
-  /** A timed pull is skipped while one is waiting; the last one after an end always runs. */
-  private queue(userId: string, final: boolean): void {
+  private halt(u: UserSync): void {
+    if (u.timer) clearInterval(u.timer);
+    if (u.soon) clearTimeout(u.soon);
+    u.timer = null;
+    u.soon = null;
+  }
+
+  /**
+   * A pull is skipped while one is waiting (a waiting light one becomes a full one if a full one is asked for); the last
+   * one after an end always runs, in full.
+   */
+  private queue(userId: string, kind: 'light' | 'full' | 'final'): void {
     const u = this.users.get(userId);
-    if (!u || (!final && u.pending)) return;
-    u.pending = true;
+    if (!u) return;
+    if (kind !== 'final' && u.pending) {
+      if (kind === 'full') u.pending = 'full';
+      return;
+    }
+    u.pending = kind === 'light' ? 'light' : 'full';
     u.chain = u.chain
       .then(async () => {
+        const light = kind !== 'final' && u.pending === 'light';
         u.pending = false;
-        await this.pull(userId, u);
+        const t0 = Date.now();
+        await this.pull(userId, u, light);
+        if (light) u.lastLightMs = Date.now() - t0;
       })
       .catch(() => undefined)
       .then(() => {
@@ -333,7 +374,8 @@ export class CockpitSync {
       });
   }
 
-  private async pull(userId: string, u: UserSync): Promise<void> {
+  /** `light` (8.2.5): only logs not taken yet and known ones below LIGHT_MAX_BYTES; the rest waits for a full pull. */
+  private async pull(userId: string, u: UserSync, light = false): Promise<void> {
     if (this.dropped.has(userId) || !this.enabled(userId)) return;
     const laeuft = u.running > 0;
     const mode = this.mode();
@@ -348,6 +390,9 @@ export class CockpitSync {
       for (const f of files) {
         const key = `${f.size}:${f.mtime}:${laeuft ? 1 : 0}`;
         if (u.blocked.has(f.uuid) || u.seen.get(f.uuid) === key) continue;
+        if (light && u.seen.has(f.uuid) && f.size >= LIGHT_MAX_BYTES) continue;
+        // 8.2.5: parsing a big log blocks the event loop; others get their turn between files.
+        await new Promise((r) => setImmediate(r));
         const parsed = parseClaudeLog(await src.get(f.uuid), f.size > MAX_LOG_BYTES);
         if (parsed) await this.store().sync(userId, f.uuid, { ...parsed, laeuft });
         u.seen.set(f.uuid, key);

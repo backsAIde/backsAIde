@@ -10,6 +10,23 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>8.2.5</b> (26.11.2026) : corrections issues de la vidéo sur téléphone, serveur plus robuste</summary>
+
+La 8.2.5 contient toutes les modifications de la 8.2.4 (la 8.2.4 n'a pas été publiée).
+
+- Application Android : le logo s'affiche de nouveau sur la page de connexion et en haut de l'application.
+- Application Android : la touche retour ramène à la liste des notes au lieu de fermer l'application, même quand
+  aucune note n'est ouverte.
+- Téléphone : les onglets ont leur propre ligne, le menu « ⋯ » ne cache plus la croix de fermeture. La ligne d'état
+  d'une note ne recouvre plus la barre de mise en forme et n'affiche plus « 0 mots » à l'ouverture.
+- Cockpit des agents : une session Claude en cours apparaît sous « Vorgänge » en quelques secondes, et non plus
+  après jusqu'à 30 secondes. Les longues sessions ne ralentissent plus le serveur (important sur le Raspberry Pi).
+- Serveur : un canal en direct terminé ne peut plus faire planter le serveur. Plusieurs coffres ouverts ne
+  rechargent les Vorgänge qu'une seule fois.
+
+</details>
+
+<details>
 <summary><b>8.2.3</b> (26.11.2026) : Claude utilise mieux backsAIde, skill d'installation, meilleure lisibilité</summary>
 
 - À la connexion, Claude reçoit du serveur un court mode d'emploi : choisir les coffres, lire d'abord, compléter au

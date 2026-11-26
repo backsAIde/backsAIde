@@ -52,3 +52,10 @@
 @media (max-width: 700px) {
   .shell > .banners { max-height: 33vh; overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* 8.2.4 (demo video, phone): with ten buttons in one row the tabs had about 90 px, the second tab's close cross slid
+   under the "⋯" of the tab group and a tap opened the menu instead of closing the tab. On a phone the tabs get their own
+   row below the buttons. */
+.ws.narrow .tabbar { flex-wrap: wrap; row-gap: 2px; }
+.ws.narrow .tabs-open { order: 1; flex: 1 0 100%; }
+.ws.narrow .tabs-open:empty { display: none; }

@@ -8,6 +8,43 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [8.2.5] – 26.11.2026
+
+Enthält 8.2.4 (8.2.4 wurde gebaut, aber nicht veröffentlicht). Behebt drei Funde der unabhängigen Prüfung von 8.2.4.
+
+### Behoben
+- Vorgänge aus dem Cockpit: Solange ein Claude-Terminal etwas ausgab, las der Server alle 4 s bis zu drei geänderte
+  Protokolle neu (je bis 4 MiB) und wertete sie im Hauptfaden aus (auf dem Pi rund 1 s je Protokoll, der Server stand
+  dabei für alle). Nach einer Ausgabe liest er jetzt nur neue Sitzungen und bekannte Protokolle unter 256 KiB; größere
+  kommen mit dem 30-s-Takt und beim Ende des Terminals. Der Abstand wächst mit der Dauer des letzten Lesens (mindestens
+  4 s, sonst das Zehnfache), zwischen zwei Protokollen kommen andere Anfragen dran.
+- Live-Kanal eines Tresors: Endete der Strom (Herzschlag nach Abmeldung, Chat-Recht entzogen) und kam im selben Moment
+  eine Vorgangs- oder Chat-Meldung, schrieb der Server in den beendeten Strom; der unbehandelte Fehler beendete den
+  ganzen Server. Ein beendeter Strom nimmt nichts mehr an, die Abmeldung der Zuhörer kommt vor dem Ende.
+- Oberfläche: Mit mehreren offenen Tresoren lud jede Vorgangs-Meldung die Liste mehrfach; jetzt einmal (gebündelt
+  innerhalb von 300 ms).
+- Handy: Zurück ohne offene Notiz und mit geschlossener Seitenleiste schloss die App; jetzt zeigt es die Notizliste.
+
+## [8.2.4] – 26.11.2026
+
+### Behoben
+- Android-App: Logo und Symbol (SVG) wurden als unbekannter Dateityp ausgeliefert und erschienen als kaputtes Bild auf
+  der Anmeldeseite und in der Kopfzeile. Die App kennt jetzt alle Dateitypen der Oberfläche (SVG, WebP, JSON, ICO …).
+- Android-App: Die Zurück-Taste in der ersten geöffneten Notiz schloss die App. Jetzt zeigt sie die Notizliste; erst
+  aus der Liste heraus schließt Zurück die App. Nach dem Besuch einer anderen Seite (Einstellungen) ging die
+  Zurück-Behandlung der Notizen verloren; behoben.
+- Handy: Der Knopf „⋯“ der Tab-Gruppe lag auf dem Schließen-Kreuz des zweiten Tabs. Auf schmalen Bildschirmen stehen
+  die Tabs jetzt in einer eigenen Zeile unter den Knöpfen.
+- Handy: Die Statuszeile einer Notiz („Rückverweise · Wörter · Zeichen“, „Live“) lag über der Formatierleiste. Die
+  Notiz hat jetzt feste Zeilen für Titel, Eigenschaften, Inhalt, Formatierleiste und Statuszeile. Eine Live-Notiz
+  zeigt Wörter und Zeichen erst, wenn ihr Text da ist (vorher kurz „0 Wörter“).
+
+### Geändert
+- Vorgänge: Eine laufende Cockpit-Sitzung erscheint nach wenigen Sekunden (vorher bis zu 30 s). Der Server liest das
+  Protokoll höchstens alle 4 s, wenn das Claude-Terminal etwas ausgibt, und sagt den eigenen Seiten über den
+  bestehenden Live-Kanal, dass sich die Vorgänge geändert haben (ohne Inhalt). Die Liste fragt alle 5 s nach, solange
+  ein Claude-Terminal der Person läuft (die App hat keinen Live-Kanal), sonst wie bisher alle 30 s.
+
 ## [8.2.3] – 26.11.2026
 
 ### Neu

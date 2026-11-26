@@ -322,9 +322,22 @@ public class MainActivity extends Activity implements Bridge.Host {
         return type != null && (type.matches("image/(png|jpeg|gif|webp)") || type.equals("application/pdf"));
     }
 
+    /** Types of the files of the bundled UI by extension. The answer carries nosniff, so an unknown type breaks the file
+     *  (8.2.4: logo.svg and icon.svg were served as octet-stream and showed as broken pictures). */
+    static final HashMap<String, String> ASSET_TYPES = new HashMap<>();
+    static {
+        String[] t = {
+            "js", "text/javascript", "css", "text/css", "html", "text/html", "md", "text/plain", "txt", "text/plain",
+            "json", "application/json", "webmanifest", "application/manifest+json", "png", "image/png", "svg", "image/svg+xml",
+            "webp", "image/webp", "jpg", "image/jpeg", "ico", "image/x-icon", "woff2", "font/woff2", "woff", "font/woff",
+        };
+        for (int i = 0; i < t.length; i += 2) ASSET_TYPES.put(t[i], t[i + 1]);
+    }
+
     /** Type of a file of the bundled UI (6.5: fonts of the math view, the PDF worker). */
     static String assetMime(String p) {
-        return p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : p.endsWith(".html") ? "text/html" : p.endsWith(".png") ? "image/png" : p.endsWith(".md") ? "text/plain" : p.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
+        String type = ASSET_TYPES.get(p.substring(p.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT));
+        return type != null ? type : "application/octet-stream";
     }
 
     // ------------------------------------------------------------------ lifecycle

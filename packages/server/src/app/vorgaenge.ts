@@ -192,6 +192,8 @@ export class VorgangStore {
     private readonly master: Buffer,
     private readonly now: () => number = Date.now,
     private readonly exists: (userId: string) => boolean = () => true,
+    /** 8.2.4: the person's Vorgänge changed (the live channel tells the person's pages; no content). */
+    private readonly changed: (userId: string) => void = () => undefined,
   ) {}
 
   private mustExist(userId: string): void {
@@ -332,6 +334,7 @@ export class VorgangStore {
       if (!list.some((x) => x.id === id)) return false;
       await this.writeJson(userId, 'index.bin', 'index', list.filter((x) => x.id !== id));
       await rm(join(this.dir(userId), `v-${id}.bin`), { force: true });
+      this.changed(userId);
       return true;
     });
   }
@@ -342,6 +345,7 @@ export class VorgangStore {
     return this.locked(userId, async () => {
       const ids = (await this.index(userId)).map((r) => r.id);
       await rm(this.dir(userId), { recursive: true, force: true });
+      this.changed(userId);
       return ids;
     });
   }
@@ -356,6 +360,7 @@ export class VorgangStore {
     next = next.filter((x) => !gone.includes(x));
     await this.writeJson(userId, 'index.bin', 'index', next);
     await Promise.all(gone.map((g) => rm(join(this.dir(userId), `v-${g.id}.bin`), { force: true })));
+    this.changed(userId);
   }
 
   /** A user was deleted: their Vorgänge go. */
