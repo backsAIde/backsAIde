@@ -1,0 +1,20 @@
+# backsAIde 8.2 (review C2): keeps the address sets of the agent port filter current (own global addresses, the global
+# IPv6 networks of the home network, the router's public IPv4 address), at every address or route change and every
+# 10 minutes. Installed as /etc/systemd/system/backsaide-agents-addr.service by install-agenten-cockpit.sh.
+# Without IPv6 the IPv6 sets stay empty; the cockpit never waits for this service.
+[Unit]
+Description=backsAIde agent sandbox port filter: address sets
+After=backsaide-agents-net.service network.target
+PartOf=backsaide-agents-net.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/backsaide-agents-addr watch
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

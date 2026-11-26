@@ -1,0 +1,25 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.claude/
+.demo-data/
+packages/ui/dist-types/
+packages/ui/dist-web/
+packages/android/app/src/main/assets/
+packages/android/build-manual/
+dist/
+_sicherung/
+docs/handbuch/_*.html
+
+# CONTEXTOS:START
+# Derived caches and journals; regenerate with `contextos compile`.
+.agents/compiled/
+.agents/.contextos/
+# CONTEXTOS:END
+packages/ui/bundle-size.json
+packages/ui/e2e/.state.json
+packages/ui/e2e/test-results/
+packages/ui/test-results/
+packages/ui/e2e/screenshots/
+packages/extensions/dist-types/
+__pycache__/

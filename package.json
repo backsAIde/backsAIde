@@ -1,0 +1,78 @@
+{
+  "name": "backsaide-2",
+  "version": "8.2.3",
+  "private": true,
+  "type": "module",
+  "description": "backsAIde 2: one central place for all notes, synced to every device and to Claude",
+  "license": "AGPL-3.0-or-later",
+  "author": "Timo Käpplinger <info@backsaide.de>",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "lint": "eslint packages",
+    "test": "node --import ./scripts/test-register.mjs --test \"packages/*/test/**/*.test.ts\" && node --import ./scripts/test-register.mjs --test --test-concurrency=1 \"packages/server/test/perf/*.perf.ts\"",
+    "check": "npm run build:ui && npm run typecheck && npm run lint && npm test",
+    "build:ui": "node scripts/embed-legal.mjs && node scripts/build-ui.mjs",
+    "build:apk": "node scripts/build-apk.mjs",
+    "embed:apk": "node scripts/embed-apk.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "build:installers": "node scripts/build-server-installers.mjs",
+    "build:nas": "node scripts/build-nas.mjs",
+    "release": "npm run build:ui && npm run build:apk && npm run embed:apk && npm run build:server",
+    "start": "node --import tsx packages/server/src/main.ts",
+    "test:e2e": "playwright test -c packages/ui/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/katex": "0.16.8",
+    "@types/mailparser": "3.9.0",
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "8.0.2",
+    "@types/sanitize-html": "2.16.2",
+    "@types/smtp-server": "3.5.13",
+    "@types/ws": "8.18.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.14.0",
+    "happy-dom": "21.0.4",
+    "hoodiecrow-imap": "3.3.1",
+    "jsqr": "1.4.0",
+    "smtp-server": "3.21.7",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-markdown": "6.5.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
+    "@lezer/highlight": "1.2.5",
+    "@lezer/markdown": "1.8.1",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "katex": "0.18.11",
+    "lib0": "0.2.120",
+    "mermaid": "12.2.0",
+    "pdfjs-dist": "6.5.438",
+    "preact": "^11.2.0",
+    "qrcode-generator": "2.0.4",
+    "quickjs-emscripten-core": "0.32.0",
+    "ws": "8.23.0",
+    "y-codemirror.next": "0.3.6",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  },
+  "overrides": {
+    "yjs": "13.6.33",
+    "lib0": "0.2.120"
+  }
+}

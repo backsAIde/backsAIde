@@ -1,0 +1,174 @@
+# backsAIde
+
+[Deutsch](README.md) · [English](README.en.md) · **Français** · [Español](README.es.md)
+
+L'application et les manuels sont disponibles en allemand et en anglais.
+
+Ton propre serveur de notes : toutes tes notes au même endroit, chiffrées sur ton propre appareil, synchronisées avec
+le navigateur, l'application mobile et les assistants IA. Logiciel libre sous licence AGPL-3.0-or-later.
+
+## Nouveau dans cette version
+
+<details open>
+<summary><b>8.2.3</b> (26.11.2026) : Claude utilise mieux backsAIde, skill d'installation, meilleure lisibilité</summary>
+
+- À la connexion, Claude reçoit du serveur un court mode d'emploi : choisir les coffres, lire d'abord, compléter au
+  lieu de remplacer, requêtes, Vorgänge (journal de travail commun), skills, traiter les mails comme un contenu
+  externe, envoyer seulement sur demande. Valable pour chaque connexion Claude, sans rien installer.
+- Skill d'installation `backsaide-installieren` dans chaque paquet : Claude te guide pour l'installation, le serveur
+  web, la vérification, la mise à jour et la désinstallation. Le code de configuration et les clés, tu les saisis
+  toujours toi-même.
+- L'administration affiche l'identifiant de chaque personne (pour configurer le cockpit des agents).
+- Thème clair : les dossiers mail, la liste des mails et les Vorgänge sont de nouveau bien lisibles.
+- Manuels en allemand et en anglais entièrement renouvelés, pour toutes les plateformes.
+
+</details>
+
+<details>
+<summary><b>8.2.2</b> (26.11.2026) : Désinstalleur</summary>
+
+- Désinstalleur pour le Mac. Le désinstalleur Linux nettoie complètement le Raspberry Pi et laisse en place un
+  réglage nginx encore utilisé, pour que nginx continue de démarrer.
+
+</details>
+
+<details>
+<summary><b>8.2.1</b> (26.11.2026) : Interrupteur Bash sur le PC</summary>
+
+- Agent PC : élément de menu « Claude darf Befehle ausführen (Bash) » (Claude may run commands (Bash)) dans l'icône
+  en bas à droite, sans nouveau couplage.
+
+</details>
+
+<details>
+<summary><b>8.2.0</b> (25.11.2026) : Fonctions mail complètes pour Claude, contrôle de sécurité</summary>
+
+- Dans les boîtes mail que tu partages, Claude peut marquer, déplacer, mettre à la corbeille, enregistrer comme note,
+  lire les pièces jointes et envoyer. L'envoi attend ton clic, sauf si tu l'autorises expressément pour une boîte mail.
+- Renommer et déplacer des dossiers entiers ; renouveler la clé principale.
+- Contrôle de sécurité complet avec contre-vérification indépendante : nouveau code 2FA pour les nouvelles clés
+  Claude et les couplages, protection contre les sites tiers, nouvelles clés utilisateur lors du blocage d'un
+  appareil, secret de proxy contre les fausses adresses d'expéditeur, verrouillage réseau plus strict pour le cockpit
+  des agents.
+
+</details>
+
+<details>
+<summary><b>8.1</b> (25.11.2026) : Module e-mail</summary>
+
+- Lire, répondre, transférer et enregistrer comme note tes propres boîtes mail (par exemple AOL, GMX, mail.de).
+
+</details>
+
+<details>
+<summary><b>8.0</b> (25.11.2026) : Noyau et modules</summary>
+
+- 14 modules à activer et désactiver (l'admin les autorise, chaque personne choisit pour elle-même), suggestions de
+  démarrage après la configuration, d'autres serveurs MCP pour Claude dans le cockpit des agents.
+
+</details>
+
+Toutes les versions : [`CHANGELOG.md`](CHANGELOG.md), détails de chaque version dans
+[`docs/versionen/`](docs/versionen/).
+
+## Qu'est-ce que backsAIde ?
+
+backsAIde est un serveur auto-hébergé pour des notes au format Markdown. Il fonctionne sur un Raspberry Pi, un serveur
+Linux, un NAS, un Mac ou un ordinateur Windows. Tu ouvres tes notes dans le navigateur ou dans l'application Android ;
+plusieurs personnes peuvent écrire en même temps dans la même note. L'utilisation s'inspire de logiciels de notes
+connus ; le code est entièrement un code propre.
+
+**Aucune télémétrie :** le programme n'envoie de lui-même aucune donnée au titulaire des droits ni à des tiers. Tes
+notes restent sur ton serveur.
+
+## Fonctions (état 8.2)
+
+- **Plusieurs utilisateurs et coffres :** admins et membres, coffres personnels et partagés, rôles (propriétaire,
+  éditeur, lecteur) et exceptions par dossier ou par note. Chaque coffre a sa propre clé ; les notes sont stockées
+  chiffrées sur le disque.
+- **Connexion sans mot de passe :** clé d'accès (passkey) par appareil, connexion à deux facteurs, clés de secours,
+  couplage de nouveaux appareils par code ou code QR.
+- **Éditeur :** aperçu en direct, vue source et vue lecture, liens wiki, intégrations, callouts, tâches, tableaux,
+  propriétés, formules (KaTeX), diagrammes (Mermaid), affichage PDF.
+- **Collaboration en temps réel :** écriture simultanée sans copies de conflit (Yjs), affichage de présence, versions
+  et corbeille.
+- **Espace de travail :** onglets et groupes d'onglets, graphe, rétroliens, plan, signets, calendrier, tableau
+  d'affichage (JSON Canvas), vues de base de données (`.base`), recherche avec opérateurs, modèles et notes
+  quotidiennes.
+- **Modules :** noyau plus 14 modules à activer et désactiver, par exemple e-mail, cockpit des agents, agent PC,
+  skills, extensions. Désactiver ne supprime jamais de données.
+- **E-mail :** lire et répondre à tes propres boîtes mail, enregistrer comme note ; Claude seulement dans les boîtes
+  mail que tu partages.
+- **Connexion IA (MCP) :** avec ton autorisation, Claude ou un autre assistant lit et écrit des notes, utilise
+  requêtes, tâches, skills et Vorgänge (journal de travail commun). Droits par coffre et par dossier. Ce que
+  l'assistant lit est transmis à son fournisseur.
+- **Cockpit des agents :** Claude Code dans le navigateur et sur le téléphone, chaque personne dans son propre espace
+  isolé (Linux et Raspberry Pi).
+- **Agent PC :** Claude travaille sur ton propre PC Windows et se signale à backsAIde ; des commandes seulement si tu
+  les autorises sur le PC.
+- **Import et export :** import depuis Obsidian, Evernote, Notion, Joplin, Google Keep et d'autres programmes. Export
+  en ZIP Markdown, Word et Excel, déménagement d'un coffre entier.
+- **Application Android :** même interface que dans le navigateur, copie hors ligne avec synchronisation ultérieure.
+- **Exploitation :** HTTPS avec Let's Encrypt ou certificat de réseau domestique, sauvegarde quotidienne,
+  restauration dans le navigateur, mises à jour signées, désinstalleurs pour toutes les plateformes.
+
+## Installation
+
+Paquets prêts à l'emploi : [Releases](https://github.com/backsAIde/backsAIde/releases). Chaque paquet contient un
+manuel en PDF et le skill `backsaide-installieren`, avec lequel Claude te guide pendant l'installation.
+
+| Plateforme | Dossier | Remarque |
+| --- | --- | --- |
+| Raspberry Pi 4 (configuré depuis le PC Windows) | `installer/windows`, `installer/pi` | écrit la carte mémoire et configure le Pi |
+| Linux (Debian, Ubuntu ; x64 et arm64) | `installer/linux` | aussi pour les serveurs cloud |
+| NAS avec Docker | `installer/nas` | guide `ANLEITUNG-NAS.md`, en anglais `NAS-GUIDE-EN.md` |
+| Mac | `installer/mac` | macOS 12 ou plus récent |
+| Windows comme serveur | `installer/windows-server` | |
+
+Depuis le code source (Node.js 22.13 ou plus récent) :
+
+```
+npm ci
+npm run check         # build UI, type check, lint, tests
+npm start             # start a development server
+npm run build:server  # build the server bundle into dist/
+```
+
+Documentation pour les développeurs : `docs/ENTWICKLUNG.md`.
+
+## Licence
+
+Copyright (C) 2026 Timo Käpplinger.
+
+backsAIde est un logiciel libre : tu peux l'utiliser, le partager et le modifier selon les termes de la GNU Affero
+General Public License, version 3 ou (à ton choix) toute version ultérieure, à titre privé comme professionnel et
+sans frais. Texte de la licence : `LICENSE.txt`, mention de droit d'auteur : `NOTICE`, licences des composants tiers :
+`LIZENZEN.md`. Quiconque propose une version modifiée sur un réseau doit en proposer le code source aux utilisateurs
+(AGPL section 13). Quiconque modifie backsAIde règle pour cela `SOURCE_URL` dans `packages/core/src/index.ts` sur son
+propre dépôt ; c'est là que pointent les liens vers le code source dans l'application et sur la page `/download`.
+
+Timo Käpplinger utilise le nom backsAIde pour le projet original. Merci de diffuser les versions modifiées sous un
+autre nom ; cela ne limite pas les droits accordés par l'AGPL.
+
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi et les autres noms cités ici
+sont des marques de leurs titulaires. Ils ne sont cités qu'à titre descriptif (par exemple comme source d'import) ;
+backsAIde n'a aucun lien avec eux.
+
+**Aucune garantie :** backsAIde est fourni gratuitement et sans garantie, dans la mesure permise par la loi (AGPL
+sections 15 et 16). La responsabilité légale pour faute intentionnelle et négligence grave, pour les atteintes à la
+vie, au corps ou à la santé et selon la loi allemande sur la responsabilité du fait des produits
+(Produkthaftungsgesetz) reste inchangée.
+
+**Aucune promesse de support :** il n'y a pas de support garanti. Les mises à jour paraissent de façon volontaire,
+sans engagement.
+
+## Participer et sécurité
+
+- Contributions : `CONTRIBUTING.md` (Developer Certificate of Origin, règle de la salle blanche).
+- Merci de signaler les failles de sécurité de façon confidentielle : `SECURITY.md`.
+- Protection des données du logiciel : `DATENSCHUTZ.md`. Mentions légales : `IMPRESSUM.md`.
+- Tu utilises backsAIde dans une association ou une entreprise ? Dis-le-nous volontiers à info@backsaide.de.
+  Facultatif, rien n'est signalé automatiquement.
+
+Les anciennes versions jusqu'à 6.x sont conservées en lecture seule dans l'archive ; seule la version 8.x est encore
+développée.

@@ -1,0 +1,393 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { LEGAL_TEXT_VERSION } from '../operator.js';
+import type { Service } from '../service.js';
+import { newId } from '../users/directory.js';
+import type { Application, CommunitySettings, CommunityStore, ConsentRecord, Outcome, OutcomeKind } from '../storage/community.js';
+
+/**
+ * 7.5 "Bewerbung mit Freigabe" (community, no e-mail). Off by default; an admin switches it on. A person applies on a
+ * public page with a name (required), an optional short message and an optional contact, and must tick the consent box
+ * (the server checks it again and records the exact text, its version and SHA-256, and the time). The person gets a
+ * private status link (a long random token, only its hash is stored): there they see the status, can withdraw (the
+ * application is deleted at once) and, once accepted, pick up their pairing code exactly once; the existing pairing
+ * and the mandatory second factor follow.
+ *
+ * Data minimisation: no IP address is stored (the rate limits count senders in memory only, as a peppered hash); the
+ * name, message and contact exist only while the application is open. A decision deletes them: on acceptance the name
+ * becomes the account's display name and the consent record moves to the account (kept while the account exists); on
+ * rejection, expiry (30 days undecided) or withdrawal nothing personal stays, only an outcome entry (day, text
+ * version, outcome), kept one year. A decided application keeps a stub without personal data for 30 days, so the status
+ * link can still say "angenommen"/"abgelehnt".
+ */
+
+export const CONSENT_TEXT = {
+  de: 'Ich mache diese Angaben freiwillig und willige ein, dass der Betreiber sie zur Prüfung meiner Bewerbung speichert.',
+  en: 'I give this information voluntarily and consent to the operator storing it to review my application.',
+} as const;
+
+/** 7.5.0 (owner, legal review): applicants confirm they are at least 16 (Art. 8 DSGVO; consent of a child). */
+export const AGE_TEXT = {
+  de: 'Ich bin mindestens 16 Jahre alt.',
+  en: 'I am at least 16 years old.',
+} as const;
+
+export const APPLY_MAX = { name: 80, message: 1000, contact: 200, intro: 500 } as const;
+/** Undecided applications are deleted after this time. */
+export const APPLY_OPEN_DAYS = 30;
+/** A decided application's stub (status only, no personal data) is kept this long for the status link. */
+export const APPLY_STUB_DAYS = 30;
+/** The anonymous outcome entries are kept this long. */
+export const APPLY_OUTCOME_DAYS = 365;
+
+export interface ApplyLimits {
+  /** Applications one sender may send per hour (every try counts). */
+  perSenderHour: number;
+  /** Applications the server takes per day in total. */
+  perDay: number;
+  /** Open applications at most. */
+  maxOpen: number;
+  /** Wrong status links one sender may try per hour. */
+  statusPerSenderHour: number;
+}
+
+export const DEFAULT_APPLY_LIMITS: ApplyLimits = { perSenderHour: 5, perDay: 50, maxOpen: 200, statusPerSenderHour: 30 };
+
+export type ApplyErrorCode = 'unavailable' | 'off' | 'invalid' | 'consent' | 'age' | 'consent_changed' | 'rate' | 'full' | 'not_found' | 'not_open' | 'not_accepted' | 'picked_up' | 'gone' | 'account_active' | 'codes';
+
+export class ApplyError extends Error {
+  constructor(
+    readonly code: ApplyErrorCode,
+    readonly field?: string,
+  ) {
+    super(`application ${code}${field ? ` (${field})` : ''}`);
+  }
+}
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+/** Senders kept in memory per rate map (7.5.1). */
+export const SENDERS_MAX = 10_000;
+
+const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
+export const consentHash = (lang: 'de' | 'en'): string => sha256(CONSENT_TEXT[lang]);
+const tokenHash = (token: string): string => sha256(`bsa-apply:${token}`);
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Control characters (newlines only where allowed), bidi controls, invisible marks and lone surrogates. */
+const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/;
+const INVISIBLE = /[­؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿￹-￻]/;
+const SURROGATE = /\p{Cs}/u;
+
+/**
+ * A text field of the form: a string, NFC, trimmed, at most `max` characters, newlines only when `multiline` (then
+ * `\r\n` becomes `\n`), never control or bidi characters. Refused, never bent (the person sees what is wrong).
+ * Returns '' for a missing optional field.
+ */
+export function cleanApplyText(v: unknown, field: string, max: number, opts: { required?: boolean; multiline?: boolean } = {}): string {
+  if (v === undefined || v === null || v === '') {
+    if (opts.required) throw new ApplyError('invalid', field);
+    return '';
+  }
+  if (typeof v !== 'string' || v.length > max * 4) throw new ApplyError('invalid', field);
+  const s = v.normalize('NFC').replace(/\r\n?/g, '\n').trim();
+  if (SURROGATE.test(s) || CONTROL.test(s) || INVISIBLE.test(s) || (!opts.multiline && s.includes('\n'))) throw new ApplyError('invalid', field);
+  if ([...s].length > max) throw new ApplyError('invalid', field);
+  if (opts.required && !s) throw new ApplyError('invalid', field);
+  return s;
+}
+
+const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+export interface PublicApplyInfo {
+  available: boolean;
+  reason?: 'locked' | 'off';
+  intro?: string;
+  consent?: { version: string; de: { text: string; sha256: string }; en: { text: string; sha256: string }; age: { de: string; en: string } };
+  max?: typeof APPLY_MAX;
+}
+
+export interface ApplyStatusView {
+  status: 'eingegangen' | 'angenommen' | 'abgelehnt';
+  name?: string;
+  eingegangen: string;
+  entschieden?: string;
+  /** Accepted and the pairing code not picked up yet. */
+  abholbar: boolean;
+  abgeholt: boolean;
+  /** The person can withdraw here (open, rejected, or accepted without a device yet). */
+  zurueckziehbar: boolean;
+}
+
+export interface AdminApplication {
+  id: string;
+  name: string;
+  message: string;
+  contact: string;
+  createdAt: string;
+  consent: { at: string; version: string; lang: 'de' | 'en'; sha256: string } | null;
+}
+
+export class ApplicationService {
+  readonly limits: ApplyLimits = { ...DEFAULT_APPLY_LIMITS };
+  private readonly pepper = randomBytes(16);
+  /** Tries per sender (peppered hash) and the times of stored applications: memory only, never on disk. */
+  private readonly tries = new Map<string, number[]>();
+  private readonly statusFails = new Map<string, number[]>();
+  private taken: number[] = [];
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly service: Service,
+    private readonly store: CommunityStore,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /** One change at a time (two admins deciding at once, a person withdrawing meanwhile). */
+  private serial<T>(fn: () => Promise<T> | T): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  get settings(): CommunitySettings {
+    return this.store.settings;
+  }
+
+  setSettings(v: { enabled?: unknown; intro?: unknown }): CommunitySettings {
+    const cur = this.store.settings;
+    if (v.enabled !== undefined && typeof v.enabled !== 'boolean') throw new ApplyError('invalid', 'enabled');
+    const next: CommunitySettings = {
+      enabled: v.enabled === undefined ? cur.enabled : (v.enabled as boolean),
+      intro: v.intro === undefined ? cur.intro : cleanApplyText(v.intro, 'intro', APPLY_MAX.intro, { multiline: true }),
+    };
+    this.store.saveSettings(next);
+    return next;
+  }
+
+  publicInfo(): PublicApplyInfo {
+    const s = this.store.settings;
+    if (!s.enabled) return { available: false, reason: 'off' };
+    return {
+      available: true,
+      intro: s.intro,
+      consent: { version: LEGAL_TEXT_VERSION, de: { text: CONSENT_TEXT.de, sha256: consentHash('de') }, en: { text: CONSENT_TEXT.en, sha256: consentHash('en') }, age: { de: AGE_TEXT.de, en: AGE_TEXT.en } },
+      max: APPLY_MAX,
+    };
+  }
+
+  private senderKey(sender: string): string {
+    return createHash('sha256').update(this.pepper).update(sender).digest('hex');
+  }
+
+  /** Room for one more sender in a map of try times (at most SENDERS_MAX): senders without a try in the last hour go first. */
+  private static room(m: Map<string, number[]>, t: number): boolean {
+    if (m.size < SENDERS_MAX) return true;
+    for (const [k, v] of m) if (!v.some((x) => x > t - HOUR)) m.delete(k);
+    return m.size < SENDERS_MAX;
+  }
+
+  private static within(list: number[] | undefined, since: number): number[] {
+    return (list ?? []).filter((t) => t > since);
+  }
+
+  /** Takes an application. Returns the token of the private status link (shown once). */
+  apply(body: Record<string, unknown>, sender: string): Promise<{ token: string }> {
+    return this.serial(() => {
+      if (!this.store.settings.enabled) throw new ApplyError('off');
+      const t = this.now();
+      const key = this.senderKey(sender);
+      const mine = ApplicationService.within(this.tries.get(key), t - HOUR);
+      if (mine.length >= this.limits.perSenderHour) throw new ApplyError('rate');
+      // Bounded memory (7.5.1): expired senders go; while all of them are still counting a new sender waits (an
+      // active limit is never reset to make room).
+      if (!this.tries.has(key) && !ApplicationService.room(this.tries, t)) throw new ApplyError('rate');
+      mine.push(t);
+      this.tries.set(key, mine);
+      // Honeypot: a field people never see; a program that fills every field is refused.
+      if (body.website !== undefined && body.website !== '') throw new ApplyError('invalid', 'website');
+      const name = cleanApplyText(body.name, 'name', APPLY_MAX.name, { required: true });
+      const message = cleanApplyText(body.message, 'message', APPLY_MAX.message, { multiline: true });
+      const contact = cleanApplyText(body.contact, 'contact', APPLY_MAX.contact);
+      if (body.consent !== true) throw new ApplyError('consent');
+      if (body.age16 !== true) throw new ApplyError('age');
+      const lang = body.consentHash === consentHash('de') ? 'de' : body.consentHash === consentHash('en') ? 'en' : null;
+      // The page showed another text (an older version): the person must see the current one first.
+      if (!lang) throw new ApplyError('consent_changed');
+      this.taken = this.taken.filter((x) => x > t - DAY);
+      if (this.taken.length >= this.limits.perDay) throw new ApplyError('rate');
+      if (this.store.applications().filter((a) => a.status === 'eingegangen').length >= this.limits.maxOpen) throw new ApplyError('full');
+      const token = randomBytes(32).toString('base64url');
+      const consent: ConsentRecord = { at: new Date(t).toISOString(), text: CONSENT_TEXT[lang], lang, version: LEGAL_TEXT_VERSION, sha256: consentHash(lang), age: { text: AGE_TEXT[lang], sha256: sha256(AGE_TEXT[lang]) } };
+      const a: Application = { id: newId(), tokenHash: tokenHash(token), createdAt: t, status: 'eingegangen', name, ...(message ? { message } : {}), ...(contact ? { contact } : {}), consent };
+      this.store.change({ put: [a] });
+      this.taken.push(t);
+      return { token };
+    });
+  }
+
+  /** The application of a status link; wrong tokens count per sender (a token cannot be guessed, this only slows scans). */
+  private byToken(token: unknown, sender: string): Application {
+    const t = this.now();
+    const key = this.senderKey(sender);
+    const fails = ApplicationService.within(this.statusFails.get(key), t - HOUR);
+    if (fails.length >= this.limits.statusPerSenderHour) throw new ApplyError('rate');
+    const a = typeof token === 'string' && TOKEN.test(token) ? this.store.byTokenHash(tokenHash(token)) : null;
+    if (!a) {
+      // Pruned like the tries (7.5.1): bounded, without resetting a sender that is still counting.
+      if (!this.statusFails.has(key) && !ApplicationService.room(this.statusFails, t)) throw new ApplyError('rate');
+      fails.push(t);
+      this.statusFails.set(key, fails);
+      throw new ApplyError('not_found');
+    }
+    return a;
+  }
+
+  private view(a: Application): ApplyStatusView {
+    const user = a.userId ? this.service.users.user(a.userId) : null;
+    const noDevice = user !== null && this.service.users.devicesOf(user.id).length === 0;
+    return {
+      status: a.status,
+      ...(a.status === 'eingegangen' && a.name ? { name: a.name } : {}),
+      eingegangen: day(a.createdAt),
+      ...(a.decidedAt ? { entschieden: day(a.decidedAt) } : {}),
+      abholbar: a.status === 'angenommen' && !a.pickedUp && noDevice,
+      abgeholt: a.status === 'angenommen' && a.pickedUp === true,
+      zurueckziehbar: a.status !== 'angenommen' || noDevice,
+    };
+  }
+
+  status(token: unknown, sender: string): ApplyStatusView {
+    return this.view(this.byToken(token, sender));
+  }
+
+  /**
+   * Withdraws through the status link: an open or rejected application is deleted at once. After acceptance, as long
+   * as the person has no device yet, the new account goes too (they never used it); afterwards it is a matter for the
+   * account (the operator deletes it).
+   */
+  withdraw(token: unknown, sender: string): Promise<void> {
+    return this.serial(async () => {
+      const a = this.byToken(token, sender);
+      if (a.status === 'angenommen' && a.userId) {
+        const user = this.service.users.user(a.userId);
+        if (user && this.service.users.devicesOf(user.id).length > 0) throw new ApplyError('account_active');
+        if (user) await this.service.deleteUser(user.id);
+        this.store.change({ remove: [a.id] });
+        return;
+      }
+      const outcome = a.status === 'eingegangen' ? [this.outcome('zurueckgezogen', a)] : [];
+      this.store.change({ remove: [a.id], outcomes: outcome });
+    });
+  }
+
+  /** The pairing code of an accepted person, exactly once (valid 10 minutes, like every pairing code). */
+  pickup(token: unknown, sender: string): Promise<{ code: string; expiresAt: number }> {
+    return this.serial(async () => {
+      const a = this.byToken(token, sender);
+      if (a.status !== 'angenommen' || !a.userId) throw new ApplyError('not_accepted');
+      if (a.pickedUp) throw new ApplyError('picked_up');
+      const user = this.service.users.user(a.userId);
+      if (!user) throw new ApplyError('gone');
+      if (this.service.users.devicesOf(user.id).length > 0) throw new ApplyError('picked_up');
+      // Marked first: a second request can never get a second code, whatever happens after.
+      this.store.change({ put: [{ ...a, pickedUp: true }] });
+      try {
+        return await this.service.pairings.create(user.id, true);
+      } catch {
+        this.store.change({ put: [{ ...a, pickedUp: false }] });
+        throw new ApplyError('codes');
+      }
+    });
+  }
+
+  // ---- admins ----
+
+  list(): { open: AdminApplication[]; outcomes: Record<OutcomeKind, number> } {
+    const open = this.store.applications().filter((a) => a.status === 'eingegangen').sort((x, y) => x.createdAt - y.createdAt);
+    const counts: Record<OutcomeKind, number> = { angenommen: 0, abgelehnt: 0, abgelaufen: 0, zurueckgezogen: 0 };
+    for (const o of this.store.outcomes()) if (o.outcome in counts) counts[o.outcome] += 1;
+    return {
+      open: open.map((a) => ({
+        id: a.id,
+        name: a.name ?? '',
+        message: a.message ?? '',
+        contact: a.contact ?? '',
+        createdAt: new Date(a.createdAt).toISOString(),
+        consent: a.consent ? { at: a.consent.at, version: a.consent.version, lang: a.consent.lang, sha256: a.consent.sha256, age: a.consent.age !== undefined } : null,
+      })),
+      outcomes: counts,
+    };
+  }
+
+  openCount(): number {
+    return this.store.applications().filter((a) => a.status === 'eingegangen').length;
+  }
+
+  /**
+   * Accepts: makes the person a member (the member limit applies; then the application stays open), with a personal
+   * vault, and moves the consent record to the account. The personal data of the application is deleted; a stub
+   * remains for the status link, where the person picks up the pairing code.
+   */
+  accept(id: string): Promise<{ userId: string; name: string }> {
+    return this.serial(async () => {
+      const a = this.store.application(id);
+      if (!a) throw new ApplyError('not_found');
+      if (a.status !== 'eingegangen' || !a.name) throw new ApplyError('not_open');
+      const user = await this.service.users.create(a.name, 'member');
+      try {
+        await this.service.vaults.create('Notizen', 'personal', user.id);
+        if (a.consent) {
+          const consent = a.consent;
+          await this.service.users.directory.update((s) => {
+            const u = s.users.find((x) => x.id === user.id);
+            if (u) u.einwilligung = { ...consent };
+          });
+        }
+      } catch (e) {
+        await this.service.deleteUser(user.id).catch(() => undefined);
+        throw e;
+      }
+      const t = this.now();
+      this.store.change({ put: [{ id: a.id, tokenHash: a.tokenHash, createdAt: a.createdAt, status: 'angenommen', decidedAt: t, userId: user.id }], outcomes: [this.outcome('angenommen', a)] });
+      return { userId: user.id, name: user.name };
+    });
+  }
+
+  /** Rejects: the personal data is deleted at once; the status link says "abgelehnt" for 30 days. */
+  reject(id: string): Promise<void> {
+    return this.serial(() => {
+      const a = this.store.application(id);
+      if (!a) throw new ApplyError('not_found');
+      if (a.status !== 'eingegangen') throw new ApplyError('not_open');
+      this.store.change({ put: [{ id: a.id, tokenHash: a.tokenHash, createdAt: a.createdAt, status: 'abgelehnt', decidedAt: this.now() }], outcomes: [this.outcome('abgelehnt', a)] });
+    });
+  }
+
+  /**
+   * The retention (at the start and hourly): undecided applications after 30 days, stubs 30 days after the decision,
+   * outcome entries after a year. Returns how many applications went.
+   */
+  purge(now: number = this.now()): Promise<number> {
+    return this.serial(() => {
+      const expired: Application[] = [];
+      const stubs: string[] = [];
+      for (const a of this.store.applications()) {
+        if (a.status === 'eingegangen' && a.createdAt < now - APPLY_OPEN_DAYS * DAY) expired.push(a);
+        else if (a.status !== 'eingegangen' && (a.decidedAt ?? a.createdAt) < now - APPLY_STUB_DAYS * DAY) stubs.push(a.id);
+      }
+      const oldDay = day(now - APPLY_OUTCOME_DAYS * DAY);
+      const dropOutcomes = this.store.outcomes().filter((o) => o.day < oldDay).map((o) => o.id);
+      if (expired.length + stubs.length + dropOutcomes.length === 0) return 0;
+      this.store.change({ remove: [...expired.map((a) => a.id), ...stubs], outcomes: expired.map((a) => this.outcome('abgelaufen', a, now)), dropOutcomes });
+      return expired.length + stubs.length;
+    });
+  }
+
+  private outcome(kind: OutcomeKind, a: Application, at: number = this.now()): Outcome {
+    return { id: newId(), day: day(at), textVersion: a.consent?.version ?? LEGAL_TEXT_VERSION, outcome: kind };
+  }
+
+  close(): void {
+    this.store.close();
+  }
+}

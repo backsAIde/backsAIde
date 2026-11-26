@@ -1,0 +1,18 @@
+{
+  "id": "aufgaben",
+  "name": "Aufgaben",
+  "version": "1.0.0",
+  "author": "backsAIde",
+  "minAppVersion": "6.9.0",
+  "description": "Aufgaben mit Fälligkeit (📅), Start (🛫), geplantem Tag (⏳) und Wiederholung (🔁). Erledigen einer wiederkehrenden Aufgabe legt die nächste an. Der Codeblock „aufgaben“ sammelt Aufgaben aus dem ganzen Tresor.",
+  "entries": { "ui": "ui.js", "server": "server.js" },
+  "permissions": ["notes:read:/", "notes:write:/", "index:read", "ui:command", "ui:codeblock", "editor:decorate"],
+  "contributes": {
+    "commands": [{ "id": "erledigen", "title": "Aufgabe erledigen oder wieder öffnen", "editor": true, "menu": ["editor"] }],
+    "codeBlocks": ["aufgaben"],
+    "decorations": true,
+    "completions": { "triggers": ["📅", "🛫", "⏳", "🔁"] },
+    "mcp": [{ "name": "faellig", "description": "Offene Aufgaben, die bis heute fällig sind (Pfad, Zeile, Text, Fälligkeit)." }],
+    "cli": [{ "name": "faellig", "description": "Offene Aufgaben, die bis heute fällig sind." }]
+  }
+}

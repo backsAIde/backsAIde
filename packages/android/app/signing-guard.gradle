@@ -1,0 +1,13 @@
+// Decides whether a release build may be signed. Applied by build.gradle; tested by packages/server/test/gradle-guard.test.ts.
+// Returns null when the build may go on, else the reason (German, shown to the person building).
+// A release needs BACKSAIDE_KEYSTORE: not empty, an existing file, and not the public development key from the repository.
+// Only BSA_ALLOW_DEV_SIGNING=1 (exactly) allows a local test build with the public key.
+ext.bsaSigningProblem = { Map<String, String> env, File publicKeystore ->
+    if (env.get('BSA_ALLOW_DEV_SIGNING') == '1') return null
+    def ks = env.get('BACKSAIDE_KEYSTORE')?.trim()
+    if (!ks) return 'BACKSAIDE_KEYSTORE ist nicht gesetzt oder leer'
+    def f = file(ks)
+    if (!f.isFile()) return "BACKSAIDE_KEYSTORE zeigt auf keine vorhandene Datei (${ks})"
+    if (publicKeystore.isFile() && java.util.Arrays.equals(f.bytes, publicKeystore.bytes)) return 'BACKSAIDE_KEYSTORE ist der öffentliche Entwicklerschlüssel aus dem Repository'
+    return null
+}

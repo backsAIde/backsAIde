@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "entries": [
+    {
+      "id": "927eb3e344fc71aa",
+      "label": "Erstes Gerät",
+      "sealed": {
+        "v": 1,
+        "salt": "REep5EKk9JPNekpuCUwYEg==",
+        "blob": "oUCYEHjL3jpKcce5LfM+3+8TwTBT7tcLZJNNHv4sqqik0ZFmmzvtxfIzcMB89AEhVSPIvprfixPpxDD9"
+      },
+      "lookup": "b7W3If8LAtrtaIpL_4L885tVam8qkhiRxcRP3L3BLDA",
+      "scope": "user"
+    },
+    {
+      "id": "55a4936210bb6f31",
+      "label": "Handy",
+      "sealed": {
+        "v": 1,
+        "salt": "gNXsdFEs1u8DswPeYnlSLQ==",
+        "blob": "+aWCv/FBJu3omctMFguRzx0FdwAmhz52IVXscHvnvM79oNv+lCHjWYADI65EzZLF53vzdWaniFQ6Q4Mt"
+      },
+      "named": true,
+      "check": "cUqK7X5yEHKnD61Mhz_2ipeyGOv2VZUO1cMQ372SoUs",
+      "scope": "user"
+    },
+    {
+      "id": "c90402269b0ca45c",
+      "label": "Claude 2026-11-19",
+      "sealed": {
+        "v": 1,
+        "salt": "fJEXGhChuj09wK8VCJ//kA==",
+        "blob": "xcLzpS3ltwra6Ol2Yd9TihOvOy1/58XKmQ7dzP9VLMNbXngN37EPCt9+N4UiHc/Fq9I7mF2MU9joyIQy"
+      },
+      "named": true,
+      "check": "fyWFVgkzqBEQZk2kgRmqWkohgcvd4P8JIjVMZknGqfE",
+      "scope": "user",
+      "mcp": true
+    },
+    {
+      "id": "177adc24f49af431",
+      "label": "Erikas Handy",
+      "sealed": {
+        "v": 1,
+        "salt": "9QdfZOw2IX0ACyqRndfxCA==",
+        "blob": "qtjY8JBDMPuAozqKnYfIx1jdl+TT73wO+4Bn6oNeF4KZla7aUb8VmcSSF84xu9cubk7l5Lg850895g5b"
+      },
+      "named": true,
+      "check": "rpG6ZCohfVIijTWcnrA8UFzCIEY8c7R2eAF0w5D7kew",
+      "scope": "user"
+    }
+  ],
+  "trial": "M3A3RS5Ms91y0hEu036BIriQjxHQKZrVmhrhB7CLcIYzrhQhsNi6dGM=",
+  "admins": [
+    "7qRObxkJQtfrRi613Ey4/jTOeCQF/e+UruE4Ngp8ntyi1WfXCjxEhUus/GQQNZLzf+u0SmjnCC2gschf"
+  ]
+}

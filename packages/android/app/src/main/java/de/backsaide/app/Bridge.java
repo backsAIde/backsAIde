@@ -1,0 +1,340 @@
+package de.backsaide.app;
+
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.WebView;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * The page's channel to the native side (6.3), replacing {@code addJavascriptInterface}: registered with
+ * {@code WebViewCompat.addWebMessageListener} for the app's own origin only (see {@link BridgeGate}), and every message
+ * from another origin or from a frame inside the page is dropped without an answer. Messages are JSON
+ * {@code {id, op, ...}}; the answer carries the same id. Counterpart: packages/ui/src/native.ts.
+ *
+ * Store and sync operations run one after the other (an outbox entry is never sent while it is being written);
+ * requests to the server run in parallel.
+ */
+final class Bridge implements WebViewCompat.WebMessageListener {
+    interface Host {
+        /** Pairing link of the last QR code (JSON), once. */
+        String pendingPair();
+        /** Server and pin of a fresh QR link for pairing, or null. */
+        String[] linkFor(String cleanedServer);
+        void forgetLink();
+        boolean lockOn();
+        boolean lockPossible();
+        void setLock(boolean on);
+        void signedIn();
+        void signedOut();
+        /** 6.5: "export to PDF" of a note: the system print dialog for the page (only the note shows when printing). */
+        default void print(String title) { }
+        /** 6.8: an export of the page (checked by {@link ExportFile}) into the system's "save as" dialog; false: not possible. */
+        default boolean saveFile(ExportFile f) { return false; }
+        /** 7.1: reads text aloud with an offline voice; {@link Speaker} statuses. */
+        default int speak(String text, String lang) { return Speaker.UNAVAILABLE; }
+        default void stopSpeak() { }
+    }
+
+    private final LocalStore store;
+    private final Host host;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService serial = Executors.newSingleThreadExecutor();
+    private final ExecutorService pool = Executors.newCachedThreadPool();
+    /** The main frame's reply channel, for events (the background sync brought something). */
+    private volatile JavaScriptReplyProxy events;
+
+    Bridge(LocalStore store, Host host) {
+        this.store = store;
+        this.host = host;
+    }
+
+    @Override
+    public void onPostMessage(WebView view, WebMessageCompat message, Uri sourceOrigin, boolean isMainFrame, JavaScriptReplyProxy reply) {
+        if (!BridgeGate.allowed(sourceOrigin.toString(), isMainFrame)) return;
+        String data = message.getData();
+        if (data == null || data.length() > 40 * 1024 * 1024) return;
+        events = reply;
+        JSONObject m;
+        int id;
+        String op;
+        try {
+            m = new JSONObject(data);
+            id = m.getInt("id");
+            op = m.getString("op");
+        } catch (Exception e) {
+            return;
+        }
+        // 7.1: "speak" waits for the speech engine at its first use; it must not hold up the store's queue.
+        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak");
+        (net ? pool : serial).execute(() -> {
+            JSONObject r;
+            try {
+                r = handle(op, m);
+            } catch (Exception e) {
+                r = new JSONObject();
+                try { r.put("status", 500).put("error", "internal"); } catch (Exception ignored) { /* never */ }
+            }
+            try { r.put("id", id); } catch (Exception ignored) { /* never */ }
+            String text = r.toString();
+            main.post(() -> reply.postMessage(text));
+        });
+    }
+
+    /** An event for the page ("changed", "resumed"). */
+    void event(String name) {
+        JavaScriptReplyProxy p = events;
+        if (p == null) return;
+        try {
+            String text = new JSONObject().put("event", name).toString();
+            main.post(() -> p.postMessage(text));
+        } catch (Exception ignored) { /* never */ }
+    }
+
+    private static String str(JSONObject m, String k) { return m.optString(k, ""); }
+
+    private JSONObject handle(String op, JSONObject m) throws Exception {
+        JSONObject r = new JSONObject();
+        BlockStore b = store.blocks;
+        switch (op) {
+            case "request": {
+                Net.Resp res = store.net.request(str(m, "method"), str(m, "path"), str(m, "body"));
+                return r.put("status", res.code).put("body", res.body);
+            }
+            case "sync": {
+                JSONArray f = m.optJSONArray("frames");
+                List<String> frames = new ArrayList<>();
+                if (f != null) for (int i = 0; i < f.length() && i < 64; i++) frames.add(f.getString(i));
+                Net.Resp res = store.sync.round(str(m, "vault"), str(m, "note"), m.has("epoch") ? str(m, "epoch") : null, frames);
+                return r.put("status", res.code).put("body", res.body);
+            }
+            case "get":
+                if (!BridgeGate.entry(str(m, "key"))) return r.put("error", "name");
+                return r.put("value", b.get(str(m, "key")) == null ? JSONObject.NULL : b.get(str(m, "key")));
+            case "put":
+                if (!BridgeGate.entry(str(m, "key"))) return r.put("error", "name");
+                b.put(str(m, "key"), str(m, "value"));
+                return r;
+            case "del":
+                if (!BridgeGate.entry(str(m, "key"))) return r.put("error", "name");
+                b.del(str(m, "key"));
+                return r;
+            case "append":
+                if (!BridgeGate.list(str(m, "list"))) return r.put("error", "name");
+                // One change larger than the server takes live (1 MiB, base64) is not kept: the page saves over REST then.
+                if (str(m, "value").length() > 1_500_000) return r.put("error", "too_large");
+                b.append(str(m, "list"), str(m, "value"));
+                return r;
+            case "list": {
+                if (!BridgeGate.list(str(m, "list"))) return r.put("error", "name");
+                JSONArray items = new JSONArray();
+                for (BlockStore.Item it : b.items(str(m, "list"))) items.put(it.value);
+                return r.put("items", items);
+            }
+            case "clear":
+                if (!BridgeGate.list(str(m, "list"))) return r.put("error", "name");
+                // Not while a round of this list is in flight (review 6.3, A-4).
+                synchronized (BlockSync.LOCK) { b.clear(str(m, "list")); }
+                return r;
+            case "parked": {
+                // Notes whose outbox the server refused (6.4): the page saves their text as a copy and clears them.
+                JSONArray items = new JSONArray();
+                synchronized (BlockSync.LOCK) { for (String n : store.sync.parked()) items.put(n); }
+                return r.put("items", items);
+            }
+            case "prune": {
+                // What the person may no longer read goes from the phone: a whole vault (keep missing) or the notes of a
+                // vault that are not in keep.
+                String v = str(m, "vault");
+                if (!v.matches(BlockSync.ID)) return r.put("error", "name");
+                JSONArray keep = m.optJSONArray("keep");
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                if (keep != null) for (int i = 0; i < keep.length(); i++) ids.add(keep.getString(i));
+                synchronized (BlockSync.LOCK) { store.sync.prune(v, keep == null ? null : ids); }
+                return r;
+            }
+            case "login":
+                return r.put("status", login(str(m, "server"), str(m, "token"), str(m, "code"), null, m.optBoolean("discard", false)));
+            case "pair":
+                return r.put("status", pair(str(m, "server"), str(m, "code"), m.optBoolean("discard", false)));
+            case "logout":
+                store.logout();
+                host.signedOut();
+                return r;
+            case "status": {
+                Net.Cfg c = store.config();
+                JSONObject s = new JSONObject().put("configured", c != null).put("online", store.net.online).put("pending", store.sync.pending())
+                        .put("lock", host.lockOn()).put("lockPossible", host.lockPossible()).put("revoked", store.sync.revoked);
+                return r.put("value", s.toString());
+            }
+            case "setLock":
+                host.setLock(m.optBoolean("on", true));
+                return r;
+            case "operator":
+                return r.put("value", store.operator());
+            case "setOperator":
+                if (str(m, "json").length() < 4000) store.setOperator(str(m, "json"));
+                return r;
+            case "pendingPair":
+                return r.put("value", host.pendingPair());
+            case "pendingShare":
+                // 6.6: what was shared or captured, without the pictures' bytes (those go to the server from here).
+                return r.put("value", new ShareInbox(b).meta());
+            case "shareUpload": {
+                ShareInbox.Image img = new ShareInbox(b).image(m.optInt("index", -1));
+                if (img == null) return r.put("status", 404).put("body", "{\"error\":\"not_found\"}");
+                String path = ShareInbox.uploadPath(str(m, "vault"), str(m, "folder"), ShareInbox.sha256(img.bytes));
+                if (path == null) return r.put("status", 400).put("body", "{\"error\":\"bad_path\"}");
+                Net.Resp res = store.net.upload(path, img.bytes, img.name);
+                return r.put("status", res.code).put("body", res.body);
+            }
+            case "clearShare":
+                // Only the versions the page saw (review 6.6c, R66C-6); a page without them clears everything, as before.
+                new ShareInbox(b).clear(m.has("v") ? str(m, "v") : null);
+                return r;
+            case "saveFile": {
+                // 6.8: exports (Pinnwand picture, tables, notes, Umzug packages) leave only through "save as".
+                ExportFile f = ExportFile.check(str(m, "name"), str(m, "mime"), str(m, "data"));
+                if (f == null) return r.put("status", 400).put("error", "file");
+                return r.put("status", host.saveFile(f) ? 200 : 503);
+            }
+            case "speak": {
+                // 7.1: plain text only (no SSML), at most 100000 characters, a two-letter language.
+                // Review 7.1 (finding 4): shorten first, then clean; no markup characters reach the engine.
+                String text = str(m, "text");
+                if (text.length() > 100_000) text = text.substring(0, 100_000);
+                text = text.replaceAll("[\\p{Cntrl}&&[^\\n]]|[<>&]", " ");
+                String lang = str(m, "lang").matches("[a-z]{2}") ? str(m, "lang") : "de";
+                if (text.trim().isEmpty()) return r.put("status", 400).put("error", "text");
+                return r.put("status", host.speak(text, lang));
+            }
+            case "stopSpeak":
+                host.stopSpeak();
+                return r;
+            case "print": {
+                String title = str(m, "title").replaceAll("[\\p{Cntrl}]", " ").trim();
+                host.print(title.isEmpty() ? "backsAIde" : title.substring(0, Math.min(120, title.length())));
+                return r;
+            }
+            default:
+                return r.put("status", 400).put("error", "op");
+        }
+    }
+
+    static String cleanServer(String server) {
+        String s = server == null ? "" : server.trim();
+        if (s.startsWith("http://")) s = "https://" + s.substring(7);
+        if (!s.startsWith("https://")) s = "https://" + s;
+        return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    /** The pin of an earlier sign-in to the same server ("" for a server with a public certificate). */
+    private String storedPin(String cleanedServer) {
+        Net.Cfg old = store.config();
+        return old != null && old.server.equals(cleanedServer) ? old.pin : "";
+    }
+
+    /** Status of a sign-in that would delete changes not sent yet (the page asks the person, then signs in with discard). */
+    static final int UNSENT = 470;
+
+    /**
+     * Checks server and key (with a code from the authenticator app when the server asks for one), keeps the device
+     * secret the server hands out, stores everything encrypted and starts the background sync. Statuses as
+     * {@link Net#probe}; 461 a wrong code; 470 the sign-in is for another person or server and changes made on this
+     * phone are not sent yet ({@code discard} confirms deleting them).
+     *
+     * Since 6.4 nothing of the previous sign-in is touched before the new key is checked (review 6.3b, L2). The device
+     * id and its proof belong to the installation and stay (M1); the device secret stays for the same server (the server
+     * accepts it only for the person it approved, so another person is asked for a code).
+     */
+    private int login(String server, String token, String code, String pinFromLink, boolean discard) {
+        String s = cleanServer(server);
+        String t = token.trim();
+        String pin = pinFromLink != null ? pinFromLink : storedPin(s);
+        Net.Cfg old = store.config();
+        String[] id = store.installation();
+        String keepSecret = old != null && old.server.equals(s) ? old.secret : "";
+        final String[] got = {keepSecret};
+        Net.Cfg c = new Net.Cfg(s, t, id[0], pin, keepSecret, id[1]);
+        if (!code.trim().isEmpty()) {
+            int v = Net.verify(c, code, x -> got[0] = x);
+            if (v != 200) return v == 401 ? 461 : v;
+        }
+        int status = Net.probe(c.withSecret(got[0]), x -> got[0] = x);
+        boolean renewed = false;
+        if (status == 497) {
+            // The device id is bound to another key and has no proof on the server yet (a sign-in of 6.3 that never ran
+            // with 6.4): only here a fresh device id, as 6.3 did. Kept only once the server took it (R64B-5).
+            id = store.freshInstallation();
+            renewed = true;
+            got[0] = "";
+            c = new Net.Cfg(s, t, id[0], pin, "", id[1]);
+            status = Net.probe(c, x -> got[0] = x);
+        }
+        if (status != 200 && status != 402) return status;
+        if (renewed) store.keepInstallation(id);
+        Net.Cfg ok = c.withSecret(got[0]);
+        String person = Net.userOf(ok);
+        boolean sameServer = old != null && old.server.equals(s);
+        boolean samePerson = sameServer && (old.token.equals(t) || (!person.isEmpty() && person.equals(store.user())));
+        if (!samePerson) {
+            // Another person or server: the previous data goes, but changes not sent yet only after a confirmation.
+            if (!discard && store.hasUnsent()) return UNSENT;
+            store.forgetOther();
+        }
+        store.setConfig(ok, person);
+        store.sync.revoked = false;
+        host.signedIn();
+        return status;
+    }
+
+    /** Trades a pairing code for an own key (POST /v2/pair), then signs in with it. */
+    private int pair(String server, String code, boolean discard) {
+        // Unsent changes on the phone: ask before the code is spent (the key it brings may be another person's).
+        if (!discard && store.config() != null && store.hasUnsent()) return UNSENT;
+        String s = cleanServer(server);
+        String[] link = host.linkFor(s);
+        String pin = link != null ? link[1] : storedPin(s);
+        String key;
+        try {
+            HttpURLConnection h = Pinning.open(s + "/v2/pair", pin);
+            h.setConnectTimeout(10_000);
+            h.setReadTimeout(30_000);
+            h.setRequestMethod("POST");
+            h.setUseCaches(false);
+            h.setInstanceFollowRedirects(false);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setDoOutput(true);
+            byte[] req = new JSONObject().put("code", code.trim()).put("label", "Android-App").toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream o = h.getOutputStream()) { o.write(req); }
+            int st = h.getResponseCode();
+            InputStream in = st >= 400 ? h.getErrorStream() : h.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            if (in != null) try (InputStream i = in) { byte[] chunk = new byte[4096]; int n; while ((n = i.read(chunk)) > 0 && buf.size() < 65536) buf.write(chunk, 0, n); }
+            h.disconnect();
+            if (st != 201) return st;
+            key = new JSONObject(new String(buf.toByteArray(), StandardCharsets.UTF_8)).optString("token", "");
+        } catch (Exception e) {
+            // 496: a pin was given and the server has a different key (the link is spent); 495: no pin, no public certificate.
+            boolean cert = Pinning.isCertProblem(e);
+            if (cert && !pin.isEmpty()) host.forgetLink();
+            return cert ? (pin.isEmpty() ? 495 : 496) : Net.OFFLINE;
+        }
+        if (key.isEmpty()) return Net.OFFLINE;
+        host.forgetLink();
+        return login(s, key, "", pin, discard);
+    }
+}

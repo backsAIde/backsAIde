@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'preact/hooks';
+import { api } from '../api.js';
+import { t } from '../i18n.js';
+
+/** 7.4: what the server says about the person's own computer (GET /v3/me/rechner). */
+export interface RechnerState {
+  rechner: { name: string; version: string; since: string; max: number } | null;
+  claudeStarts: 'pc' | 'server' | 'none';
+  running: number;
+}
+
+export function rechnerText(s: RechnerState | null): string {
+  if (!s) return t('Agent: Agenten-Cockpit mit Claude öffnen');
+  if (s.rechner) {
+    const n = s.running === 1 ? t('1 Sitzung') : t('{n} Sitzungen', { n: s.running });
+    return t('Agent öffnen. Dein Rechner „{name}“ ist verbunden, Claude läuft dort ({n}, höchstens {max}).', { name: s.rechner.name, n, max: s.rechner.max });
+  }
+  if (s.claudeStarts === 'server') return t('Agent öffnen. Dein Rechner ist nicht verbunden, Claude läuft auf dem Server.');
+  return t('Agent öffnen. Dein Rechner ist nicht verbunden: starte dort den backsAIde Rechner-Agenten.');
+}
+
+/** Asks the server every 20 seconds while the page is visible. */
+export function useRechner(active: boolean): RechnerState | null {
+  const [state, setState] = useState<RechnerState | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let gone = false;
+    const load = (): void => {
+      if (document.visibilityState === 'hidden') return;
+      void api('GET', '/v3/me/rechner').then((r) => { if (!gone) setState(r as unknown as RechnerState); }).catch(() => undefined);
+    };
+    load();
+    const timer = setInterval(load, 20_000);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [active]);
+  return state;
+}
+
+/** The agent button of the top bar with the status dot of the person's computer (colour and text, never colour alone). */
+export function AgentButton({ onOpen }: { onOpen(): void }) {
+  const state = useRechner(true);
+  const text = rechnerText(state);
+  const dot = state?.rechner ? 'on' : state?.claudeStarts === 'server' ? 'srv' : '';
+  return (
+    <button class="agent-btn" title={text} aria-label={text} onClick={onOpen}>
+      <span class={`dot ${dot}`} aria-hidden="true" />
+      <span class="tb-ico" aria-hidden="true">✦</span>
+      <span class="tb-label">{t('Agent')}</span>
+    </button>
+  );
+}

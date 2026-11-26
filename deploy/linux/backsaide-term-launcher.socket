@@ -1,0 +1,17 @@
+# backsAIde 8.2 (Agenten-Cockpit): the socket the server asks to start the checking helper (security review 8.2, D1).
+# Only root and the group backsaide (the server's service user) may connect. Installed by install-agenten-cockpit.sh as
+# /etc/systemd/system/backsaide-term-launcher.socket.
+[Unit]
+Description=backsAIde: terminal launcher socket (Agenten-Cockpit)
+
+[Socket]
+ListenStream=/run/backsaide-term/launcher.sock
+SocketUser=root
+SocketGroup=backsaide
+SocketMode=0660
+DirectoryMode=0755
+Accept=no
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,53 @@
+plugins { id 'com.android.application' }
+apply from: 'signing-guard.gradle'
+
+def ver = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
+
+android {
+    namespace 'de.backsaide.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'de.backsaide.app'
+        minSdk 26
+        targetSdk 34
+        versionName ver
+        versionCode ver.tokenize('.').inject(0) { a, b -> a * 100 + (b as int) }
+    }
+    signingConfigs {
+        // Own key via environment variables (CI secrets). The public project key is only used when
+        // BSA_ALLOW_DEV_SIGNING=1 is set for a local test build; otherwise a release build stops (see below).
+        backsaide {
+            storeFile file(System.getenv('BACKSAIDE_KEYSTORE')?.trim() ?: '../backsaide-public.keystore')
+            storePassword System.getenv('BACKSAIDE_KEYSTORE_PASS') ?: 'android'
+            keyAlias System.getenv('BACKSAIDE_KEY_ALIAS') ?: 'notara'
+            keyPassword System.getenv('BACKSAIDE_KEYSTORE_PASS') ?: 'android'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.backsaide } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+// A release signed with the public development key must never be handed out: without the real key the release build stops.
+// An empty BACKSAIDE_KEYSTORE (a missing CI secret), a path to no file or a copy of the public key all count as missing.
+def signingProblem = bsaSigningProblem(System.getenv(), file('../backsaide-public.keystore'))
+tasks.configureEach { t ->
+    if (signingProblem && t.name ==~ /(package|assemble|bundle)Release|signReleaseBundle/) {
+        t.doFirst {
+            throw new GradleException("ABBRUCH: Kein gültiger echter Signierschlüssel (${signingProblem}). " +
+                'Eine mit dem öffentlichen Entwicklerschlüssel signierte App darf nie verteilt werden. ' +
+                'Nur für einen lokalen Testbau: BSA_ALLOW_DEV_SIGNING=1 setzen.')
+        }
+    }
+}
+
+// Web UI (built by scripts/build-ui.mjs) and the legal texts (licences of all parts, privacy, imprint) into the APK
+tasks.register('copyWeb', Copy) { from '../../ui/dist-web'; into "$projectDir/src/main/assets/web" }
+tasks.register('copyLegal', Copy) { from('../../..') { include 'LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md' }; into "$projectDir/src/main/assets" }
+preBuild.dependsOn copyWeb, copyLegal

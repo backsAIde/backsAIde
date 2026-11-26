@@ -1,0 +1,8 @@
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #2b2622; background: transparent; }
+html[data-theme='dark'] body { color: #e9dfd2; }
+ol { margin: 0; padding: 6px 8px 6px 28px; }
+li { margin: 4px 0; cursor: pointer; }
+li:hover { text-decoration: underline; }
+.id { font-weight: 600; margin-right: 4px; }
+.warn { color: #b35c00; }
+.empty { padding: 8px; opacity: 0.7; }

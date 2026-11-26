@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "entries": [
+    {
+      "id": "8e6f31f59eb96d55",
+      "label": "Erstes Gerät",
+      "sealed": {
+        "v": 1,
+        "salt": "RehHIN7BDqSLE9ZZ7bNGrQ==",
+        "blob": "jgqrIivX6OzGukg8vsTvpntW7EB1IkTeqNUo7W4O6xCBYHt2OUuilELJDCSkZW7qBy2mvme9g9rQZGTt"
+      },
+      "lookup": "HsrM-T6pydf7GeIM-Ofw1hcbIYAiDq6b2_vWKfrpNDk"
+    },
+    {
+      "id": "0db424fcf2ba4907",
+      "label": "Handy von Erika",
+      "sealed": {
+        "v": 1,
+        "salt": "FBO5aNPgW9xP0+Hb1bNQjw==",
+        "blob": "TiQTZH7osN++/m6NLQTxNsKInyFjtNQ4pyRrAwjszPgbmVFTAujTB38+JSp1E8DsK709WYNZgwqlACgI"
+      },
+      "lookup": "ZKLM_j_fhugwfziO937J--H7QNPSvj9U2SmthZ7a8KU"
+    },
+    {
+      "id": "a31696e49ec7fbf7",
+      "label": "Claude 2026-11-10 09:00",
+      "sealed": {
+        "v": 1,
+        "salt": "nfu5GYKcngy8GF8NnusdhA==",
+        "blob": "uyaT5+ajQaKmR+5cv1aJrxOya+zrIY6I6sABqpVDCxKiQOMEXvykt6fBdAT2MkrGXqr0ORCch+LrHjKy"
+      },
+      "lookup": "UkK227rgTQOaxkUdvojeyJd8nqEEiJ9tb3lj2WcaVAo",
+      "mcp": true
+    },
+    {
+      "id": "994a2f2d2f17e654",
+      "label": "Reserveschlüssel",
+      "sealed": {
+        "v": 1,
+        "salt": "3TJLaVIx41RINPeURQUnHA==",
+        "blob": "89J0+2RUs7Bfqr68NVN22BV9IRTFKhg/ciKiwSCP+z+wXPFYnlshgoUd0BJP/CDJGQk2fxPD9Jz+ljOl"
+      },
+      "lookup": "nrp9sOybGPuV2ulaqLikZJ4ux0DTp69xvEc_eI-Htfs",
+      "reserve": true,
+      "confirmed": true
+    }
+  ],
+  "trial": "5rUJK24K6LyCNPMi0YrES11B2Jl+YmKwzwr8o9fRm9oouhs+SF++G5g="
+}

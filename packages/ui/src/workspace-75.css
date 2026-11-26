@@ -1,0 +1,54 @@
+/* 7.5: the chat of a shared vault in the right sidebar, and its button with the number of unread messages. Colours come
+   from the theme variables, so light and dark both work. Appended after workspace-742.css by the build. */
+
+.chat-pane { display: flex; flex-direction: column; gap: 6px; min-height: 0; height: 100%; }
+.chat-people ul { display: grid; gap: 2px; }
+.chat-person { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; overflow-wrap: anywhere; }
+.chat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
+.chat-note { margin: 0; }
+.chat-log { flex: 1 1 auto; min-height: 120px; max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 6px; }
+.chat-log:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chat-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chat-list > li::marker { content: none; }
+.chat-msg { padding: 4px 6px; border-radius: var(--radius); background: var(--surface-2); }
+.chat-msg.mine { background: var(--accent-soft); }
+.chat-head { display: flex; align-items: baseline; gap: 6px; font-size: 0.8rem; }
+.chat-head time, .chat-sys time { color: var(--muted); font-size: 0.75rem; }
+.chat-name { color: var(--text); }
+.chat-del { margin-left: auto; }
+/* Text as typed: line breaks kept, long words broken, never HTML. */
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; color: var(--text); }
+.chat-text button.link { display: inline; padding: 0; font-size: inherit; }
+/* Notices of the server: no bubble, italic, centred, a line above and below, so they never look like a person. */
+.chat-sys { text-align: center; font-style: italic; color: var(--muted); font-size: 0.8rem; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); padding: 3px 0; }
+.chat-form { display: grid; gap: 4px; }
+.chat-input { width: 100%; box-sizing: border-box; resize: vertical; min-height: 2.6em; max-height: 30vh; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 6px 8px; }
+.chat-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chat-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-over, .chat-error { color: var(--danger); }
+.chat-error { margin: 0; }
+.chat-retention select { font: inherit; }
+.chat-btn { position: relative; }
+.chat-count { position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--danger); color: #ffffff; font-size: 0.65rem; line-height: 16px; font-weight: 700; text-align: center; text-shadow: none; }
+
+/* Narrow screens (phone, Android app): the drawer gives the log the room left by the field. */
+@media (max-width: 800px) {
+  .chat-log { max-height: none; min-height: 40vh; }
+  .chat-input { font-size: 16px; }
+}
+
+/* 7.5 Bewerbung mit Freigabe: the public form and the admin list keep the person's line breaks, never as markup. */
+.apply-page form { display: flex; flex-direction: column; gap: 4px; }
+.apply-intro, .application-message { white-space: pre-line; overflow-wrap: anywhere; }
+.apply-consent { margin-top: 10px; }
+.application { margin: 8px 0; }
+
+/* 7.5.0 (owner): the tabs of the side bars wrap onto a second line instead of scrolling sideways (a small scroll bar
+   stood under them and the last tab was cut off). */
+.side .tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+
+/* 7.5.0: on a phone several notices (backup, reserve key, server state) took the whole screen and left no room for
+   the note; there they take at most a third of the height and scroll. */
+@media (max-width: 700px) {
+  .shell > .banners { max-height: 33vh; overflow-y: auto; overscroll-behavior: contain; }
+}

@@ -1,0 +1,52 @@
+{
+  "madeWith": "5.6.2 (commit 8f9f055), scripts/make-v5-fixture.mts",
+  "note": "Test material only. The keys below open nothing but this folder; the Ed25519 key pair was made for the fixture.",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAe1JZVC6ht2TwZ7WLLYaT4VKbS6vykG7joXdg+Pb/v84=\n-----END PUBLIC KEY-----\n",
+  "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIJL534uJjj5rfqEoMyFojOA7ijDNodXhMqRXYwMDpwZ1\n-----END PRIVATE KEY-----\n",
+  "serverId": "53EB-9C8A-FD01-52ED",
+  "tokens": {
+    "owner": "Q2xhdWRlLTYuMC1GaXh0dXJlLU93bmVyLUtleS0wMDE",
+    "phone": "Yl0ooJRPO0aKfgN-ALVd8ENFlV6o5uWj_k4Css7ioxc",
+    "claude": "3Rry7K0cqjQQwF2TVsvsrhGuItkc2Xf1dmOx4tpYHsA",
+    "reserve": "BFvCMSPCRZHtLgdZ2x1PAwvwzaeR0TWbX_lQxSwBLnQ"
+  },
+  "keyIds": {
+    "owner": "8e6f31f59eb96d55",
+    "phone": "0db424fcf2ba4907",
+    "claude": "a31696e49ec7fbf7",
+    "reserve": "994a2f2d2f17e654"
+  },
+  "devices": {
+    "owner": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "phone": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "claude": "354c7b5ca3dbbfb196e1965551f33249"
+  },
+  "mfaSecret": "SBIVKDXLFTNVQP2LIMRV2YYPVVNBGZDC",
+  "mfaBackup": [
+    "984313-8C85AD",
+    "CB33B0-596B22",
+    "B052E9-E823AE",
+    "A809E7-A8274B",
+    "7CC545-E20FD8",
+    "B3F760-BAA9E3",
+    "0F38F2-1E7147",
+    "339B65-4B3B11",
+    "6F4E77-45A93C",
+    "1BC4FF-0DA838"
+  ],
+  "licenseCode": "BSA-ARJ6X-HEK7U-AVF3I-OAL25-GCT5P-SCGTQ-Z3H2Z-NFZQF-V3LQF-CMCO5-H34J2-HGVMX-NAK3P-OIWYK-MMI2N-BAMVG-7GAVE-6FWVY-PP3XA-JKYAZ-RXJ4J-T2PZT-PJSPQ-SM5KF-JN6AA",
+  "attachments": {
+    "picture": "62d7693d527ce6e5cf4a4f54478b889fe3e01a144d09a0a0482ca512d4225b3a",
+    "pdf": "17d6f4db1697f04d15172793dbce1b3e5de096d28dac0e745952c23510fa9b50"
+  },
+  "liveNotes": [
+    "Ideen.md",
+    "Projekte/Alpha.md",
+    "Tagebuch/2026-11-10.md",
+    "Willkommen.md"
+  ],
+  "trash": [
+    "Archiv/Alt.md"
+  ],
+  "revision": 8
+}

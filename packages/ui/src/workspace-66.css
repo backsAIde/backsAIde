@@ -1,0 +1,17 @@
+/* 6.6: calendar, capture dialog, direct link confirmation, settings of templates and daily notes */
+.calendar { padding: 8px; font-size: 0.92em; }
+.cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.cal-title { flex: 1; text-align: center; }
+.cal-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal-grid th { font-weight: 600; color: var(--muted); font-size: 0.85em; padding: 2px 0; }
+.cal-grid td { padding: 1px; text-align: center; }
+.cal-grid td button { width: 100%; min-height: 2.4em; padding: 2px 0; border: 1px solid transparent; background: transparent; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; color: inherit; }
+.cal-grid td button:hover { border-color: var(--line); }
+.cal-day.other button { color: var(--muted); opacity: 0.7; }
+.cal-day.today button { border-color: var(--accent); font-weight: 700; }
+.cal-day.has button, .cal-week.has button { background: var(--mark, rgba(127,127,127,.12)); }
+.cal-grid .dots { font-size: 0.7em; letter-spacing: 1px; color: var(--accent); min-height: 0.9em; }
+.cal-week { color: var(--muted); font-size: 0.85em; }
+.capture textarea, .dialog textarea#ask-input { width: 100%; box-sizing: border-box; font: inherit; }
+pre.link-content { max-height: 12em; overflow: auto; white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.flow-settings fieldset.choice { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px; }

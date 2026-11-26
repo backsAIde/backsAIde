@@ -1,0 +1,29 @@
+{
+  "madeWith": "6.9.0 (commit dd011e6), scripts/make-v69-fixture.mts",
+  "note": "Test material only. The keys below open nothing but this folder; the Ed25519 key pair was made for the fixture.",
+  "licenceState": "expired (trial over, no free seats): 6.9 refused writes with 402",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAqNT6so7/1lzLPqJEef5qqObgt5dFZ7ptjBrglluPBg=\n-----END PUBLIC KEY-----\n",
+  "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIErChE++2rtOVtrvE+CPtINX0x/346AAXIitdEvJ3rdh\n-----END PRIVATE KEY-----\n",
+  "serverId": "F77A-0742-E0CC-E992",
+  "ownerVault": "707a97b4142d122d",
+  "memberId": "5265bc73cf5ba5e6",
+  "memberVault": "d5436cc2201fe0eb",
+  "tokens": {
+    "owner": "T3BlblNvdXJjZS03LjAtRml4dHVyZS1Pd25lci1LZXk",
+    "phone": "55a4936210bb6f31.Zjg8GqMWESXgHb51T2zi3W2_j55vWiS4AFCH-zBnZ7E",
+    "claude": "c90402269b0ca45c.PkcxBQ5sianRAYmgELWmroFNGn86oxE357pbXh9WxsI",
+    "member": "177adc24f49af431.Hx-kV2g5uE0nbSXqcwyRJfNSvyB9Zx_Qon4W8ZUBDzU"
+  },
+  "keyIds": {
+    "owner": "927eb3e344fc71aa",
+    "phone": "55a4936210bb6f31",
+    "claude": "c90402269b0ca45c",
+    "member": "177adc24f49af431"
+  },
+  "devices": {
+    "owner": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "phone": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "claude": "9ed4e69d34c7ad887939e373333f3e52",
+    "member": "cccccccccccccccccccccccccccccccc"
+  }
+}

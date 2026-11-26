@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 6.6: launcher shortcut (long press on the icon) -->
+    <string name="capture_short">Erfassen</string>
+    <string name="capture_long">Schnell erfassen</string>
+</resources>

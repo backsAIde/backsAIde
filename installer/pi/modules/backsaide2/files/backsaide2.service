@@ -1,0 +1,58 @@
+[Unit]
+Description=backsAIde notes server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=backsaide
+Group=backsaide
+Environment=BSA_DATA=/var/lib/backsaide2
+Environment=BSA_PORT=443
+Environment=BSA_PROGRAM_FILE=/opt/backsaide2/backsaide-server.cjs
+Environment=BSA_RESTART_AFTER_UPDATE=1
+Environment=BSA_SETUP_CODE_FILE=/var/lib/backsaide2/einrichtungscode.txt
+# Daily backup by the server itself (checked after writing, newest 14 kept). Copy this folder to another device now and then.
+Environment=BSA_BACKUP_DIR=/var/backups/backsaide2
+# Access key made by the Windows installer; the server uses it on the first start, then overwrites and removes the file.
+Environment=BSA_PRESET_TOKEN_FILE=/var/lib/backsaide2/vorgabe-schluessel
+# Certificate files are written by the setup (acme.sh); the server reloads a renewed one by itself.
+Environment=BSA_TLS_CERT=/etc/backsaide/tls/fullchain.pem
+Environment=BSA_TLS_KEY=/etc/backsaide/tls/key.pem
+# Set BSA_UPDATE_CHECK=off to switch the update function off completely.
+#Environment=BSA_UPDATE_CHECK=off
+# The wrapper (root-owned) checks the signature of the program before every start.
+ExecStart=/usr/local/lib/backsaide2/backsaide-run /opt/backsaide2/backsaide-server.cjs /var/lib/backsaide2
+Restart=always
+# 78 = the program has no valid signature: do not start it again and again.
+RestartPreventExitStatus=78
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=true
+# The program folder has to be writable for the signed update (program file and its predecessor).
+ReadWritePaths=/var/lib/backsaide2 /opt/backsaide2 /var/backups/backsaide2
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

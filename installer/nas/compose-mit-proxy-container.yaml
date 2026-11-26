@@ -1,0 +1,61 @@
+# backsAIde on a NAS (Docker) behind a reverse proxy that runs as a container itself
+# (Nginx Proxy Manager, SWAG, Traefik, Caddy ...), which already holds ports 80 and 443 for other services.
+# backsAIde publishes no port at all: the proxy reaches it by name (http://backsaide:8484) over the network
+# "backsaide-proxy", which this file creates. Connect your proxy container to that network once, with the fixed
+# address 172.29.85.2 (guide, chapter 4: ipv4_address in its compose file, or docker network connect --ip 172.29.85.2).
+# Folders next to this file: system/ (start files, read only), programm/ (backsAIde itself), daten/ (your notes).
+name: backsaide
+services:
+  backsaide:
+    image: node:22-bookworm-slim
+    container_name: backsaide
+    restart: unless-stopped
+    command: ["node", "/opt/backsaide/nas-start.cjs"]
+    environment:
+      BSA_DATA: /data
+      # Daily backup by backsAIde itself into the folder "sicherung" (checked, newest 14 kept by default, set in the browser).
+      BSA_BACKUP_DIR: /backup
+      BSA_PORT: "8484"
+      BSA_PROGRAM_FILE: /app/backsaide-server.cjs
+      BSA_RESTART_AFTER_UPDATE: "1"
+      # Your public address as set up in the proxy, for example https://notizen.example.de
+      BSA_PUBLIC_URL: ""
+      # 8.2 (security review 8.2, D6): only your proxy may pass on visitor addresses and "https". It gets the fixed
+      # address 172.29.85.2 on the network backsaide-proxy, and exactly this address is trusted (no range: another
+      # container on the network, backsAIde itself or the gateway 172.29.85.1 of the NAS are not believed).
+      BSA_TRUST_PROXY: "1"
+      BSA_TRUSTED_PROXIES: 172.29.85.2
+      TZ: Europe/Berlin
+    volumes:
+      - ./system:/opt/backsaide:ro
+      - ./programm:/app
+      - ./daten:/data
+      - ./sicherung:/backup
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      # Needed once at the start to hand the folders to the backsAIde user (61000); the server itself runs without any of them.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy
+# If 172.29.85.0/24 clashes with your LAN or VPN, change subnet, ip_range, gateway, BSA_TRUSTED_PROXIES and the fixed
+# address of the proxy together. Containers without a fixed address get one from ip_range (.128 to .255), so the
+# proxy's fixed address .2 is never handed to anyone else.
+networks:
+  proxy:
+    name: backsaide-proxy
+    ipam:
+      config:
+        - subnet: 172.29.85.0/24
+          ip_range: 172.29.85.128/25
+          gateway: 172.29.85.1

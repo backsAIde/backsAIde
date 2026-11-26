@@ -1,0 +1,26 @@
+{
+  "id": "agenten-cockpit",
+  "name": "Agenten-Cockpit",
+  "version": "2.0.0",
+  "author": "backsAIde",
+  "minAppVersion": "7.1.0",
+  "description": "Claude Code und deine eigenen Agenten direkt in backsAIde: mehrere Reiter, Schnellstart für eigene Befehle, Skills und Agenten, Claude arbeitet über den Agenten-Zugang des Servers mit deinen Notizen. Sitzungen laufen weiter, wenn du die Seite neu lädst. Geplante Läufe mit Claude Code schreiben ihr Ergebnis in den Ordner „Agenten“.",
+  "entries": { "ui": "ui.js", "style": "style.css", "server": "server.js" },
+  "permissions": ["process:terminal", "process:run:claude", "agent:config", "schedule", "ui:view", "notes:read:/", "notes:write:Agenten"],
+  "contributes": {
+    "views": [{ "id": "cockpit", "title": "Agenten-Cockpit", "location": "tab" }],
+    "settings": [
+      { "key": "schrift", "type": "number", "label": "Schriftgröße im Terminal", "default": 14, "min": 10, "max": 28 },
+      { "key": "farben", "type": "choice", "label": "Farben des Terminals", "options": ["Dunkel", "Hell", "Kontrast", "Nacht"], "default": "Dunkel" },
+      { "key": "start", "type": "choice", "label": "Beim Öffnen starten", "options": ["Claude Code", "Terminal", "Nichts"], "default": "Claude Code" },
+      { "key": "app", "type": "boolean", "label": "Claude-Sitzungen auch in der Claude-App und auf claude.ai zeigen (Fernsteuerung)", "default": true }
+    ],
+    "schedules": [
+      {
+        "id": "claude-lauf",
+        "title": "Geplanter Agenten-Lauf",
+        "run": { "program": "claude", "args": ["-p", "--output-format", "text", "--", "{auftrag}"], "params": { "auftrag": { "maxLength": 4000 } }, "timeout": 900 }
+      }
+    ]
+  }
+}

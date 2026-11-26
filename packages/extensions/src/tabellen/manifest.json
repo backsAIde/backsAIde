@@ -1,0 +1,72 @@
+{
+  "id": "tabellen",
+  "name": "Tabellen bearbeiten",
+  "version": "1.0.0",
+  "author": "backsAIde",
+  "minAppVersion": "6.9.0",
+  "description": "Markdown-Tabellen bequem bearbeiten: ausrichten, Zeilen und Spalten einfügen oder löschen, nach einer Spalte sortieren. Wirkt auf die Tabelle, in der der Cursor steht. Dazu eine Ansichtsart „Kompakte Tabelle“ für Ansichten.",
+  "entries": {
+    "ui": "ui.js",
+    "style": "style.css"
+  },
+  "permissions": [
+    "notes:read:/",
+    "notes:write:/",
+    "ui:command",
+    "ui:view"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "formatieren",
+        "title": "Tabelle ausrichten",
+        "editor": true,
+        "menu": [
+          "editor"
+        ]
+      },
+      {
+        "id": "zeile-unten",
+        "title": "Tabelle: Zeile darunter einfügen",
+        "editor": true,
+        "menu": [
+          "editor"
+        ]
+      },
+      {
+        "id": "spalte-rechts",
+        "title": "Tabelle: Spalte rechts einfügen",
+        "editor": true,
+        "menu": [
+          "editor"
+        ]
+      },
+      {
+        "id": "zeile-loeschen",
+        "title": "Tabelle: Zeile löschen",
+        "editor": true
+      },
+      {
+        "id": "spalte-loeschen",
+        "title": "Tabelle: Spalte löschen",
+        "editor": true
+      },
+      {
+        "id": "sortieren-auf",
+        "title": "Tabelle: nach dieser Spalte sortieren (aufsteigend)",
+        "editor": true
+      },
+      {
+        "id": "sortieren-ab",
+        "title": "Tabelle: nach dieser Spalte sortieren (absteigend)",
+        "editor": true
+      }
+    ],
+    "baseViews": [
+      {
+        "id": "kompakt",
+        "title": "Kompakte Tabelle"
+      }
+    ]
+  }
+}

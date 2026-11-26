@@ -1,0 +1,11 @@
+{
+  "id": "fussnoten",
+  "name": "Fußnoten",
+  "version": "1.0.0",
+  "author": "backsAIde",
+  "minAppVersion": "6.9.0",
+  "description": "Zeigt in der Seitenleiste alle Fußnoten der offenen Notiz mit ihrem Text; ein Klick springt zur Stelle. Markiert Fußnoten ohne Text und Texte ohne Verweis.",
+  "entries": { "ui": "ui.js", "style": "style.css" },
+  "permissions": ["notes:read:/", "ui:view"],
+  "contributes": { "views": [{ "id": "liste", "title": "Fußnoten", "location": "sidebar" }] }
+}

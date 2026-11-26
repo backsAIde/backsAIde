@@ -1,0 +1,11 @@
+{
+  "id": "angriff-ui",
+  "name": "Angriff Oberfläche",
+  "version": "1.0.0",
+  "author": "Test",
+  "minAppVersion": "6.9.0",
+  "description": "Testerweiterung der Abnahme 6.9: versucht aus ihrem Rahmen alles, was sie nicht darf, und legt das Ergebnis in ihrer Ablage ab.",
+  "entries": { "ui": "ui.js" },
+  "permissions": ["notes:read:Projekte", "ui:command"],
+  "contributes": { "commands": [{ "id": "probe", "title": "Probe" }] }
+}

@@ -1,0 +1,48 @@
+# backsAIde on a NAS (Docker). Package NAS-Direkt: without a reverse proxy, backsAIde fetches its own Let's Encrypt certificate.
+# For NAS systems without a built-in reverse proxy (Unraid, TrueNAS, OpenMediaVault).
+# Router: forward outside port 443 to NAS port 8443 and outside port 80 to NAS port 8080.
+name: backsaide
+services:
+  backsaide:
+    image: node:22-bookworm-slim
+    container_name: backsaide
+    restart: unless-stopped
+    command: ["node", "/opt/backsaide/nas-start.cjs"]
+    environment:
+      BSA_DATA: /data
+      # Daily backup by backsAIde itself into the folder "sicherung" (checked, newest 14 kept by default, set in the browser). Let the NAS backup take this folder.
+      BSA_BACKUP_DIR: /backup
+      # Port 443 inside the container, so that redirects and links carry no port number.
+      BSA_PORT: "443"
+      BSA_PROGRAM_FILE: /app/backsaide-server.cjs
+      BSA_RESTART_AFTER_UPDATE: "1"
+      # Your domain (must point to your router), for example notizen.example.de
+      BSA_ACME_DOMAIN: ""
+      BSA_ACME_HTTP_PORT: "8080"
+      # Refuse to start without a certificate (the port is forwarded to the internet).
+      BSA_REQUIRE_TLS: "1"
+      # The same domain as public address, for example https://notizen.example.de
+      BSA_PUBLIC_URL: ""
+      TZ: Europe/Berlin
+    ports:
+      - "8443:443"
+      - "8080:8080"
+    volumes:
+      - ./system:/opt/backsaide:ro
+      - ./programm:/app
+      - ./daten:/data
+      - ./sicherung:/backup
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true

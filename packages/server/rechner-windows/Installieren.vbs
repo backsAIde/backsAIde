@@ -1,0 +1,4 @@
+' One click: installs the backsAIde Rechner-Agent for this Windows user (no admin rights, no console window).
+Set fso = CreateObject("Scripting.FileSystemObject")
+dir = fso.GetParentFolderName(WScript.ScriptFullName)
+CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File """ & dir & "\install.ps1""", 0, False

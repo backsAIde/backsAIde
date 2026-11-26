@@ -1,0 +1,73 @@
+/* 6.8 Pinnwand: own styles (no code, CSS or icons of other apps). */
+.pinnwand { position: relative; height: 100%; min-height: 320px; border: 1px solid var(--line, #dbd8e0); border-radius: 8px; overflow: hidden; background: var(--bg, #fdfcfd); --pw-line: #8a8a8a; --pw-card: var(--card, #fff); }
+.pinnwand.pw-embedded { height: 420px; }
+.note > .pinnwand, .note > .pw-canvas-file { grid-row: 3; min-height: 320px; }
+.note:has(> .pinnwand) > .statusbar, .note:has(> .pw-canvas-file) > .statusbar { grid-row: 4; }
+.pw-canvas-file { display: flex; flex-direction: column; min-height: 0; }
+.pw-canvas-file > .pinnwand { flex: 1; }
+.pw-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none; cursor: default;
+  background-image: radial-gradient(circle, rgba(128, 128, 128, 0.28) 1px, transparent 1px); }
+.pw-viewport:focus-visible { box-shadow: inset 0 0 0 2px var(--accent, #1f6fb4); }
+.pw-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.pw-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.pw-edge-hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: pointer; }
+.pw-edge-line { stroke: currentColor; stroke-width: 2; fill: none; }
+.pw-edge.selected .pw-edge-line { stroke-width: 4; }
+.pw-arrow { fill: currentColor; }
+.pw-draft { stroke: var(--accent, #1f6fb4); stroke-dasharray: 6 4; }
+.pw-edge-label-box { overflow: visible; pointer-events: none; }
+.pw-edge-label { display: table; margin: 0 auto; padding: 1px 6px; font-size: 12px; background: var(--pw-card); border: 1px solid currentColor; border-radius: 4px; color: var(--text, #222); pointer-events: auto; cursor: pointer; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.pw-card { position: absolute; box-sizing: border-box; contain: layout style; background: var(--pw-card); border: 2px solid var(--pw-color, #b9b2a7); border-radius: 6px; overflow: visible; }
+.pw-card.colored { background: color-mix(in srgb, var(--pw-color) 8%, var(--pw-card)); }
+.pw-card.selected { box-shadow: 0 0 0 2px var(--accent, #1f6fb4); }
+.pw-body { position: absolute; inset: 0; overflow: auto; padding: 6px 10px; font-size: 14px; }
+.pw-gruppe { background: color-mix(in srgb, var(--pw-color, #b9b2a7) 7%, transparent); border-style: solid; }
+.pw-group-label { position: absolute; left: 0; top: -28px; font-weight: 600; font-size: 16px; padding: 2px 8px; border-radius: 4px; background: color-mix(in srgb, var(--pw-color, #b9b2a7) 25%, var(--pw-card)); white-space: nowrap; cursor: pointer; }
+.pw-bg { position: absolute; inset: 0; border-radius: 4px; opacity: 0.55; pointer-events: none; background-position: center; }
+.pw-bg-cover { background-size: cover; background-repeat: no-repeat; }
+.pw-bg-ratio { background-size: contain; background-repeat: no-repeat; }
+.pw-bg-repeat { background-repeat: repeat; }
+.pw-handle { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--accent, #1f6fb4); border: 2px solid #fff; opacity: 0; cursor: crosshair; z-index: 2; }
+.pw-card:hover .pw-handle, .pw-card.selected .pw-handle { opacity: 0.9; }
+.pw-handle-oben { left: calc(50% - 7px); top: -8px; }
+.pw-handle-unten { left: calc(50% - 7px); bottom: -8px; }
+.pw-handle-links { top: calc(50% - 7px); left: -8px; }
+.pw-handle-rechts { top: calc(50% - 7px); right: -8px; }
+.pw-resize { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: var(--accent, #1f6fb4); border: 2px solid #fff; border-radius: 3px; cursor: nwse-resize; z-index: 3; }
+.pw-textarea { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; border: 0; resize: none; padding: 6px 10px; font: inherit; font-size: 14px; background: var(--pw-card); color: inherit; }
+.pw-md > :first-child { margin-top: 0; }
+.pw-missing { color: var(--muted, #777); font-style: italic; padding: 8px 0; }
+.pw-file-title { font-weight: 600; margin-bottom: 4px; }
+.pw-media { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pw-datei .pw-body:has(> .pw-media) { padding: 0; }
+.pw-link { display: flex; flex-direction: column; gap: 4px; word-break: break-all; }
+.pw-link-host { font-weight: 600; }
+.pw-marquee { position: absolute; border: 1px dashed var(--accent, #1f6fb4); background: rgba(31, 111, 180, 0.08); pointer-events: none; }
+.pw-controls { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; z-index: 5; }
+.pw-controls > button, .pw-addbar > button, .pw-selbar > button { min-width: 34px; height: 34px; border-radius: 6px; }
+.pw-menu { position: absolute; top: 40px; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--pw-card); border: 1px solid var(--line, #dbd8e0); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); z-index: 6; min-width: 200px; }
+.pw-menu label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pw-colors { flex-direction: row; min-width: 0; }
+.pw-colors > button { width: 26px; height: 26px; border-radius: 50%; }
+.pw-addbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; background: var(--pw-card); border: 1px solid var(--line, #dbd8e0); border-radius: 8px; z-index: 5; }
+.pw-add-label { margin-left: 4px; }
+.pw-selbar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; background: var(--pw-card); border: 1px solid var(--line, #dbd8e0); border-radius: 8px; z-index: 5; }
+.pw-selbar .pw-menu { left: 0; right: auto; }
+.pw-status { position: absolute; left: 8px; bottom: 8px; font-size: 12px; z-index: 4; background: var(--pw-card); padding: 2px 6px; border-radius: 4px; }
+.pw-pick-list { list-style: none; padding: 0; margin: 8px 0 0; max-height: 50vh; overflow: auto; }
+.pw-pick-list button { width: 100%; text-align: left; }
+.pw-canvas-hint { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; padding: 8px; border-radius: 6px; background: var(--hint, #f1ebe0); }
+.pw-broken pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; }
+.pw-print svg { max-width: 100%; height: auto; }
+@media (max-width: 640px) {
+  .pw-add-label { display: none; }
+}
+
+/* 6.8 exports: the export dialog, the export menu of an Ansicht, the Umzug section of the vault settings. */
+.export-list { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 6px; }
+.export-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.export-list button { min-width: 13rem; text-align: left; }
+.view-export { position: relative; display: inline-block; }
+.view-export-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 2px; padding: 6px; min-width: 210px; background: var(--surface, #fff); border: 1px solid var(--line, #dbd8e0); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }
+.view-export-menu button { text-align: left; }
+.umzug select { margin-left: 6px; }

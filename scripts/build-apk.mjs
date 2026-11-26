@@ -1,0 +1,112 @@
+// Builds and signs the Android app without Gradle (aapt2 + javac + d8 + apksigner).
+// Used where Gradle cannot run; the Gradle project in packages/android builds the same app for CI.
+// Usage: node scripts/build-apk.mjs   (needs ANDROID_HOME = Android SDK and JAVA_HOME = JDK 21; GRADLE_USER_HOME optional)
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
+import { join, resolve as resolvePath } from 'node:path';
+import { signingPlan } from './apk-signing.mjs';
+
+// The signing key is checked first, so a build without the real key stops before anything is built.
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const plan = signingPlan(process.env, version);
+if (!plan.ok) {
+  console.error(plan.message);
+  process.exit(1);
+}
+if (plan.dev) console.warn('WARNUNG: Testbau mit dem öffentlichen Entwicklerschlüssel. Diese App darf nie verteilt werden.');
+// Old APKs of this version go first, so no stale file (for example an older test build under the release name) is left
+// for embed-apk to pick up when this build fails or only makes the -dev APK.
+for (const old of [`dist/backsAIde-${version}.apk`, `dist/backsAIde-${version}-dev.apk`]) rmSync(old, { force: true });
+
+// No machine-specific defaults: both tools must be named, a missing one stops with a clear message.
+// ("Fehlt", not "ABBRUCH": the tests tell a missing tool apart from a refused signing key.)
+const requireDir = (name, what) => {
+  const dir = process.env[name]?.trim();
+  if (!dir || !existsSync(dir)) {
+    console.error(`Fehlt: ${name} ${dir ? `zeigt auf keinen vorhandenen Ordner (${dir})` : 'ist nicht gesetzt'}. Erwartet: ${what}.`);
+    process.exit(1);
+  }
+  return dir;
+};
+const SDK = requireDir('ANDROID_HOME', 'Ordner des Android SDK');
+const JDK = requireDir('JAVA_HOME', 'Ordner eines JDK 21');
+const platform = readdirSync(join(SDK, 'platforms')).filter((d) => /^android-\d+$/.test(d)).sort().pop();
+const bt = join(SDK, 'build-tools', readdirSync(join(SDK, 'build-tools')).sort().pop());
+const androidJar = join(SDK, 'platforms', platform, 'android.jar');
+const [a, b, c] = version.split('.').map(Number);
+const versionCode = a * 10000 + b * 100 + c;
+
+const src = 'packages/android/app/src/main';
+const work = 'packages/android/build-manual';
+
+// 6.3: the one library of the app, androidx.webkit (Apache-2.0, message channel addWebMessageListener), pinned by
+// version and SHA-256. Taken from the Gradle cache or downloaded once from Google's Maven repository.
+const WEBKIT = { version: '1.12.1', sha256: '18a0a51ad129e0c8563f031d46c8a7e61169f56ae84e562a0d75686941262111' };
+async function webkitAar() {
+  const name = `webkit-${WEBKIT.version}.aar`;
+  const ok = (p) => existsSync(p) && createHash('sha256').update(readFileSync(p)).digest('hex') === WEBKIT.sha256;
+  const home = process.env.GRADLE_USER_HOME?.trim();
+  const cache = home ? join(home, 'caches/modules-2/files-2.1/androidx.webkit/webkit', WEBKIT.version) : '';
+  if (cache && existsSync(cache)) for (const d of readdirSync(cache)) if (ok(join(cache, d, name))) return join(cache, d, name);
+  const local = join('packages/android/build-manual-libs', name);
+  if (ok(local)) return local;
+  mkdirSync('packages/android/build-manual-libs', { recursive: true });
+  const res = await fetch(`https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/${WEBKIT.version}/${name}`);
+  if (!res.ok) throw new Error(`androidx.webkit could not be downloaded (HTTP ${res.status})`);
+  writeFileSync(local, Buffer.from(await res.arrayBuffer()));
+  if (!ok(local)) throw new Error('androidx.webkit: checksum does not match, file refused');
+  return local;
+}
+const exe = (dir, name) => join(dir, process.platform === 'win32' ? `${name}.exe` : name);
+const run = (file, args, opts = {}) => execFileSync(file, args, { stdio: ['ignore', 'inherit', 'inherit'], shell: file.endsWith('.bat'), ...opts });
+
+if (!existsSync('packages/ui/dist-web/app.js')) throw new Error('Run "npm run build:ui" first.');
+rmSync(work, { recursive: true, force: true });
+for (const d of ['gen', 'classes', 'out', 'assets/web']) mkdirSync(join(work, d), { recursive: true });
+cpSync('packages/ui/dist-web', join(work, 'assets/web'), { recursive: true });
+for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) copyFileSync(f, join(work, 'assets', f));
+
+// The Gradle namespace replaces the package attribute; aapt2 still needs it.
+const manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ');
+writeFileSync(join(work, 'AndroidManifest.xml'), manifest);
+
+run(exe(bt, 'aapt2'), ['compile', '--dir', join(src, 'res'), '-o', join(work, 'res.zip')]);
+run(exe(bt, 'aapt2'), [
+  'link', '-o', join(work, 'base.apk'), '-I', androidJar, '--manifest', join(work, 'AndroidManifest.xml'),
+  '--java', join(work, 'gen'), '--min-sdk-version', '26', '--target-sdk-version', '34',
+  '--version-code', String(versionCode), '--version-name', version, join(work, 'res.zip'),
+  // 7.1: only a test build with the public development key can be debuggable (web view inspection in the emulator).
+  ...(plan.dev && process.env.BSA_APK_DEBUGGABLE === '1' ? ['--debug-mode'] : []),
+]);
+
+const javaFiles = [];
+const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.java')) javaFiles.push(p); } };
+walk(join(src, 'java'));
+walk(join(work, 'gen'));
+mkdirSync(join(work, 'webkit'), { recursive: true });
+run(exe(join(JDK, 'bin'), 'jar'), ['xf', resolvePath(await webkitAar()), 'classes.jar'], { cwd: join(work, 'webkit') });
+const webkitJar = join(work, 'webkit', 'classes.jar');
+run(exe(join(JDK, 'bin'), 'javac'), ['-encoding', 'UTF-8', '--release', '17', '-Xlint:-options', '-d', join(work, 'classes'), '-cp', [androidJar, webkitJar].join(process.platform === 'win32' ? ';' : ':'), ...javaFiles]);
+
+const classFiles = [];
+const walkC = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walkC(p); else if (p.endsWith('.class')) classFiles.push(p); } };
+walkC(join(work, 'classes'));
+run(join(bt, 'd8.bat'), ['--release', '--min-api', '26', '--lib', androidJar, '--output', join(work, 'out'), ...classFiles, webkitJar]);
+
+run(exe(join(JDK, 'bin'), 'jar'), ['uf', join(work, 'base.apk'), '-C', join(work, 'out'), 'classes.dex']);
+// Assets are added with the JDK jar tool: aapt2 on Windows wrote backslashes into entry names (assets/web\index.html), which Android cannot find.
+run(exe(join(JDK, 'bin'), 'jar'), ['uf', join(work, 'base.apk'), '-C', work, 'assets']);
+run(exe(bt, 'zipalign'), ['-p', '-f', '4', join(work, 'base.apk'), join(work, 'aligned.apk')]);
+
+const out = plan.out;
+mkdirSync('dist', { recursive: true });
+if (plan.password !== undefined) process.env.BSA_KS_PASS = plan.password; // handed over by environment, so it never shows up in a process list
+run(join(bt, 'apksigner.bat'), ['sign', ...plan.args, '--out', out, join(work, 'aligned.apk')]);
+run(join(bt, 'apksigner.bat'), ['verify', '--print-certs', out]);
+if (!plan.dev) {
+  if (plan.copyTo) copyFileSync(out, plan.copyTo);
+  console.log(`APK ready: ${out}${plan.copyTo ? ` (copy: ${plan.copyTo})` : ''}`);
+} else {
+  console.log(`Test APK ready: ${out} (development key, not copied, never hand it out)`);
+}

@@ -1,0 +1,162 @@
+# backsAIde
+
+[Deutsch](README.md) · **English** · [Français](README.fr.md) · [Español](README.es.md)
+
+Your own notes server: all your notes in one place, encrypted on your own device, kept in sync with the browser, the
+phone app and AI assistants. Free software under the AGPL-3.0-or-later.
+
+## New in this version
+
+<details open>
+<summary><b>8.2.3</b> (26.11.2026): Claude uses backsAIde better, installation skill, easier to read</summary>
+
+- When Claude connects, the server gives it short instructions for use: choose vaults, read first, add instead of
+  replace, queries, Vorgänge (shared work log), skills, treat mails as outside content, send only on request. This
+  applies to every Claude connection, without installing anything.
+- Installation skill `backsaide-installieren` in every package: Claude guides you through installation, web server,
+  checks, update and uninstall. You always enter the setup code and keys yourself.
+- Administration shows the ID of every person (for setting up the agent cockpit).
+- Light theme: mail folders, mail list and Vorgänge are easy to read again.
+- Handbooks in German and English fully renewed, for all platforms.
+
+</details>
+
+<details>
+<summary><b>8.2.2</b> (26.11.2026): Uninstaller</summary>
+
+- Uninstaller for the Mac. The Linux uninstaller cleans up the Raspberry Pi completely and keeps an nginx setting that
+  is still in use, so that nginx keeps starting.
+
+</details>
+
+<details>
+<summary><b>8.2.1</b> (26.11.2026): Bash switch on the PC</summary>
+
+- Computer agent: menu item "Claude darf Befehle ausführen (Bash)" (Claude may run commands (Bash)) in the icon at the
+  bottom right, without pairing again.
+
+</details>
+
+<details>
+<summary><b>8.2.0</b> (25.11.2026): Full mail features for Claude, security review</summary>
+
+- In mailboxes you have shared, Claude can mark, move, put in the trash, save as a note, read attachments and send.
+  Sending waits for your click, unless you explicitly allow it for a mailbox.
+- Rename and move whole folders; renew the master key.
+- Complete security review with independent cross-check: fresh 2FA code for new Claude keys and pairings, protection
+  against foreign sites, new user keys when a device is blocked, proxy secret against forged sender addresses,
+  stricter network lock for the agent cockpit.
+
+</details>
+
+<details>
+<summary><b>8.1</b> (25.11.2026): E-mail module</summary>
+
+- Read, answer, forward and save as a note your own mailboxes (for example AOL, GMX, mail.de).
+
+</details>
+
+<details>
+<summary><b>8.0</b> (25.11.2026): Core and modules</summary>
+
+- 14 modules to switch on and off (the admin allows them, each person chooses for themselves), start suggestions after
+  setup, more MCP servers for Claude in the agent cockpit.
+
+</details>
+
+All versions: [`CHANGELOG.md`](CHANGELOG.md), details for each version in [`docs/versionen/`](docs/versionen/).
+
+## What is backsAIde?
+
+backsAIde is a self-hosted server for notes in Markdown format. It runs on a Raspberry Pi, a Linux server, a NAS, a
+Mac or a Windows computer. You open your notes in the browser or in the Android app; several people can write in the
+same note at the same time. The interface follows well-known notes programs; the code is entirely our own code.
+
+**No telemetry:** The program does not send any data on its own to the rights holder or to third parties. Your notes
+stay on your server.
+
+## Features (as of 8.2)
+
+- **Several users and vaults:** admins and members, personal and shared vaults, roles (owner, editor, reader) and
+  exceptions for each folder or note. Every vault has its own key; notes are stored encrypted on disk.
+- **Sign-in without password:** passkey for each device, two-factor sign-in, backup keys, pairing of new devices by
+  code or QR code.
+- **Editor:** live preview, source and reading view, wiki links, embeds, callouts, tasks, tables, properties, formulas
+  (KaTeX), diagrams (Mermaid), PDF viewer.
+- **Real-time collaboration:** writing at the same time without conflict copies (Yjs), presence display, versions and
+  trash.
+- **Workspace:** tabs and tab groups, graph, backlinks, outline, bookmarks, calendar, pinboard (JSON Canvas), database
+  views (`.base`), search with operators, templates and daily notes.
+- **Modules:** core plus 14 modules to switch on and off, for example e-mail, agent cockpit, computer agent, skills,
+  extensions. Switching off never deletes data.
+- **E-mail:** read and answer your own mailboxes, save mails as notes; Claude only in mailboxes you share.
+- **AI connection (MCP):** with your permission, Claude or another assistant reads and writes notes, uses queries,
+  tasks, skills and Vorgänge (shared work log). Rights for each vault and folder. What the assistant reads goes to its
+  provider.
+- **Agent cockpit:** Claude Code in the browser and on the phone, each person in their own isolated area (Linux and
+  Raspberry Pi).
+- **Computer agent:** Claude works on your own Windows PC and reports to backsAIde; commands only if you allow them on
+  the PC.
+- **Import and export:** import from Obsidian, Evernote, Notion, Joplin, Google Keep and other programs. Export as
+  Markdown ZIP, Word and Excel, moving a whole vault.
+- **Android app:** same interface as in the browser, offline copy with later sync.
+- **Operation:** HTTPS with Let's Encrypt or a home network certificate, daily backup, restore in the browser, signed
+  updates, uninstallers for all platforms.
+
+## Installation
+
+Ready-made packages: [Releases](https://github.com/backsAIde/backsAIde/releases). Every package contains a handbook as
+PDF and the skill `backsaide-installieren`, with which Claude guides you through the installation.
+
+| Platform | Folder | Note |
+| --- | --- | --- |
+| Raspberry Pi 4 (set up from the Windows PC) | `installer/windows`, `installer/pi` | writes the memory card and sets up the Pi |
+| Linux (Debian, Ubuntu; x64 and arm64) | `installer/linux` | also for cloud servers |
+| NAS with Docker | `installer/nas` | guide `ANLEITUNG-NAS.md`, English `NAS-GUIDE-EN.md` |
+| Mac | `installer/mac` | macOS 12 or newer |
+| Windows as server | `installer/windows-server` | |
+
+From the source code (Node.js 22.13 or newer):
+
+```
+npm ci
+npm run check         # build UI, type check, lint, tests
+npm start             # start a development server
+npm run build:server  # build the server bundle into dist/
+```
+
+Developer documentation: `docs/ENTWICKLUNG.md`.
+
+## License
+
+Copyright (C) 2026 Timo Käpplinger.
+
+backsAIde is free software: you may use, share and change it under the terms of the GNU Affero General Public
+License, version 3 or (at your option) any later version, privately and commercially and free of charge. License text:
+`LICENSE.txt`, copyright notice: `NOTICE`, licenses of third-party components: `LIZENZEN.md`. Anyone who offers a
+changed version over a network must offer its source code to the users (AGPL section 13). Anyone who changes
+backsAIde sets `SOURCE_URL` in `packages/core/src/index.ts` to their own repository for this; the source code links in
+the app and on the page `/download` point there.
+
+Timo Käpplinger uses the name backsAIde for the original project. Please share changed versions under a different
+name; this does not limit the rights under the AGPL.
+
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi and other names mentioned here
+are trademarks of their owners. They are only named in a descriptive way (for example as an import source); backsAIde
+is not connected with them.
+
+**No warranty:** backsAIde is provided free of charge and without warranty, as far as the law allows (AGPL sections 15
+and 16). Statutory liability for intent and gross negligence, for injury to life, body or health and under the German
+Product Liability Act (Produkthaftungsgesetz) remains unaffected.
+
+**No support promise:** There is no promised support. Updates are released voluntarily, without any commitment.
+
+## Contributing and security
+
+- Contributions: `CONTRIBUTING.md` (Developer Certificate of Origin, clean room rule).
+- Please report security issues confidentially: `SECURITY.md`.
+- Privacy of the software: `DATENSCHUTZ.md`. Legal notice: `IMPRESSUM.md`.
+- Do you use backsAIde in a club or a company? We are happy to hear about it at info@backsaide.de. Voluntary, nothing
+  is reported automatically.
+
+Older versions up to 6.x are kept read-only in the archive; only 8.x is developed further.

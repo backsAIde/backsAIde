@@ -1,0 +1,31 @@
+# Apache settings for IONOS web hosting (static coming-soon page).
+# Redirect http and any other host name (www, webspace-host) to https://backsaide.de (method from IONOS help).
+RewriteEngine On
+RewriteCond %{SERVER_PORT} !=443 [OR]
+RewriteCond %{HTTP_HOST} !^backsaide\.de$ [NC]
+RewriteRule ^(.*)$ https://backsaide.de/$1 [R=301,L]
+
+ErrorDocument 404 /404.html
+Options -Indexes
+# /.well-known/security.txt (where to report security holes, RFC 9116) as UTF-8 text.
+AddCharset utf-8 .txt
+
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set X-Frame-Options "DENY"
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/webp "access plus 7 days"
+</IfModule>
+
+# Hidden files (.htaccess, .ssh, ...) are never served.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>

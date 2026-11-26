@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 6.6: long press on the app icon, "Schnell erfassen": opens the capture dialog (no widget). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="capture"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/capture_short"
+        android:shortcutLongLabel="@string/capture_long">
+        <intent
+            android:action="de.backsaide.app.CAPTURE"
+            android:targetPackage="de.backsaide.app"
+            android:targetClass="de.backsaide.app.MainActivity" />
+    </shortcut>
+</shortcuts>

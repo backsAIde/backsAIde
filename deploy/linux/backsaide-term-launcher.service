@@ -1,0 +1,30 @@
+# backsAIde 8.2 (Agenten-Cockpit): the root launcher of the checking helper (security review 8.2, D1). Started by
+# backsaide-term-launcher.socket. It runs exactly /usr/local/libexec/backsaide-term with the arguments the server sends
+# (the helper checks them) and nothing else, so the server's own service keeps NoNewPrivileges=true and no capability
+# to switch users. Installed by install-agenten-cockpit.sh; @NODE@ is replaced by the absolute path of Node.js there.
+[Unit]
+Description=backsAIde: terminal launcher (Agenten-Cockpit)
+Requires=backsaide-term-launcher.socket
+After=backsaide-term-launcher.socket
+
+[Service]
+Type=simple
+ExecStart=@NODE@ /usr/local/libexec/backsaide-term-launcher.cjs
+Restart=on-failure
+RestartSec=2
+UMask=0077
+# The helper runs systemd-run (as root, over systemd's own socket), nft and ip (netlink); the sessions themselves are
+# transient units of systemd with their own sandbox (backsaide-term). Here only what the launcher never needs is closed.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any

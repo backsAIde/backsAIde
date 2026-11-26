@@ -1,0 +1,136 @@
+/* 7.4.2: one surface everywhere, buttons as gradient pills, the logo at the bottom left, menu and agent in the tab bar,
+   full screen for one tab group. Appended last by the build, so it wins over the older files. */
+
+/* The frame is a column, not a grid of fixed rows: the top bar, the banners and the footer may each be missing (notes
+   page, full screen) and the body still takes the rest of the height. */
+.shell { display: flex; flex-direction: column; }
+.shell > .body { flex: 1 1 auto; min-height: 0; }
+.shell > .top, .shell > .banners, .shell > .foot { flex: 0 0 auto; }
+/* 7.4.5: the logo is back in the middle of the top bar (three columns as in 7.4, styles.css). */
+
+/* One surface: top bar, sidebars, tab bar, notes and footer share the page colour (was grey, violet, grey). Cards,
+   dialogs and fields keep --surface so they still stand out. */
+.top, .side, .side-split-top > .tabs, main.ws-main, .tabbar, .foot, .otab.on, .nav { background: var(--bg); }
+.otab.on { border-bottom-color: var(--bg); }
+
+/*
+ * From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/plastic-quail-42
+ * MIT License, Copyright (c) https://uiverse.io/satyamchaudharydev/great-seahorse-44, Yaya12085 (Yaya Mohamed)
+ * Adapted: backsAIde violet and indigo instead of pink and orange (white text stays above 4.5:1 on every stop), compact
+ * height, smaller shadow, scoped to action buttons (structural controls below keep their own look).
+ */
+:root { --btn-grad: linear-gradient(15deg, #5746af, #6e56cf, #5b5bd6, #3e63dd, #3358d4, #3e63dd, #5b5bd6, #6e56cf, #5746af) no-repeat #5b4cc8; }
+button, a.btn {
+  border: none; border-radius: 999px; padding: 4px 14px; font-weight: 600; color: #ffffff;
+  background: var(--btn-grad); background-size: 300%; background-position: left center;
+  text-shadow: 1px 1px 2px rgb(30 20 80 / 45%); box-shadow: 0 7px 6px -6px rgb(0 0 0 / 35%);
+  transition: background 0.3s ease;
+}
+button:hover, a.btn:hover { border: none; background: var(--btn-grad); background-size: 320%; background-position: right center; }
+button.primary, a.btn.primary, button.primary:hover { background: var(--btn-grad); background-size: 300%; color: #ffffff; border: none; font-weight: 700; filter: none; }
+button.primary:hover, a.btn.primary:hover { background-size: 320%; background-position: right center; }
+button.danger, button.danger:hover { color: #ffffff; background: linear-gradient(15deg, #a3202c, #b82a35, #c22f3b, #b82a35, #a3202c) no-repeat #b82a35; background-size: 300%; }
+button.danger:hover { background-position: right center; }
+/* A pressed toggle: the gradient with a white inner ring (UI review 7.4.2: an outer ring looked like the focus ring). */
+button.on, button.on:hover { color: #ffffff; background: var(--btn-grad); background-size: 300%; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 85%); }
+.top button.cur { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 85%); background: var(--btn-grad); background-size: 300%; }
+
+/* UI review 7.4.2: the status dot of the agent button on the gradient: white ring, and shape as well as colour
+   (connected: filled green; Claude on the server: hollow ring; not connected: small and pale). */
+.agent-btn .dot { background: rgb(255 255 255 / 45%); box-shadow: 0 0 0 1.5px #ffffff; width: 6px; height: 6px; }
+.agent-btn .dot.on { background: #3ddc84; box-shadow: 0 0 0 2px #ffffff; width: 9px; height: 9px; }
+.agent-btn .dot.srv { background: transparent; box-shadow: inset 0 0 0 2px #ffffff; width: 10px; height: 10px; }
+
+/* Native selects readable in Windows dark mode. */
+select, .vault-switch { color: var(--text); background-color: var(--surface); }
+@media (pointer: coarse) { .top .brand, .brand-row .brand { min-height: 44px; } }
+button:disabled, button:disabled:hover { background-position: left center; background-size: 300%; }
+@media (prefers-reduced-motion: reduce) { button, a.btn { transition: none; } }
+
+/* Switches (An/Aus, Hell/Dunkel …) and toggle buttons: only the chosen part carries the gradient, the others stay plain
+   with a thin frame. (With the gradient on every part the chosen one looked like the one switched off.) */
+.seg button:not(.on), button[aria-pressed='false']:not(.icon):not(.sw) {
+  background: none; color: var(--text); text-shadow: none; box-shadow: inset 0 0 0 1px var(--line-strong); font-weight: 500;
+}
+.seg button:not(.on):hover, button[aria-pressed='false']:not(.icon):not(.sw):hover { background: var(--surface-2); }
+.seg button.on { box-shadow: 0 7px 6px -6px rgb(0 0 0 / 35%); }
+
+/* Structural controls are not action buttons: symbols, tabs, menu entries, tree rows, links, close crosses, the logo. */
+button.icon, button.link, button.x, .otab button, .tab, .tabs button, [role='tab'], [role='menuitem'], .menu button,
+.row-item, .navitem, .brand, .logo-card, .ribbon .icon, button.stat, .skill-folders button, .mobile-toolbar button,
+button.list-row {
+  color: inherit; font-weight: inherit; text-shadow: none; box-shadow: none; border-radius: var(--radius);
+  background: none; background-size: auto;
+}
+/* 8.2.3: a button that is a row of a list (mail folders, mail list, waiting mails, Vorgänge) carries the class list-row:
+   no gradient and no white text (that made them hardly readable in the light theme); the chosen row is marked like a
+   tree row. New lists use this class instead of being added to the list above one by one. */
+button.list-row:hover { background: var(--surface-2); }
+button.list-row.mail-item { border-radius: 0; }
+button.list-row:is(.on, .cur) { background: var(--accent-soft); color: var(--text); box-shadow: none; }
+/* 8.2.3: a chosen part of a switch that is also a tab keeps the white text on its gradient (the tab rule below made it dark). */
+.seg button.on[role='tab'], .seg button.on[role='tab']:hover { color: #ffffff; }
+button.icon:hover, .otab button:hover, .tabs button:hover, [role='tab']:hover, .row-item:hover, .ribbon .icon:hover, .skill-folders button:hover, .mobile-toolbar button:hover { background: var(--surface-2); }
+.mobile-toolbar { align-items: center; background: var(--bg); }
+.menu button:hover, .menu button.on { background: var(--accent-soft); color: var(--text); box-shadow: none; }
+.tabs button.on, [role='tab'][aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); }
+.row-item.cur { background: var(--accent-soft); }
+.ribbon .icon { color: var(--muted); }
+.ribbon .icon:hover { color: var(--text); }
+button.link, button.link:hover { color: var(--accent); background: none; border-radius: 0; }
+button.icon.on, button.icon[aria-pressed='true'] { background: var(--accent-soft); box-shadow: none; color: var(--text); }
+.brand:hover, .logo-card:hover { background: none; }
+.logo-card { background: #07050f; }
+
+/* Logo at the bottom left: small, in the footer. */
+.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+/* 7.5.0 (owner): on the wide notes page the logo has its own slim row, in the middle. */
+.shell > .brand-row { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; padding: 3px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.brand-row .brand { font-size: 0.95rem; padding: 0; min-height: 0; }
+.brand-row .brand-icon { width: 22px; height: 22px; border-radius: 6px; }
+html.bsa-full .shell > .brand-row { display: none; }
+
+/* Menu, vault and agent at the ends of the tab bar (wide notes page). The bar lets the menu hang out below it. */
+.tabbar { overflow: visible; position: relative; z-index: 20; min-width: 0; }
+/* A tab bar that lets its menu hang out has no automatic minimum size of 0 any more; without this column limit it held
+   the group open and pushed the notes and the cockpit under the right sidebar (x-app test, narrow window). */
+.group { grid-template-columns: minmax(0, 1fr); }
+.otab button { min-width: 0; }
+/* 7.7.1 (owner, screenshot): a long title was cut on both sides without "…" (buttons centre their content as a flex
+   box, and the ellipsis does not work there). The tab's title starts at the left and ends with "…". */
+.otab button[role='tab'] { display: block; text-align: left; }
+/* The tab itself shrinks to the room in the row (down to 5rem; with many tabs the row scrolls), so the "…" is visible. */
+.otab { min-width: 5rem; flex: 0 1 auto; }
+.otab button[role='tab'] { flex: 1 1 auto; }
+/* Resizer by keyboard (UI review 7.4.2): visible when focused. */
+.resizer:focus-visible { outline: none; background: var(--focus); }
+.tabs-open { min-width: 0; }
+.tb-slot { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; position: relative; }
+.tb-slot-left { margin-right: 4px; padding-right: 8px; border-right: 1px solid var(--line); }
+.tb-slot-right { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--line); }
+.tb-slot button { min-height: var(--ctl-sm); }
+.tb-slot .tb-ico { font-size: 1.05em; line-height: 1; }
+.tb-slot .vault-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-slot .menu { top: calc(100% + 6px); z-index: 40; }
+
+/* UI review 7.4.2, small points: the tab's focus ring inside the tab (the scrolling tab row cut it off), drawers and
+   dialogs keep their scrolling to themselves, bigger close crosses on touch, no double-tap zoom delay on controls. */
+.otab button:focus-visible { outline-offset: -2px; }
+.side.drawer, .overlay, .dialog { overscroll-behavior: contain; }
+@media (pointer: coarse) { .otab .x { min-width: 40px; min-height: 40px; } }
+button, a.btn, [role='tab'] { touch-action: manipulation; }
+
+/* Full screen: only the active tab group is left. */
+/* Security review 7.4.2 (finding 1): warnings (reserve key used, emergency access, second factor reset) and the short
+   feedback line stay visible in full screen; only the reminders (backup, reserve key, update) are hidden. */
+html.bsa-full .shell > .top, html.bsa-full .banners > .banner:not(.warn):not(.say) { display: none; }
+/* UI review 7.4.2: the app's sync state stays in sight in full screen (only it, small, at the bottom right). */
+html.bsa-full .foot { position: fixed; right: 8px; bottom: 4px; z-index: 50; padding: 0; border: 0; background: none; font-size: 0; }
+html.bsa-full .foot > :not(.sync) { display: none; }
+html.bsa-full .foot .sync { font-size: 0.8rem; }
+.ws.full > .ribbon, .ws.full > .side, .ws.full > .resizer, .ws.full > .scrim, .ws.full .group:not(.on) { display: none; }
+.ws.full .group.on { border: 0; }
+button.icon.full-btn.on { color: var(--accent); }
+
+/* 7.4.4 (UI review): a long file tree draws only the rows in sight. */
+.tree > li { content-visibility: auto; contain-intrinsic-size: auto 30px; }

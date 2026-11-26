@@ -1,0 +1,129 @@
+import { inApp, native, nativeRequest, type Native } from './native.js';
+
+/**
+ * Thin client for the REST API. The browser only holds an HttpOnly cookie, never the token itself; in the Android app
+ * the native side sends the requests with the device key (native.ts).
+ */
+
+export interface Note {
+  path: string;
+  content: string;
+  rev: number;
+  updatedAt: string;
+  deleted: boolean;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly body: Record<string, unknown>,
+  ) {
+    super(code);
+  }
+}
+
+declare global {
+  interface Window {
+    /** Called by the Android back key: returns true when the UI went one step back itself. */
+    __bsaBack?: (() => boolean) | undefined;
+    /** Called by the Android app when a QR link arrives while it is open (set only while the sign-in page shows). */
+    __bsaLinked?: (() => void) | undefined;
+  }
+}
+
+/** The native side of the Android app, or undefined in a normal browser. */
+export const nativeBridge = (): Native | undefined => (inApp() ? native : undefined);
+
+/**
+ * Native login: the HTTP status (200 ok, 402 device locked by a server before 7.0, 401 wrong key, 599 server not reachable, 460 the server
+ * wants a code from the authenticator app, 461 that code was wrong).
+ */
+export async function nativeLogin(server: string, token: string, code = '', discard = false): Promise<number> {
+  return inApp() ? native.login(server, token, code, discard) : 0;
+}
+
+/** Native pairing: trades a pairing code for a key and signs in. Returns the HTTP status like nativeLogin. */
+export async function nativePair(server: string, code: string, discard = false): Promise<number> {
+  return inApp() ? native.pair(server, code, discard) : 0;
+}
+
+/** Called when the server signed the browser out because nobody worked for a while. */
+let idleHandler: (() => void) | null = null;
+export function onSessionIdle(f: (() => void) | null): void {
+  idleHandler = f;
+}
+
+/** Called when a request answers 401 while the work area is open (the session ended in another way than idleness). */
+let lostHandler: (() => void) | null = null;
+export function onSessionLost(f: (() => void) | null): void {
+  lostHandler = f;
+}
+
+export async function api<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T> {
+  if (inApp()) {
+    const r = await nativeRequest(method, path, body === undefined ? '' : JSON.stringify(body));
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(r.body) as Record<string, unknown>;
+    } catch {
+      /* empty body */
+    }
+    if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, typeof data.error === 'string' ? data.error : 'error', data);
+    return data as T;
+  }
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* empty body */
+  }
+  if (res.status === 401 && data.error === 'session_idle') idleHandler?.();
+  // Any other loss of the browser session while the work area is open (signed out elsewhere, key revoked): the page
+  // starts anew, so nothing of the person stays in it (review 6.4c, F5).
+  else if (res.status === 401 && data.error === 'unauthorized' && !path.startsWith('/v2/session')) lostHandler?.();
+  if (!res.ok) throw new ApiError(res.status, typeof data.error === 'string' ? data.error : 'error', data);
+  return data as T;
+}
+
+export interface FileInfo {
+  hash: string;
+  name: string;
+  mime: string;
+  inline: boolean;
+  size: number;
+}
+
+const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Stores a file as an attachment in a vault (browser only); `folder` is the folder of the note it belongs to. The server
+ * checks the hash, nothing is kept in the page. REST v3 since 6.4 (the v2 upload answers 410 for old apps).
+ */
+export async function uploadFile(vaultId: string, file: File, folder = ''): Promise<FileInfo> {
+  const bytes = await file.arrayBuffer();
+  const hash = hex(await crypto.subtle.digest('SHA-256', bytes));
+  const query = folder ? `?folder=${encodeURIComponent(folder)}` : '';
+  const res = await fetch(`/v3/vaults/${encodeURIComponent(vaultId)}/files/${hash}${query}`, { method: 'PUT', credentials: 'same-origin', headers: { 'x-file-name': encodeURIComponent(file.name || 'Datei') }, body: bytes });
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) throw new ApiError(res.status, typeof data.error === 'string' ? data.error : 'error', data);
+  return data.file as FileInfo;
+}
+
+/** Size limit of one attachment, as the server states it. */
+export async function maxFileBytes(): Promise<number> {
+  return (await api<{ maxFileBytes: number }>('GET', '/v2/files')).maxFileBytes;
+}
+
+export const encodePath =(p: string): string => p.split('/').map(encodeURIComponent).join('/');

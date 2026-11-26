@@ -1,0 +1,256 @@
+#!/bin/sh
+# backsAIde 8.2 (review C2): keeps the address sets of the agent port filter (agents.nft) current.
+# Installed as /usr/local/libexec/backsaide-agents-addr (root:root 0755); runs as root in backsaide-agents-addr.service.
+#
+# The persons' sandboxes must not reach this machine or the home network over addresses that are not private:
+#   own4   every global IPv4 address of this machine (a public one too, when the line ends here)
+#   own6   every global IPv6 address of this machine
+#   home6  the global IPv6 networks of the home network: the /64 of every global address of this machine and every
+#          IPv6 route of the main table between /48 and /128 inside 2000::/3 (prefix of the line, routed subnets)
+#   wan4   the public IPv4 address of the router (hairpin NAT: a connection to it comes back into the home network).
+#          It is found without asking any outside service: the names this server is reached under (the names in its
+#          TLS certificate, BSA_PUBLIC_URL of backsaide2.service, and names or addresses listed one per line in
+#          /etc/backsaide/agents-block.conf) are looked up with the normal name service. Without such a name it cannot
+#          be known locally; then add the address (or a DynDNS name) to /etc/backsaide/agents-block.conf.
+# The provider changes the IPv6 prefix and the public IPv4 address (often daily), so `watch` refreshes the sets at every
+# change of addresses or routes, and looks the names up again every 10 minutes. Events come in bursts (a prefix change
+# brings a dozen lines), so they only mark the state dirty and one update runs for all of them, at most every 3 s; an
+# update whose rules equal the last applied ones (same table) leaves the sets alone instead of flushing and refilling.
+# Works without any IPv6 (disabled by sysctl or on the kernel command line): the IPv6 sets then stay empty.
+#
+#   backsaide-agents-addr update        fill the sets once (nothing to do while the table is not loaded)
+#   backsaide-agents-addr update-local local
+#                                       the same without name lookups (right after the table is loaded at boot)
+#   backsaide-agents-addr watch         update, then again at every address or route change and every 10 minutes
+#   backsaide-agents-addr list          the addresses and networks to deny, one line (for IPAddressDeny of a session)
+#   backsaide-agents-addr render A4 A6 R6 W4
+#                                       the nft commands for the given outputs of `ip -o addr`, `ip -o -6 route` and the
+#                                       list of public IPv4 addresses (files; used by the tests, changes nothing)
+set -u
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+TABLE=backsaide_agents
+STATE=/run/backsaide-agents
+BLOCK_CONF=/etc/backsaide/agents-block.conf
+CERT=/etc/backsaide/tls/fullchain.pem
+
+find_bin() {
+  for b in "/usr/sbin/$1" "/usr/bin/$1" "/sbin/$1" "/bin/$1"; do
+    if [ -x "$b" ]; then printf '%s\n' "$b"; return 0; fi
+  done
+  return 1
+}
+IP=$(find_bin ip || true)
+NFT=$(find_bin nft || true)
+FLOCK=$(find_bin flock || true)
+
+# Global IPv4 addresses from `ip -o -4 addr show scope global` (stdin), one per line.
+addr4() {
+  awk '$3 == "inet" { split($4, a, "/"); if (a[1] ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) print a[1] }'
+}
+
+# Reads IPv6 text on stdin and prints what `mode` asks for, always in one spelling (8 groups, lower case, no leading
+# zeros), so the same network never appears twice:
+#   addr   `ip -o -6 addr show scope global` -> "own <address>" and "net <address>/64" lines
+#   route  `ip -o -6 route show`             -> "net <prefix>/<len>" for 48 <= len <= 128 inside 2000::/3
+v6() {
+  awk -v mode="$1" '
+    function norm(a,   i, n, l, r, nl, nr, L, R, g, out, k, zeros) {
+      a = tolower(a)
+      if (a !~ /^[0-9a-f:]+$/) return ""
+      i = index(a, "::")
+      if (i) { l = substr(a, 1, i - 1); r = substr(a, i + 2); if (index(r, "::")) return "" }
+      else { l = a; r = "" }
+      nl = (l == "") ? 0 : split(l, L, ":")
+      nr = (r == "") ? 0 : split(r, R, ":")
+      zeros = 8 - nl - nr
+      if ((i && zeros < 1) || (!i && nl != 8)) return ""
+      n = 0
+      for (k = 1; k <= nl; k++) out[++n] = L[k]
+      for (k = 1; k <= zeros; k++) out[++n] = "0"
+      for (k = 1; k <= nr; k++) out[++n] = R[k]
+      a = ""
+      for (k = 1; k <= 8; k++) {
+        g = out[k]
+        if (g == "" || length(g) > 4) return ""
+        sub(/^0+/, "", g)
+        if (g == "") g = "0"
+        a = a (k > 1 ? ":" : "") g
+      }
+      return a
+    }
+    # Global unicast only (2000::/3): first group 2000-3fff.
+    function global(a,   g) { split(a, g, ":"); return length(g[1]) == 4 && g[1] ~ /^[23]/ }
+    function net64(a,   g) { split(a, g, ":"); return g[1] ":" g[2] ":" g[3] ":" g[4] ":0:0:0:0/64" }
+    mode == "addr" && $3 == "inet6" {
+      split($4, p, "/"); a = norm(p[1])
+      if (a == "" || !global(a)) next
+      print "own " a
+      print "net " net64(a)
+    }
+    mode == "route" {
+      d = $1
+      if (d == "unreachable" || d == "blackhole" || d == "prohibit" || d == "throw") d = $2
+      if (index(d, "/") == 0) next
+      split(d, p, "/"); a = norm(p[1]); len = p[2] + 0
+      if (a == "" || !global(a) || p[2] !~ /^[0-9]+$/ || len < 48 || len > 128) next
+      print "net " a "/" len
+    }
+  '
+}
+
+# Public IPv4 addresses from a list (stdin): private, loopback, link-local and shared ranges are covered elsewhere.
+# A network needs a prefix of 8 to 32 (review of 8.2.0, L1: a /33 or /0 from agents-block.conf made every nft update
+# and, through `list`, every cockpit session fail); it is written as its network address. Address-like lines that are
+# not valid are skipped with a line on stderr. IPv6 entries are not supported in agents-block.conf.
+public4() {
+  awk '
+    /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {
+      n = split($1, o, "[./]")
+      bits = (n == 5) ? o[5] + 0 : 32
+      if (o[1] > 255 || o[2] > 255 || o[3] > 255 || o[4] > 255 || (n == 5 && (length(o[5]) > 2 || bits < 8 || bits > 32))) {
+        print "backsaide-agents-addr: skipped invalid address " $1 " (IPv4, prefix 8 to 32)" > "/dev/stderr"
+        next
+      }
+      if (o[1] == 0 || o[1] == 10 || o[1] == 127 || o[1] >= 224) next
+      if (o[1] == 172 && o[2] >= 16 && o[2] <= 31) next
+      if (o[1] == 192 && o[2] == 168) next
+      if (o[1] == 169 && o[2] == 254) next
+      if (o[1] == 100 && o[2] >= 64 && o[2] <= 127) next
+      if (n == 4) { print $1; next }
+      ip = ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4]
+      size = 2 ^ (32 - bits)
+      ip = int(ip / size) * size
+      printf "%d.%d.%d.%d/%d\n", int(ip / 16777216), int(ip / 65536) % 256, int(ip / 256) % 256, ip % 256, bits
+    }'
+}
+
+# Joins lines (stdin) to "a, b, c" without duplicates.
+joined() {
+  sort -u | awk 'NF { s = s (s == "" ? "" : ", ") $0 } END { print s }'
+}
+
+# The nft commands for one state: files with `ip -o -4 addr`, `ip -o -6 addr`, `ip -o -6 route` and public IPv4 lines.
+render() {
+  own4=$(addr4 < "$1" | joined)
+  own6=$(v6 addr < "$2" | awk '$1 == "own" { print $2 }' | joined)
+  home6=$( { v6 addr < "$2"; v6 route < "$3"; } | awk '$1 == "net" { print $2 }' | joined)
+  wan4=$(public4 < "$4" | joined)
+  for s in own4 own6 home6 wan4; do printf 'flush set inet %s %s\n' "$TABLE" "$s"; done
+  [ -n "$own4" ] && printf 'add element inet %s own4 { %s }\n' "$TABLE" "$own4"
+  [ -n "$own6" ] && printf 'add element inet %s own6 { %s }\n' "$TABLE" "$own6"
+  [ -n "$home6" ] && printf 'add element inet %s home6 { %s }\n' "$TABLE" "$home6"
+  [ -n "$wan4" ] && printf 'add element inet %s wan4 { %s }\n' "$TABLE" "$wan4"
+  return 0
+}
+
+# The names this server is reached under: TLS certificate, BSA_PUBLIC_URL, the admin's list (names only).
+public_names() {
+  if [ -r "$CERT" ] && command -v openssl >/dev/null 2>&1; then
+    openssl x509 -in "$CERT" -noout -ext subjectAltName 2>/dev/null | tr ',' '\n' | sed -n 's/^ *DNS://p'
+  fi
+  if [ -x /usr/bin/systemctl ]; then
+    /usr/bin/systemctl show -p Environment backsaide2.service 2>/dev/null | tr ' ' '\n' | sed -n 's|^.*BSA_PUBLIC_URL=https\{0,1\}://\([A-Za-z0-9.-]*\).*$|\1|p'
+  fi
+  [ -r "$BLOCK_CONF" ] && sed -e 's/#.*//' -e 's/[[:space:]]//g' "$BLOCK_CONF" | grep -E '^[A-Za-z0-9.-]+$' | grep -vE '^[0-9.]+$'
+  return 0
+}
+
+# Public IPv4 addresses for wan4: the names looked up (at most 5 s each, name service only), plus plain addresses
+# from the admin's list. Kept in $STATE/wan4 for `list` and for updates between two lookups.
+lookup_wan4() {
+  {
+    public_names | grep -E '^[A-Za-z0-9.-]+$' | grep -v '^\*' | sort -u | head -n 20 | while IFS= read -r n; do
+      timeout 5 getent ahostsv4 "$n" 2>/dev/null | awk '{ print $1 }'
+    done
+    [ -r "$BLOCK_CONF" ] && sed -e 's/#.*//' -e 's/[[:space:]]//g' "$BLOCK_CONF" | grep -E '^[0-9.]+(/[0-9]+)?$'
+  } | public4 | sort -u > "$STATE/wan4.new" && mv -f "$STATE/wan4.new" "$STATE/wan4"
+}
+
+# The live state into files (an empty file where IPv6 is off or `ip` fails).
+snapshot() {
+  : > "$STATE/a4"; : > "$STATE/a6"; : > "$STATE/r6"
+  [ -n "$IP" ] || return 0
+  "$IP" -o -4 addr show scope global > "$STATE/a4" 2>/dev/null || : > "$STATE/a4"
+  "$IP" -o -6 addr show scope global > "$STATE/a6" 2>/dev/null || : > "$STATE/a6"
+  "$IP" -o -6 route show > "$STATE/r6" 2>/dev/null || : > "$STATE/r6"
+}
+
+update() {
+  mkdir -p "$STATE" && chmod 0755 "$STATE"
+  case "${1:-}" in
+    dns) lookup_wan4 ;;
+    local) ;;
+    *) [ -f "$STATE/wan4" ] || lookup_wan4 ;;
+  esac
+  [ -f "$STATE/wan4" ] || : > "$STATE/wan4"
+  snapshot
+  render "$STATE/a4" "$STATE/a6" "$STATE/r6" "$STATE/wan4" > "$STATE/nft.new"
+  # The table comes from backsaide-agents-net.service; while it is not loaded there is nothing to fill.
+  [ -n "$NFT" ] || return 0
+  live=$("$NFT" -a list table inet "$TABLE" 2>/dev/null) || { rm -f "$STATE/nft.applied"; return 0; }
+  # The handle of the table changes when it is loaded again (with empty sets); then the same rules must go in again.
+  handle=$(printf '%s\n' "$live" | sed -n '1s/^.*# handle \([0-9][0-9]*\).*$/\1/p')
+  printf '# table handle %s\n' "$handle" >> "$STATE/nft.new"
+  # Nothing changed since the last update that went through (same rules, same table): leave the sets alone instead of
+  # flushing and refilling them. Right after the table was loaded (`local`), and without cmp, they are always filled.
+  if [ "${1:-}" != local ] && cmp -s "$STATE/nft.new" "$STATE/nft.applied" 2>/dev/null; then return 0; fi
+  if ! "$NFT" -f "$STATE/nft.new"; then
+    rm -f "$STATE/nft.applied"
+    echo "backsaide-agents-addr: could not update the address sets (left as they were)" >&2
+    return 1
+  fi
+  mv -f "$STATE/nft.new" "$STATE/nft.applied"
+}
+
+# Every update runs under one lock (review of 8.2.0, L2): the watcher, its timer and the boot hook of
+# backsaide-agents-net.service (`update-local local`) all write $STATE/nft.new. Without flock it runs unlocked, as before.
+locked_update() {
+  mkdir -p "$STATE" && chmod 0755 "$STATE"
+  if [ -n "$FLOCK" ] && [ -z "${BSA_AGENTS_LOCKED:-}" ]; then
+    BSA_AGENTS_LOCKED=1 "$FLOCK" "$STATE/.lock" "$0" update-local "$@"
+    return
+  fi
+  update "$@"
+}
+
+case "${1:-}" in
+  render)
+    [ "$#" -eq 5 ] || { echo "usage: $0 render A4 A6 R6 W4" >&2; exit 2; }
+    render "$2" "$3" "$4" "$5"
+    ;;
+  update)
+    locked_update dns
+    ;;
+  list)
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    STATE=$tmp
+    snapshot
+    [ -r /run/backsaide-agents/wan4 ] && cp /run/backsaide-agents/wan4 "$tmp/w4"
+    [ -f "$tmp/w4" ] || : > "$tmp/w4"
+    { addr4 < "$tmp/a4"; v6 addr < "$tmp/a6" | awk '{ print $2 }'; v6 route < "$tmp/r6" | awk '{ print $2 }'; public4 < "$tmp/w4"; } | sort -u | tr '\n' ' ' | sed 's/ *$//'
+    echo
+    ;;
+  watch)
+    locked_update dns || true
+    ( while :; do sleep 600; locked_update dns || true; done ) &
+    [ -n "$IP" ] || { wait; exit 1; }
+    # Every change of an address or a route (prefix change, new public address, IPv6 coming or going) refreshes the sets:
+    # the reader only marks the state dirty (no process per line), the worker runs one update per 3 s at most. A mark
+    # set while an update runs is picked up by the next round, so the last change of a burst is never lost.
+    dirty="$STATE/.dirty"
+    rm -f "$dirty"
+    ( while :; do sleep 3; if [ -e "$dirty" ]; then rm -f "$dirty"; locked_update || true; fi; done ) &
+    "$IP" monitor address route 2>/dev/null | while IFS= read -r _; do : > "$dirty"; done
+    # ip monitor ended (should not happen): systemd starts the service again.
+    exit 1
+    ;;
+  update-local)
+    locked_update "${2:-}"
+    ;;
+  *)
+    echo "usage: $0 update|watch|list|render" >&2
+    exit 2
+    ;;
+esac

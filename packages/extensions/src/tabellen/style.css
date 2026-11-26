@@ -1,0 +1,4 @@
+body { margin: 0; font: 13px/1.35 system-ui, sans-serif; color: #2b2622; }
+html[data-theme='dark'] body { color: #e9dfd2; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #d8cfc2; padding: 2px 6px; text-align: left; }

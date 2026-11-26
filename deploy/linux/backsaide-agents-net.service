@@ -1,0 +1,19 @@
+# backsAIde 7.1: loads the port filter for the persons' sandboxes before the server starts.
+# Installed as /etc/systemd/system/backsaide-agents-net.service by install-agenten-cockpit.sh.
+[Unit]
+Description=backsAIde agent sandbox port filter (nftables)
+Before=backsaide2.service
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/backsaide/agents.nft
+# 8.2 (review C2): the address sets at once (no name lookups here; backsaide-agents-addr.service does them). A
+# failure (or a missing helper) never keeps the filter from loading.
+ExecStartPost=-/usr/local/libexec/backsaide-agents-addr update-local local
+ExecStop=/usr/sbin/nft delete table inet backsaide_agents
+
+[Install]
+WantedBy=multi-user.target

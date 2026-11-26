@@ -1,0 +1,44 @@
+// Bundles the server into ONE JavaScript file that runs with plain "node": dist/backsaide-server.cjs. The server itself needs
+// Node 22.13 or newer (node:sqlite, 7.5.0); the bundle still targets node20 so that an older Node gets the clear message of
+// the start check (cli.ts) instead of a syntax error, and the MCP bridge keeps running on the Node of Claude Desktop.
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+
+mkdirSync('dist', { recursive: true });
+// The sandbox worker of extensions (6.9, review 6.9c) as its own small script, put into the bundle as text: a worker
+// that had to parse the whole server file needed more heap than a sandbox may use.
+const worker = await build({
+  entryPoints: ['packages/server/src/ext/sandbox/worker.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node20',
+  minify: true,
+  legalComments: 'inline',
+  write: false,
+  logOverride: { 'empty-import-meta': 'silent' },
+});
+const workerCode = worker.outputFiles[0]?.text ?? '';
+if (!workerCode.includes('bsaExtWorker')) throw new Error('sandbox worker bundle looks wrong');
+await build({
+  define: { __BSA_EXT_WORKER__: JSON.stringify(workerCode) },
+  entryPoints: ['packages/server/src/main.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node20',
+  minify: true,
+  legalComments: 'inline',
+  outfile: 'dist/backsaide-server.cjs',
+  // query.ts names its worker by import.meta.url only outside the bundle (in the bundle the file itself is the worker).
+  logOverride: { 'empty-import-meta': 'silent' },
+});
+for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) copyFileSync(f, 'dist/' + f);
+// Security review 7.4.5: which version this bundle is (the one compiled into it) and its hash, so the installer script
+// signs only exactly this build under exactly this version.
+const built = /export const VERSION = "([^"]+)";/.exec(readFileSync('packages/server/src/version.generated.ts', 'utf8'))?.[1];
+if (!built) throw new Error('packages/server/src/version.generated.ts names no version (npm run build:ui)');
+const sha256 = createHash('sha256').update(readFileSync('dist/backsaide-server.cjs')).digest('hex');
+writeFileSync('dist/build-info.json', `${JSON.stringify({ version: built, sha256 }, null, 1)}\n`);
+console.log('Server bundle: dist/backsaide-server.cjs');

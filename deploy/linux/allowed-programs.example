@@ -1,0 +1,3 @@
+# /etc/backsaide/allowed-programs (root:root 0644). One program per line: name=/absolute/path.
+# Only these programs can be started by extensions with process:run:<name> (6.9).
+claude=/usr/local/bin/claude

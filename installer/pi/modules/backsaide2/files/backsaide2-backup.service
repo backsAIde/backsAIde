@@ -1,0 +1,6 @@
+[Unit]
+Description=backsAIde 2 data backup to the second USB stick
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backsaide2-backup.sh

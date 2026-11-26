@@ -1,0 +1,14 @@
+# Keep the website logs for 7 days only (promised in datenschutz.html, section 3).
+# Copy to /etc/logrotate.d/backsaide-de
+/var/log/nginx/backsaide.de.*.log {
+    daily
+    rotate 6
+    missingok
+    notifempty
+    compress
+    delaycompress
+    sharedscripts
+    postrotate
+        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)"
+    endscript
+}

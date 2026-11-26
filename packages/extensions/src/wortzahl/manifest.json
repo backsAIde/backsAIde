@@ -1,0 +1,14 @@
+{
+  "id": "wortzahl",
+  "name": "Wortzahl",
+  "version": "1.0.0",
+  "author": "backsAIde",
+  "minAppVersion": "6.9.0",
+  "description": "Zeigt in der Statusleiste, wie viele Wörter und Zeichen die offene Notiz hat (ohne Eigenschaften-Kopf und Kommentare).",
+  "entries": { "ui": "ui.js" },
+  "permissions": ["notes:read:/", "ui:view"],
+  "contributes": {
+    "statusBar": true,
+    "settings": [{ "key": "zeichen", "type": "boolean", "label": "Auch Zeichen zählen", "default": true }]
+  }
+}

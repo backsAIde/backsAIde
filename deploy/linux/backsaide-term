@@ -1,0 +1,313 @@
+#!/bin/sh
+# backsAIde terminal and program helper (6.9). Install as root:root 0755 at /usr/local/libexec/backsaide-term.
+# 8.2: started only by the root launcher backsaide-term-launcher.cjs (socket /run/backsaide-term/launcher.sock, which
+# only the server user "backsaide" may use; before 8.2 through sudo). It checks every argument itself and starts the session as the person's own unprivileged system user (bsu-<id>) in a transient
+# systemd unit with sandbox properties. Nothing of the caller's environment is used.
+#
+#   backsaide-term check     <bsu-user>
+#   backsaide-term term      <bsu-user>
+#   backsaide-term run       <bsu-user> <program-name> [args...]     (program from /etc/backsaide/allowed-programs)
+#   backsaide-term run-pty   <bsu-user> <program-name> [args...]
+#   backsaide-term run-pty-in <bsu-user> <project> <program-name> [args...]  (7.6.0: started in ~/arbeit/<project>)
+#   backsaide-term proj-ls   <bsu-user>                                   (7.6.0: the project folders in ~/arbeit)
+#   backsaide-term agent-ls  <bsu-user> <skills|commands|agents>
+#   backsaide-term agent-get <bsu-user> <skills|commands|agents> <name>
+#   backsaide-term agent-put <bsu-user> <skills|commands|agents> <name>   (content on stdin, at most 256 KiB)
+#   backsaide-term agent-new <bsu-user> <skills|commands|agents> <name>   (7.1: the same, but never over an existing file)
+#   backsaide-term mcp-put   <bsu-user>                                   (7.1: ~/.claude/backsaide-mcp.json, stdin, at most 64 KiB)
+#   backsaide-term file-put  <bsu-user> <name>                            (7.2: an image into ~/arbeit/bilder, stdin, at most 10 MiB, never over a file)
+#   backsaide-term check-net                                              (7.1: is the agent port filter active?)
+#   backsaide-term agent-log <bsu-user> list                              (7.2: newest Claude session logs, at most 20: "<mtime> <size> <uuid>.jsonl")
+#   backsaide-term agent-log <bsu-user> get <uuid>                        (7.2: one session log, its last 4 MiB, never through a symlink)
+set -eu
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+IFS='
+'
+set -f
+umask 077
+
+ALLOWED=/etc/backsaide/allowed-programs
+UID_MIN=20000
+UID_MAX=29999
+
+die() { echo "backsaide-term: $2" >&2; exit "$1"; }
+
+NFT_TABLE=backsaide_agents
+
+# 7.1: the port filter for the persons' sandboxes (deploy/linux/agents.nft, loaded by backsaide-agents-net.service).
+# Without it no session gets loopback or the name servers. Root with the right to read the firewall checks the table
+# itself; started by the server (whose service has no CAP_NET_ADMIN) the helper asks systemd whether the root-owned
+# loading service ran and is still active.
+agent_net_ok() {
+  for nft in /usr/sbin/nft /sbin/nft /usr/bin/nft; do
+    if [ -x "$nft" ]; then
+      "$nft" list table inet "$NFT_TABLE" >/dev/null 2>&1 && return 0
+      break
+    fi
+  done
+  /usr/bin/systemctl is-active --quiet backsaide-agents-net.service 2>/dev/null
+}
+
+if [ "${1:-}" = check-net ]; then
+  if agent_net_ok; then echo "ok"; exit 0; fi
+  echo "no agent port filter (deploy/linux/agents.nft)"
+  exit 1
+fi
+
+[ "$#" -ge 2 ] || die 64 "usage"
+mode=$1
+user=$2
+shift 2
+
+case "$user" in bsu-[a-z0-9]*) ;; *) die 64 "bad user" ;; esac
+case "$user" in *[!a-z0-9-]*) die 64 "bad user" ;; esac
+[ "${#user}" -le 32 ] || die 64 "bad user"
+
+entry=$(/usr/bin/getent passwd "$user") || die 77 "unknown user"
+uid=$(printf '%s' "$entry" | /usr/bin/cut -d: -f3)
+home=$(printf '%s' "$entry" | /usr/bin/cut -d: -f6)
+case "$uid" in *[!0-9]*|'') die 77 "bad uid" ;; esac
+[ "$uid" -ge "$UID_MIN" ] && [ "$uid" -le "$UID_MAX" ] || die 77 "uid outside the bsu range"
+[ "$home" = "/home/$user" ] || die 77 "bad home"
+[ -d "$home" ] && [ ! -L "$home" ] || die 77 "home is not a directory"
+[ "$(/usr/bin/stat -c %u "$home")" = "$uid" ] || die 77 "home not owned by the user"
+groups=$(/usr/bin/id -nG "$user")
+in_bsu=no
+for g in $(printf '%s' "$groups" | /usr/bin/tr ' ' '\n'); do
+  case "$g" in
+    bsu) in_bsu=yes ;;
+    sudo|wheel|adm|root|admin|backsaide|disk|docker|lxd|shadow|staff|kvm|libvirt|systemd-journal|video|input|tty|dialout|plugdev|netdev|gpio|i2c|spi) die 77 "user is in a privileged group" ;;
+  esac
+done
+[ "$in_bsu" = yes ] || die 77 "not a bsu user"
+
+# The addresses of this machine itself (review 6.9c): a session must not reach the server's own services (backsAIde,
+# SSH) through its global IPv6 or public IPv4 address. Read at every start, so a new address after a reconnect counts.
+own_addresses() {
+  for ip in /usr/bin/ip /usr/sbin/ip /bin/ip /sbin/ip; do
+    if [ -x "$ip" ]; then
+      "$ip" -o addr show scope global 2>/dev/null | /usr/bin/awk '{ split($4, a, "/"); print a[1] }' | /usr/bin/tr '\n' ' '
+      return 0
+    fi
+  done
+}
+
+# The sandbox of every session (systemd 252 or newer, cgroup v2). No AF_UNIX (review 6.9c: sockets of system services
+# such as D-Bus under /run stay reachable under ProtectSystem=strict); socketpair() is not affected (systemd.exec(5)),
+# so pipes between a program and its children keep working. Not yet tried on a real Pi.
+props() {
+  own=$(own_addresses)
+  set -- --quiet --collect "--uid=$user" "--gid=$user" "--working-directory=$home" "--slice=bsu-$uid.slice" \
+    -p NoNewPrivileges=yes -p RestrictSUIDSGID=yes -p LockPersonality=yes \
+    -p ProtectSystem=strict -p ProtectHome=tmpfs -p "BindPaths=$home" -p "ReadWritePaths=$home" \
+    -p InaccessiblePaths=-/var/lib/backsaide -p InaccessiblePaths=-/etc/backsaide -p InaccessiblePaths=-/run/backsaide \
+    -p InaccessiblePaths=-/var/backups/backsaide -p InaccessiblePaths=-/var/log/backsaide \
+    -p InaccessiblePaths=-/var/lib/backsaide2 -p InaccessiblePaths=-/var/backups/backsaide2 -p InaccessiblePaths=-/opt/backsaide2 \
+    -p InaccessiblePaths=-/run/backsaide-term \
+    -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes \
+    -p ProtectProc=invisible \
+    -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectKernelLogs=yes \
+    -p ProtectControlGroups=yes -p ProtectClock=yes -p ProtectHostname=yes \
+    -p RestrictNamespaces=yes -p RestrictRealtime=yes \
+    -p SystemCallFilter=@system-service -p "SystemCallFilter=~@mount" -p SystemCallErrorNumber=EPERM -p SystemCallArchitectures=native \
+    -p IPAddressAllow=127.0.0.53 \
+    -p IPAddressDeny=localhost -p IPAddressDeny=link-local -p IPAddressDeny=multicast \
+    -p "IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7" \
+    -p "RestrictAddressFamilies=AF_INET AF_INET6" \
+    -p CapabilityBoundingSet= -p AmbientCapabilities= -p UMask=0077 \
+    -p MemoryMax=1G -p TasksMax=256 -p CPUQuota=150% -p RuntimeMaxSec=8h \
+    -E "HOME=$home" -E "USER=$user" -E LANG=C.UTF-8 -E TERM=xterm-256color -E PATH=/usr/local/bin:/usr/bin:/bin \
+    -E DISABLE_AUTOUPDATER=1 -E CLAUDE_CODE_DISABLE_MOUSE=1
+  [ -n "$own" ] && set -- "$@" -p "IPAddressDeny=$own"
+  # Review 8.2 (C2): also the global IPv6 networks of the home network and the router's public IPv4 address (hairpin),
+  # as backsaide-agents-addr finds them now; the nftables sets follow later changes. Nothing found (no IPv6, helper
+  # missing): nothing added, the session starts as before.
+  netdeny=''
+  [ -x /usr/local/libexec/backsaide-agents-addr ] && netdeny=$(/usr/local/libexec/backsaide-agents-addr list 2>/dev/null || true)
+  [ -n "$netdeny" ] && set -- "$@" -p "IPAddressDeny=$netdeny"
+  # 7.1 (Agenten-Cockpit): loopback for the notes gateway and the configured name servers (often the router), but only
+  # while the nftables filter is active: it lets the bsu users reach loopback only on the gateway port and DNS, and
+  # private networks only on port 53. Without the filter this stays as before (no notes, no LAN name server).
+  if agent_net_ok; then
+    set -- "$@" -p IPAddressAllow=127.0.0.1
+    # Review 7.1 (finding 9): a name server that is one of this machine's own addresses (Pi-hole on the Pi) is not
+    # allowed: in systemd an allow wins over the deny of the own addresses, and that would open every port there.
+    for ns in $(nameservers); do
+      case " $own " in *" $ns "*) continue ;; esac
+      set -- "$@" -p "IPAddressAllow=$ns"
+    done
+  fi
+  for a in "$@"; do printf '%s\n' "$a"; done
+}
+
+# The name servers of /etc/resolv.conf (at most three, plain addresses only).
+nameservers() {
+  [ -r /etc/resolv.conf ] || return 0
+  /usr/bin/awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | while IFS= read -r ns; do
+    case "$ns" in ''|*[!0-9a-fA-F:.]*) continue ;; esac
+    printf '%s\n' "$ns"
+  done | /usr/bin/head -n 3
+}
+
+program_path() {
+  name=$1
+  case "$name" in ''|*[!a-z0-9._-]*) die 64 "bad program" ;; esac
+  [ -f "$ALLOWED" ] && [ ! -L "$ALLOWED" ] || die 77 "no allow-list"
+  dir=$(/usr/bin/dirname "$ALLOWED")
+  [ ! -L "$dir" ] && [ "$(/usr/bin/stat -c %u "$dir")" = 0 ] || die 77 "allow-list folder not owned by root"
+  case "$(/usr/bin/stat -c %a "$dir")" in 755|750|700|555|550|500) ;; *) die 77 "allow-list folder writable by others" ;; esac
+  [ "$(/usr/bin/stat -c %u "$ALLOWED")" = 0 ] || die 77 "allow-list not owned by root"
+  case "$(/usr/bin/stat -c %a "$ALLOWED")" in 644|640|600|444|400) ;; *) die 77 "allow-list writable by others" ;; esac
+  found=''
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    key=${line%%=*}
+    val=${line#*=}
+    [ "$key" = "$name" ] || continue
+    case "$val" in /*) ;; *) die 77 "program path must be absolute" ;; esac
+    case "$val" in *..*|*[!A-Za-z0-9/._-]*) die 77 "bad program path" ;; esac
+    found=$val
+  done < "$ALLOWED"
+  [ -n "$found" ] || die 77 "program not allowed"
+  [ -x "$found" ] || die 77 "program missing"
+  printf '%s' "$found"
+}
+
+agent_kind() {
+  case "$1" in skills|commands|agents) ;; *) die 64 "bad kind" ;; esac
+}
+
+agent_name() {
+  case "$1" in ''|.*|*..*|*[!A-Za-z0-9._-]*) die 64 "bad name" ;; esac
+  [ "${#1}" -le 80 ] || die 64 "bad name"
+}
+
+# 7.6.0: a project folder name (same rules as projectNameOk on the server): letters, digits, . _ -, not starting with a
+# dot or dash, no "..", not ending in a dot, at most 60, not "bilder" (the cockpit's images).
+project_name() {
+  case "$1" in ''|.*|-*|*..*|*.|*[!A-Za-z0-9._-]*) die 64 "bad project" ;; esac
+  [ "${#1}" -le 60 ] || die 64 "bad project"
+  case "$1" in [Bb][Ii][Ll][Dd][Ee][Rr]) die 64 "bad project" ;; esac
+}
+
+unit="bsx-$mode-$user-$$"
+case "$mode" in
+  check)
+    echo "ok $user $uid"
+    ;;
+  term)
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pty "--unit=$unit" /bin/bash -l
+    ;;
+  run|run-pty)
+    [ "$#" -ge 1 ] || die 64 "no program"
+    prog=$(program_path "$1")
+    shift
+    for a in "$@"; do [ "${#a}" -le 8000 ] || die 64 "argument too long"; done
+    flag=--pipe
+    [ "$mode" = run-pty ] && flag=--pty
+    # 7.1: programs work in ~/arbeit, not in the home folder: Claude Code remembers "trust this folder" only for a
+    # folder that is not the home folder, so it would ask at every start (and "No, exit" is preselected).
+    # shellcheck disable=SC2046,SC2016
+    exec /usr/bin/systemd-run $(props) "$flag" --wait "--unit=$unit" /bin/sh -c 'mkdir -p -m 0700 -- "$HOME/arbeit" && cd -- "$HOME/arbeit" && exec "$@"' sh "$prog" "$@"
+    ;;
+  run-pty-in)
+    # 7.6.0: Claude starts in the person's project folder ~/arbeit/<project> (made if missing). Runs as the person, so
+    # nothing outside their own home is reachable; a link in place of ~/arbeit or of the project folder is refused.
+    [ "$#" -ge 2 ] || die 64 "usage"
+    project_name "$1"
+    proj=$1
+    shift
+    prog=$(program_path "$1")
+    shift
+    for a in "$@"; do [ "${#a}" -le 8000 ] || die 64 "argument too long"; done
+    # shellcheck disable=SC2046,SC2016
+    exec /usr/bin/systemd-run $(props) --pty --wait "--unit=$unit" /bin/sh -c 'w="$HOME/arbeit"; d="$w/$1"; mkdir -p -m 0700 -- "$w" && [ ! -L "$w" ] && { [ -d "$d" ] || mkdir -m 0700 -- "$d"; } && [ ! -L "$d" ] && [ -d "$d" ] && cd -- "$d" && shift && exec "$@"' sh "$proj" "$prog" "$@"
+    ;;
+  proj-ls)
+    [ "$#" -eq 0 ] || die 64 "usage"
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /usr/bin/find "$home/arbeit" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
+    ;;
+  agent-ls)
+    [ "$#" -eq 1 ] || die 64 "usage"
+    agent_kind "$1"
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /usr/bin/find "$home/.claude/$1" -mindepth 1 -maxdepth 1 -printf '%f\n'
+    ;;
+  agent-get)
+    [ "$#" -eq 2 ] || die 64 "usage"
+    agent_kind "$1"
+    agent_name "$2"
+    target="$home/.claude/$1/$2"
+    [ "$1" = skills ] && target="$target/SKILL.md"
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /usr/bin/head -c 262144 -- "$target"
+    ;;
+  agent-put|agent-new)
+    [ "$#" -eq 2 ] || die 64 "usage"
+    agent_kind "$1"
+    agent_name "$2"
+    dir="$home/.claude/$1"
+    target="$dir/$2"
+    if [ "$1" = skills ]; then dir="$target"; target="$target/SKILL.md"; fi
+    # 7.1: agent-new never replaces a file that is there (noclobber), e.g. the person's own skill of the same name.
+    clobber=+C
+    [ "$mode" = agent-new ] && clobber=-C
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'umask 077; set "$3"; mkdir -p -- "$1" && head -c 262144 > "$2"' sh "$dir" "$target" "$clobber"
+    ;;
+  file-put)
+    # 7.2: an image for Claude Code (dropped or pasted in the Agenten-Cockpit), written as the person into
+    # ~/arbeit/bilder. The server checked the content and picked a fresh name; here only a plain file name with an image
+    # extension is taken. Never over a file that is there (noclobber, checked first) and never through a link: neither
+    # ~/arbeit, nor ~/arbeit/bilder, nor the file may be a symlink. More than 10 MiB or nothing at all: the file goes.
+    # Review 7.2 (finding 6): the folder holds at most 200 files and 500 MiB; beyond that exit 66 (the server says so).
+    [ "$#" -eq 1 ] || die 64 "usage"
+    case "$1" in ''|[!A-Za-z0-9]*|*..*|*[!A-Za-z0-9._-]*) die 64 "bad name" ;; esac
+    [ "${#1}" -le 100 ] || die 64 "bad name"
+    case "$1" in *.png|*.jpg|*.jpeg|*.gif|*.webp) ;; *) die 64 "bad name" ;; esac
+    # shellcheck disable=SC2046,SC2016
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'umask 077; set -C; a=$1; d=$1/bilder; t=$1/bilder/$2
+      [ ! -L "$a" ] || exit 73; [ -d "$a" ] || mkdir -m 0700 -- "$a" || exit 73
+      [ ! -L "$d" ] || exit 73; [ -d "$d" ] || mkdir -m 0700 -- "$d" || exit 73; [ ! -L "$d" ] || exit 73
+      [ ! -e "$t" ] && [ ! -L "$t" ] || exit 73
+      c=$(/usr/bin/find "$d" -mindepth 1 -maxdepth 1 -type f -printf . | wc -c); [ "$c" -lt 200 ] || exit 66
+      head -c 10485761 > "$t" || exit 73
+      n=$(wc -c < "$t")
+      if [ "$n" -gt 10485760 ] || [ "$n" -eq 0 ]; then rm -f -- "$t"; exit 65; fi
+      s=$(/usr/bin/find "$d" -mindepth 1 -maxdepth 1 -type f -printf "%s\n" | /usr/bin/awk "{ t += \$1 } END { printf \"%d\\n\", t / 1024 }")
+      if [ "$s" -gt 512000 ]; then rm -f -- "$t"; exit 66; fi' sh "$home/arbeit" "$1"
+    ;;
+  mcp-put)
+    # 7.1: Claude Code's MCP configuration for the notes gateway, written as the person (only the person can read it).
+    [ "$#" -eq 0 ] || die 64 "usage"
+    # shellcheck disable=SC2046
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'umask 077; mkdir -p -- "$1" && head -c 65536 > "$1/backsaide-mcp.json"' sh "$home/.claude"
+    ;;
+  agent-log)
+    # 7.2 (Vorgänge): Claude Code's session logs (~/.claude/projects/<project>/<uuid>.jsonl), read as the person inside
+    # the sandbox, only reading. find does not follow symlinks (-P) and takes regular files only; dd opens with nofollow.
+    [ "$#" -ge 1 ] || die 64 "usage"
+    case "$1" in
+      list)
+        [ "$#" -eq 1 ] || die 64 "usage"
+        # shellcheck disable=SC2046,SC2016
+        exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'd="$1/.claude/projects"; [ -d "$d" ] && [ ! -L "$d" ] || exit 0; /usr/bin/find "$d" -mindepth 2 -maxdepth 2 -type f -name "????????-????-????-????-????????????.jsonl" -printf "%T@ %s %f\n" | /usr/bin/sort -rn | /usr/bin/head -n 20' sh "$home"
+        ;;
+      get)
+        [ "$#" -eq 2 ] || die 64 "usage"
+        case "$2" in ????????-????-????-????-????????????) ;; *) die 64 "bad uuid" ;; esac
+        case "$2" in *[!0-9a-f-]*) die 64 "bad uuid" ;; esac
+        # shellcheck disable=SC2046,SC2016
+        exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'd="$1/.claude/projects"; [ -d "$d" ] && [ ! -L "$d" ] || exit 66; f=$(/usr/bin/find "$d" -mindepth 2 -maxdepth 2 -type f -name "$2.jsonl" -printf "%T@ %p\n" | /usr/bin/sort -rn | /usr/bin/head -n 1 | /usr/bin/cut -d" " -f2-); [ -n "$f" ] || exit 66; s=$(/usr/bin/stat -c %s -- "$f") || exit 66; skip=0; [ "$s" -gt 4194304 ] && skip=$((s - 4194304)); exec /bin/dd "if=$f" iflag=nofollow,skip_bytes,count_bytes "skip=$skip" count=4194304 bs=65536 status=none' sh "$home" "$2"
+        ;;
+      *)
+        die 64 "bad agent-log mode"
+        ;;
+    esac
+    ;;
+  *)
+    die 64 "bad mode"
+    ;;
+esac

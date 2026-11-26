@@ -1,0 +1,55 @@
+# backsAIde on a NAS (Docker). Package NAS-Proxy: behind the reverse proxy of the NAS, which provides HTTPS.
+# Folders next to this file: system/ (start files, read only), programm/ (backsAIde itself), daten/ (your notes).
+# The image is the official Node.js image from Docker Hub; your NAS loads it itself.
+name: backsaide
+services:
+  backsaide:
+    image: node:22-bookworm-slim
+    container_name: backsaide
+    restart: unless-stopped
+    command: ["node", "/opt/backsaide/nas-start.cjs"]
+    environment:
+      BSA_DATA: /data
+      # Daily backup by backsAIde itself into the folder "sicherung" (checked, newest 14 kept by default, set in the browser). Let the NAS backup take this folder.
+      BSA_BACKUP_DIR: /backup
+      BSA_PORT: "8484"
+      BSA_PROGRAM_FILE: /app/backsaide-server.cjs
+      BSA_RESTART_AFTER_UPDATE: "1"
+      # Your public address, as set up in the reverse proxy of the NAS, for example https://notizen.example.de
+      BSA_PUBLIC_URL: ""
+      # Only the reverse proxy of the NAS (it reaches the container through this network gateway) may pass on visitor addresses.
+      BSA_TRUST_PROXY: "1"
+      BSA_TRUSTED_PROXIES: 172.29.84.1
+      TZ: Europe/Berlin
+    ports:
+      # Reachable only on the NAS itself; visitors come in through the reverse proxy with HTTPS.
+      - "127.0.0.1:8484:8484"
+    volumes:
+      - ./system:/opt/backsaide:ro
+      - ./programm:/app
+      - ./daten:/data
+      - ./sicherung:/backup
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      # Needed once at the start to hand the folders to the backsAIde user (61000); the server itself runs without any of them.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - bsa
+# If this network clashes with your LAN or VPN, change the subnet, gateway and BSA_TRUSTED_PROXIES together.
+networks:
+  bsa:
+    ipam:
+      config:
+        - subnet: 172.29.84.0/24
+          gateway: 172.29.84.1

@@ -1,0 +1,177 @@
+// Packs the server installers of one version (the program comes signed from the release, or lies signed in the package):
+//   dist/backsAIde-<version>-Lx.tar.gz   Linux server (Debian, Ubuntu): install.sh, acme.sh, systemd unit
+//   dist/backsAIde-<version>-Mac.tar.gz  Mac server (macOS 12+): install.sh, launchd, own Let's Encrypt client in the server
+//   dist/backsAIde-<version>-MS.zip      Windows server (2016+, also Windows 10/11): PowerShell installer, scheduled task
+// The Raspberry Pi package (-PI) is the Windows installer for the Pi, made by installer/build-installer.mjs.
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { join, relative } from 'node:path';
+import { zipSync } from 'fflate';
+
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const pi = 'installer/pi/modules/backsaide2/files';
+const legal = ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md'];
+// 7.1 (review): files in the tarballs belong to root, not to the build machine's user (root unpacks and runs them).
+const tarVersion = execFileSync('tar', ['--version'], { encoding: 'utf8' });
+const ROOT_OWNED = tarVersion.includes('GNU tar') ? ['--owner=0', '--group=0', '--numeric-owner'] : ['--uid', '0', '--gid', '0', '--uname', 'root', '--gname', 'root'];
+const unixScripts = (work, list) => {
+  for (const f of list) {
+    chmodSync(join(work, f), 0o755);
+    // Unix line endings matter for bash; the sources are kept with LF, check it here.
+    if (readFileSync(join(work, f), 'utf8').includes('\r')) throw new Error(`${f} has Windows line endings`);
+  }
+};
+// Pin the download address to this release: "latest" would point to an older release while this one is a pre-release.
+const LATEST = 'https://github.com/backsAIde/backsAIde/releases/latest/download';
+const pinned = `https://github.com/backsAIde/backsAIde/releases/download/v${version}`;
+const pin = (file) => {
+  const t = readFileSync(file, 'utf8');
+  if (!t.includes(LATEST)) throw new Error(`${file}: download address not found`);
+  writeFileSync(file, t.split(LATEST).join(pinned));
+};
+// Offline program: before a release exists its download address is empty, so the packages carry the signed program when
+// it can be had: dist/manifest.json already signs dist/backsaide-server.cjs for this version, or BSA_RELEASE_KEY names the
+// private release key (never in the repository) and it is signed here. Without both (open-source builds) the packages are
+// built as before and load the program from the release. The installers check it with the public key either way.
+const program = 'dist/backsaide-server.cjs';
+const manifest = 'dist/manifest.json';
+const signedOk = () => {
+  try {
+    execFileSync(process.execPath, [join(pi, 'verify-release.cjs'), manifest, program, join(pi, 'update-public-key.pem'), version], { stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+// The version the bundle was built as (dist/build-info.json, written by build-server.mjs), when the bundle is still that build.
+const builtVersion = () => {
+  try {
+    const info = JSON.parse(readFileSync('dist/build-info.json', 'utf8'));
+    return info.sha256 === createHash('sha256').update(readFileSync(program)).digest('hex') ? info.version : null;
+  } catch {
+    return null;
+  }
+};
+let bundled = false;
+{
+  const key = process.env.BSA_RELEASE_KEY;
+  const fail = (msg) => {
+    if (key) throw new Error(msg);
+    console.log(`Note: ${msg}; the packages load the program from the release.`);
+  };
+  if (!existsSync(program)) fail(`${program} is missing (npm run build:server)`);
+  // Signing an older build under this version would be a wrong release (security review 7.4.5: the exact version the
+  // bundle was built as, and the bundle unchanged since, not just the version string somewhere in it).
+  else if (builtVersion() !== version) fail(`${program} is not a build of version ${version} (npm run build:server)`);
+  else if (existsSync(manifest) && signedOk()) bundled = true;
+  else if (!key) fail(`no signed ${manifest} for ${version} and no BSA_RELEASE_KEY`);
+  else {
+    execFileSync(process.execPath, ['scripts/sign-release.mjs', program, version, key, 'dist'], { stdio: 'inherit' });
+    if (!signedOk()) throw new Error(`${manifest} does not verify with update-public-key.pem: wrong key?`);
+    bundled = true;
+  }
+}
+const bundle = (work) => {
+  if (!bundled) return;
+  cpSync(program, join(work, 'files/backsaide-server.cjs'));
+  cpSync(manifest, join(work, 'files/manifest.json'));
+};
+// 8.2.3: the skill that guides a customer's Claude through install, update and uninstall, in every package.
+const INSTALL_SKILL = 'docs/skills/backsaide-installieren';
+const installSkill = (work, dest) => {
+  cpSync(INSTALL_SKILL, join(work, dest), { recursive: true });
+  const check = (dir) => {
+    for (const e of readdirSync(dir)) {
+      const p = join(dir, e);
+      if (statSync(p).isDirectory()) check(p);
+      else if (readFileSync(p, 'utf8').includes('\r')) throw new Error(`${p} has Windows line endings`);
+    }
+  };
+  check(join(work, dest));
+};
+const fresh = (name) => {
+  const work = join('dist', name);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(join(work, 'files'), { recursive: true });
+  for (const f of legal) cpSync(f, join(work, f));
+  return work;
+};
+
+// --- Linux ---
+{
+  const name = `backsAIde-${version}-Lx`;
+  const work = fresh(name);
+  cpSync('installer/linux/install.sh', join(work, 'install.sh'));
+  pin(join(work, 'install.sh'));
+  // 7.5.1: the way back (keeps the notes unless asked).
+  cpSync('installer/linux/uninstall.sh', join(work, 'uninstall.sh'));
+  cpSync('installer/linux/files/backsaide2-cert-http.sh', join(work, 'files/backsaide2-cert-http.sh'));
+  cpSync('installer/shared/proxy-guide.sh', join(work, 'files/proxy-guide.sh'));
+  for (const f of ['backsaide2.service', 'backsaide-run.sh', 'verify-release.cjs', 'update-public-key.pem', 'acme.sh-3.1.6.tar.gz']) cpSync(join(pi, f), join(work, 'files', f));
+  bundle(work);
+  unixScripts(work, ['install.sh', 'uninstall.sh', 'files/backsaide2-cert-http.sh', 'files/backsaide-run.sh', 'files/proxy-guide.sh']);
+  if (readFileSync(join(work, 'files/backsaide2.service'), 'utf8').includes('\r')) throw new Error('backsaide2.service has Windows line endings');
+  // 7.1: the Agenten-Cockpit setup (run later by the admin as root, see COCKPIT-EINRICHTEN.md) and its guide.
+  mkdirSync(join(work, 'agenten-cockpit'));
+  for (const f of readdirSync('deploy/linux')) cpSync(join('deploy/linux', f), join(work, 'agenten-cockpit', f));
+  cpSync('docs/COCKPIT-EINRICHTEN.md', join(work, 'agenten-cockpit/COCKPIT-EINRICHTEN.md'));
+  cpSync('docs/skills/cockpit-einrichten', join(work, 'agenten-cockpit/skills/cockpit-einrichten'), { recursive: true });
+  installSkill(work, 'agenten-cockpit/skills/backsaide-installieren');
+  unixScripts(work, ['agenten-cockpit/install-agenten-cockpit.sh', 'agenten-cockpit/backsaide-term', 'agenten-cockpit/bsu-add.sh', 'agenten-cockpit/backsaide-agents-addr']);
+  for (const f of ['agents.nft', 'backsaide-term-launcher.cjs', 'backsaide-term-launcher.socket', 'backsaide-term-launcher.service', 'backsaide-agents-net.service', 'backsaide-agents-addr.service']) if (readFileSync(join(work, 'agenten-cockpit', f), 'utf8').includes('\r')) throw new Error(`${f} has Windows line endings`);
+  execFileSync('tar', [...ROOT_OWNED, '-czf', `${name}.tar.gz`, name], { cwd: 'dist', stdio: 'inherit' });
+  rmSync(work, { recursive: true, force: true });
+  console.log(`Linux:   dist/${name}.tar.gz`);
+}
+
+// --- Mac ---
+{
+  const name = `backsAIde-${version}-Mac`;
+  const work = fresh(name);
+  cpSync('installer/mac/install.sh', join(work, 'install.sh'));
+  pin(join(work, 'install.sh'));
+  // 8.2.2: the way back on a Mac too.
+  cpSync('installer/mac/uninstall.sh', join(work, 'uninstall.sh'));
+  cpSync('installer/shared/proxy-guide.sh', join(work, 'files/proxy-guide.sh'));
+  for (const f of ['backsaide-run.sh', 'verify-release.cjs', 'update-public-key.pem']) cpSync(join(pi, f), join(work, 'files', f));
+  installSkill(work, 'skills/backsaide-installieren');
+  bundle(work);
+  unixScripts(work, ['install.sh', 'uninstall.sh', 'files/backsaide-run.sh', 'files/proxy-guide.sh']);
+  execFileSync('tar', [...ROOT_OWNED, '-czf', `${name}.tar.gz`, name], { cwd: 'dist', stdio: 'inherit' });
+  rmSync(work, { recursive: true, force: true });
+  console.log(`Mac:     dist/${name}.tar.gz`);
+}
+
+// --- Windows server ---
+{
+  const name = `backsAIde-${version}-MS`;
+  const work = fresh(name);
+  cpSync('installer/windows-server/install.ps1', join(work, 'install.ps1'));
+  pin(join(work, 'install.ps1'));
+  cpSync('installer/windows-server/BacksAIde-Server-Installer.cmd', join(work, 'BacksAIde-Server-Installer.cmd'));
+  cpSync('installer/windows-server/uninstall.ps1', join(work, 'uninstall.ps1'));
+  cpSync('installer/windows-server/BacksAIde-Server-Deinstallieren.cmd', join(work, 'BacksAIde-Server-Deinstallieren.cmd'));
+  cpSync('installer/windows-server/files/backsaide-service.cs', join(work, 'files/backsaide-service.cs'));
+  for (const f of ['verify-release.cjs', 'update-public-key.pem']) cpSync(join(pi, f), join(work, 'files', f));
+  installSkill(work, 'skills/backsaide-installieren');
+  bundle(work);
+  // Windows PowerShell 5.1 reads scripts without BOM in the ANSI code page: umlauts would break.
+  for (const f of ['install.ps1', 'uninstall.ps1']) {
+    const b = readFileSync(join(work, f));
+    if (!(b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf)) throw new Error(`${f} needs a UTF-8 BOM`);
+  }
+  const entries = {};
+  const walk = (dir) => {
+    for (const e of readdirSync(dir)) {
+      const p = join(dir, e);
+      if (statSync(p).isDirectory()) walk(p);
+      else entries[`${name}/${relative(work, p).split('\\').join('/')}`] = readFileSync(p);
+    }
+  };
+  walk(work);
+  writeFileSync(join('dist', `${name}.zip`), zipSync(entries, { level: 9 }));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`Windows: dist/${name}.zip`);
+}
+console.log(bundled ? `Program ${version} (signed) is in all three packages.` : 'Packages without the program (download from the release).');

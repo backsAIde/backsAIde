@@ -1,0 +1,138 @@
+html, body { margin: 0; height: 100%; }
+/* 7.1 (Pi test): hidden wins over a display rule (the question row is a flex row and stayed visible). */
+[hidden] { display: none !important; }
+/* 7.4: the colours of the app (violet-tinted greys, the logo violet as accent); the brown of 7.1 is gone. */
+/* 7.4.2: the terminal sits on the page colour like the rest of the app (was its own violet). */
+:root { --bg: #fdfcfd; --text: #211f26; --muted: #65636d; --line: #dbd8e0; --line-strong: #c8c4cf; --accent: #6e56cf; --soft: rgba(110, 86, 207, 0.1); --ok: #1d8756; --term: #121113; --focus: #7d66d9; }
+/* 7.4.2 (UI review): native fields and scroll bars follow the theme; a hidden text for screen readers. */
+:root { color-scheme: light; }
+html[data-theme='dark'] { color-scheme: dark; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html[data-theme='dark'] { --bg: #121113; --text: #eeeef0; --muted: #b5b2bc; --line: #3c393f; --line-strong: #49474e; --accent: #a594f9; --soft: rgba(165, 148, 249, 0.14); --ok: #5fcf9b; }
+body { font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); overflow: auto; }
+/* 7.1 (Pi test): columns of minmax(0, 1fr), not auto, so xterm's fixed-width screen cannot hold the grid open and the
+   terminal shrinks with a narrower window. */
+main.cockpit { padding: 8px 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+button { font: inherit; font-size: 0.93em; min-height: 28px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+button:hover { border-color: var(--line-strong); background: var(--soft); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[disabled] { opacity: 0.5; cursor: default; }
+button.small { font-size: 0.85em; padding: 2px 8px; }
+/*
+ * 7.4.2, the buttons of the app.
+ * From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/plastic-quail-42
+ * MIT License, Copyright (c) https://uiverse.io/satyamchaudharydev/great-seahorse-44, Yaya12085 (Yaya Mohamed)
+ * Adapted: backsAIde violet and indigo, compact, smaller shadow.
+ */
+:root { --btn-grad: linear-gradient(15deg, #5746af, #6e56cf, #5b5bd6, #3e63dd, #3358d4, #3e63dd, #5b5bd6, #6e56cf, #5746af) no-repeat #5b4cc8; }
+button {
+  border: none; border-radius: 999px; padding: 3px 12px; font-weight: 600; color: #ffffff;
+  background: var(--btn-grad); background-size: 300%; background-position: left center;
+  text-shadow: 1px 1px 2px rgb(30 20 80 / 45%); box-shadow: 0 7px 6px -6px rgb(0 0 0 / 35%); transition: background 0.3s ease;
+}
+button:hover { border: none; background: var(--btn-grad); background-size: 320%; background-position: right center; }
+button.small { padding: 2px 9px; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+/* Tab bar: scrolls sideways when there are many sessions. */
+.top { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; min-width: 0; flex: 1 1 260px; }
+.tab { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; flex: 0 0 auto; }
+.tab.on { background: var(--soft); border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); font-weight: 600; }
+.tab button { border: 0; border-radius: 6px; padding: 3px 8px; background: none; color: inherit; text-shadow: none; box-shadow: none; }
+.tab button:hover { background: none; }
+.tab.on .tabbtn { color: var(--text); }
+.tabbtn::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--muted); }
+.tabbtn.live::before { background: var(--ok); }
+.tabbtn.wait::before { background: var(--accent); }
+.tab .x { opacity: 0.6; padding: 4px 7px; }
+.tab .x:hover { opacity: 1; }
+.adds { display: flex; gap: 6px; }
+
+/* Quick keys above the terminal. */
+.keys { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.keys button { font-size: 0.88em; padding: 3px 9px; }
+.state { opacity: 0.75; margin-left: auto; font-size: 0.88em; }
+.hint { margin: 0; font-size: 0.88em; opacity: 0.85; min-height: 1.2em; }
+
+.terms { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 7.1 (Pi test): the terminal fills the visible view below the controls, so Claude's input line and status stay in
+   sight; the quick start below is reached by scrolling. Bounded, so a frame sized by its content cannot grow on. */
+.term { height: clamp(220px, calc(100vh - 150px), 1400px); background: var(--term); border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-sizing: border-box; min-width: 0; overflow: hidden; }
+@media (max-width: 700px) { .term { height: clamp(200px, calc(100vh - 210px), 1400px); } .state { margin-left: 0; width: 100%; } }
+
+/* Quick start: own commands, skills and agents. */
+.launch { display: grid; gap: 4px; }
+.row { display: flex; gap: 8px; align-items: baseline; }
+.lbl { flex: 0 0 64px; font-size: 0.85em; opacity: 0.7; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { font-size: 0.85em; padding: 2px 8px; border-radius: 999px; }
+
+/* 7.1: command groups under the terminal, the question row, the briefing and the log. */
+.cmds, .brief, .log { display: grid; gap: 4px; }
+.cmds .chips button { font-size: 0.85em; padding: 2px 9px; }
+.ask { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.ask label { font-size: 0.88em; }
+.ask input { font: inherit; flex: 1 1 200px; min-width: 0; max-width: 360px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: inherit; }
+.brieftext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font-size: 0.9em; padding: 6px 8px; border-radius: 8px; background: var(--soft); }
+.loglist { margin: 0; padding-left: 18px; font-size: 0.85em; }
+@media (max-width: 700px) { .lbl { flex-basis: 52px; } .keys button { padding: 5px 10px; } }
+
+.plan summary, .cmds summary, .brief summary, .log summary { cursor: pointer; opacity: 0.85; }
+.muted { opacity: 0.7; }
+.field { display: grid; gap: 2px; margin: 6px 0; max-width: 520px; }
+textarea, input[type='number'] { font: inherit; }
+
+/* 7.4.2 (UI review), small points: muted text by colour, not by fading (fading fell under 4.5:1); session tabs answer
+   the mouse; the terminal height follows the visible height on phones (dvh, with vh as fallback); no double-tap zoom. */
+.state, .hint, .lbl, .muted { opacity: 1; color: var(--muted); }
+.tab .x { opacity: 1; color: var(--muted); }
+.tab .x:hover { color: var(--text); }
+.tab:hover { border-color: var(--line-strong); }
+.tab button:hover { background: var(--soft); }
+button { touch-action: manipulation; }
+@supports (height: 100dvh) {
+  .term { height: clamp(220px, calc(100dvh - 150px), 1400px); }
+  @media (max-width: 700px) { .term { height: clamp(200px, calc(100dvh - 210px), 1400px); } }
+}
+/* 7.4.4 (UI review): scrolling inside the terminal does not move the page behind it, and no double-tap zoom there (pan
+   and pinch stay, so xterm's own touch scrolling works); no grey flash on tapped buttons; the question field shows its
+   keyboard focus like the buttons do. The gradient hover above stays: it has no transition under reduced motion. */
+.term { overscroll-behavior: contain; touch-action: manipulation; }
+button { -webkit-tap-highlight-color: transparent; }
+.ask input:focus-visible, .field input:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+
+/* 7.6.0: Kommandozentrale (overview above the terminals). */
+.zentrale { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 10px; }
+.zentrale > summary { font-weight: 700; cursor: pointer; }
+.zhead { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 4px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
+.tile .n { font-size: 1.6em; font-weight: 700; color: var(--accent); line-height: 1.1; }
+.tile .l { color: var(--muted); font-size: 0.9em; }
+.zgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
+.zbox { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+.zgrid .zbox { margin-top: 0; }
+.zbox h3 { font-size: 0.95em; margin: 2px 0 6px; }
+progress.bar { width: 100%; height: 10px; accent-color: var(--accent); }
+ul.tasks { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
+button.task { width: 100%; text-align: left; font-weight: 500; background: transparent; color: var(--text); border: 1px solid var(--line); text-shadow: none; box-shadow: none; border-radius: 6px; }
+button.task:hover { background: var(--soft); border: 1px solid var(--line-strong); }
+button.task.done { color: var(--muted); text-decoration: line-through; }
+.chip.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zentrale details.more { margin-top: 6px; }
+.zentrale details.more > summary { cursor: pointer; color: var(--muted); }
+/* 7.6.0: the new-project row. */
+.newproj { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.newproj input { flex: 1 1 160px; min-width: 0; font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+
+/* 7.7.0: the chat drawer. Its height comes from a marker element (#dsz) the worker draws; Ganz keeps the 7.1 height. */
+.dsz { display: none; }
+.drawer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cockpit:has(.dsz .s0) .term { height: 260px; }
+.cockpit:has(.dsz .s1) .term { height: 420px; }
+.cockpit:has(.dsz .s2) .term { height: 600px; }
+/* The overview scrolls in itself when it is long, so the chats below stay in reach. */
+.zentrale[open] { max-height: 520px; overflow: auto; }
+/* 7.7.0: a limit at 80 % or more stands out. */
+progress.bar.hoch { accent-color: #d1495b; }
