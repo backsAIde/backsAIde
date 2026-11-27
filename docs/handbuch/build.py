@@ -127,7 +127,7 @@ def ai_farbig(doc):
 
 
 def drucken(html_datei, pdf_datei, titel):
-    foot = FOOT.format(copy='© 2026 Timo Käpplinger', ver=I.VERSION, titel=titel, hb=T['hb'], seite=T['seite'], von=T['von'])
+    foot = FOOT.format(copy='© 2026 Timo Kaepplinger', ver=I.VERSION, titel=titel, hb=T['hb'], seite=T['seite'], von=T['von'])
     opts = {'paperWidth': 8.27, 'paperHeight': 11.69, 'marginTop': 0.71, 'marginBottom': 0.79, 'marginLeft': 0.67, 'marginRight': 0.67,
             'printBackground': True, 'displayHeaderFooter': True, 'headerTemplate': '<span></span>', 'footerTemplate': foot, 'preferCSSPageSize': True}
     for versuch in range(3):

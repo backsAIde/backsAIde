@@ -145,7 +145,7 @@ function Invoke-Pair($p, [bool]$allowBash = $false) {
     try { if ([System.Windows.Forms.Clipboard]::GetText().Trim() -eq $p.text) { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
     $tray.ShowBalloonTip(6000, $title, 'Gekoppelt. Claude-Sitzungen aus dem Cockpit laufen jetzt auf diesem Rechner.', 'Info')
     # 7.5.1: a running agent still holds the old pairing (and its open connection to the old server); restart it, or
-    # it stays with the old server until that connection breaks. Found in the installer test on linux7.
+    # it stays with the old server until that connection breaks. Found in the installer test on a test VM.
     Restart-Agent
     return $true
   }

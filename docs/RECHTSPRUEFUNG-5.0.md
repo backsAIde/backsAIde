@@ -54,7 +54,7 @@ Stand 11.11.2026. Keine Rechtsberatung; Entwurf, vor Veröffentlichung anwaltlic
 
 ## Nachtrag 12.11.2026 (Version 5.4.0): NAS hinter vorhandenem Proxy-Container
 
-- Neu: Compose-Datei `compose-mit-proxy-container.yaml` in beiden NAS-Paketen und eine Schritt-für-Schritt-Anleitung für Nginx Proxy Manager (mit Hinweisen für SWAG, Traefik, Caddy). Auf Wunsch des Meisters ersetzt sie Sackgassen-Sätze („geht nicht gleichzeitig“, „passt nicht zu diesem Paket“, „nicht unterstützt“) durch gangbare Wege.
+- Neu: Compose-Datei `compose-mit-proxy-container.yaml` in beiden NAS-Paketen und eine Schritt-für-Schritt-Anleitung für Nginx Proxy Manager (mit Hinweisen für SWAG, Traefik, Caddy). Auf Wunsch des Inhabers ersetzt sie Sackgassen-Sätze („geht nicht gleichzeitig“, „passt nicht zu diesem Paket“, „nicht unterstützt“) durch gangbare Wege.
 - Fremde Software wird nicht mitgeliefert; der Nginx Proxy Manager (MIT-Lizenz) und die anderen Proxys werden nur beschreibend genannt (§ 23 MarkenG). Markenhinweise in NAS-Handbüchern und LIZENZEN.md um Nginx Proxy Manager, SWAG und Cloudflare ergänzt; nginx, Caddy, Traefik, Docker, Unraid, Portainer standen schon dort.
 - Datenschutz: keine neuen Datenflüsse. Der Proxy des Betreibers sieht wie jeder Reverse-Proxy die Verbindungsdaten; das deckt der Datenschutzhinweis („Vorschalt-Dienst des Betreibers“) bereits ab. Beim Echttest wurde für Let's Encrypt keine E-Mail-Adresse hinterlegt.
 - Ergebnis: grün.
@@ -67,4 +67,4 @@ Stand 11.11.2026. Keine Rechtsberatung; Entwurf, vor Veröffentlichung anwaltlic
 - IT-Sicherheit (Art. 32 DSGVO): unabhängige Gegenkontrolle durchgeführt; ein hoher Fund (Fingerabdruck kam über eine ungeprüfte Browser-Verbindung) und mehrere kleine Funde wurden behoben, siehe Versionshinweis 5.5.0. Das freiwillige Installieren des Zertifikats im PC ist eine Handlung des Betreibers; das Handbuch muss erklären, dass nur dieses eine Zertifikat installiert wird und wie man es wieder entfernt.
 - Marken: Android, Chrome, Docker werden wie bisher nur beschreibend genannt (§ 23 MarkenG).
 - Ergänzt am selben Tag: Windows-Server- und Mac-Installer mit Heimnetz-Modus. Keine neuen Datenflüsse (wie Linux). Windows-Firewall öffnet nur für private Netze und das eigene Subnetz. Beim Mac weist der Installer offen darauf hin, dass ein MacBook in fremden WLANs erreichbar ist (Transparenz statt falscher Sicherheitsversprechen, § 5 UWG; Art. 32 DSGVO: Handlungsempfehlung, Dienst unterwegs abschalten). Veraltete Lizenzzeile (14 Tage, 3/5/10/20 Plätze) in beiden Installern auf das aktuelle Modell korrigiert.
-- Ergebnis: grün. Offen: website/datenschutz.html gleich ziehen, sobald die Webseite aktualisiert wird (Veröffentlichung nur auf Wort des Meisters).
+- Ergebnis: grün. Offen: website/datenschutz.html gleich ziehen, sobald die Webseite aktualisiert wird (Veröffentlichung nur auf Wort des Inhabers).

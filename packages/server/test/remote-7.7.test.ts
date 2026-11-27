@@ -10,7 +10,7 @@ import { parseToAgent, remoteName, remoteNameOk } from '../src/rechner/protocol.
 import { extBoot, type ExtBooted, type TestExtension, type Who } from './support/ext-boot.js';
 
 /**
- * 7.7.0 (Meister): a Claude session of the cockpit also shows in the Claude app and on claude.ai (Remote Control of
+ * 7.7.0 (owner): a Claude session of the cockpit also shows in the Claude app and on claude.ai (Remote Control of
  * Claude Code). The page sends only a flag; the server makes the name from the tab title, the agent checks it again.
  */
 

@@ -40,7 +40,7 @@ Rechtsberatung, eine sorgfältige Prüfung nach deutschem und EU-Recht. Grundlag
 
 - Transparenz beim Update (§ 327f BGB beim späteren Vertrieb): Versionsnotiz, Änderungsprotokoll, ANLEITUNG und
   Datenschutztext beschreiben die neuen Rechte. Bestehende Freigaben „lesen“ werden zu „nutzen“ (mehr Rechte für
-  Claude). Weil der Meister bisher kein Postfach freigegeben hat und das Modul erst seit heute läuft, betrifft das
+  Claude). Weil der Inhaber bisher kein Postfach freigegeben hat und das Modul erst seit heute läuft, betrifft das
   niemanden. Vor einer Veröffentlichung: im Änderungsprotokoll deutlich darauf hinweisen (erledigt).
 
 ## 5. Nachtrag: Sicherheits-Gesamtprüfung (Teil 2 von 8.2.0)

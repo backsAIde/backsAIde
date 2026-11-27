@@ -3,7 +3,7 @@ import { freshOwnerCode, login, state, watchConsole } from './util.js';
 
 /**
  * 7.5.1: a walk through the work area like a person does it. Every view that can be opened as a tab is opened, then
- * another tab is shown, then the view again, three rounds. Found in the installer test on linux7 (24.11.2026): showing
+ * another tab is shown, then the view again, three rounds. Found in the installer test on a test VM (24.11.2026): showing
  * the graph tab a second time emptied the whole page ("Cannot destructure property 'ws' of undefined"); the single
  * tests always opened each view only once. Page errors and console errors fail the walk.
  */

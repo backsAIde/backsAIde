@@ -46,7 +46,7 @@ export const BACKUP_MAX_AGE = 26 * HOUR;
 /** Size of the smallest encrypted file: iv (12) and tag (16) of the envelope. */
 const ENVELOPE_MIN = 28;
 
-// 7.6.0: domain, clock, pi and writable (Meister, 24.11.2026).
+// 7.6.0: domain, clock, pi and writable (owner, 24.11.2026).
 export type CheckName = 'backup' | 'second' | 'disk' | 'memory' | 'tls' | 'rechner' | 'signins' | 'restarts' | 'restore' | 'domain' | 'clock' | 'pi' | 'writable';
 export const CHECK_NAMES: readonly CheckName[] = ['backup', 'second', 'disk', 'memory', 'tls', 'rechner', 'signins', 'restarts', 'restore', 'domain', 'clock', 'pi', 'writable'];
 

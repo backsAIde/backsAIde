@@ -126,7 +126,7 @@ elif [ "$busy" = 1 ] || yes_no "Soll backsAIde trotzdem hinter einem Webserver l
   choice="${choice:-$def}"
   case "$choice" in 1) SERVICE=nginx ;; 2) SERVICE=apache ;; 3) SERVICE=caddy ;; 4) SERVICE=traefik ;; 5) SERVICE=other ;; *) SERVICE=unknown ;; esac
 fi
-# 7.5.1 (installer test on linux7): nginx was chosen but not installed, and the check at the end waited forever.
+# 7.5.1 (installer test on a test VM): nginx was chosen but not installed, and the check at the end waited forever.
 NGINX_AUTO=0
 if [ "$MODE" = proxy ]; then
   have_ws=1
@@ -198,7 +198,7 @@ if ! node_ok node; then
 fi
 say "Node.js $(node -v) ist da."
 
-# 7.5.1 (installer test on linux7): the domain still pointed at another backsAIde (the Pi), and nothing warned. Not on an
+# 7.5.1 (installer test on a test VM): the domain still pointed at another backsAIde (the Pi), and nothing warned. Not on an
 # update of this server (its own service answers there then).
 if [ "$MODE" != home ] && ! systemctl is-active --quiet backsaide2.service 2>/dev/null; then
   other="$(curl -fsS --max-time 8 "https://${DOMAIN}/v2/health" 2>/dev/null)"

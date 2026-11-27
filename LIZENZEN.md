@@ -760,7 +760,7 @@ Der BacksAIde-Installer lädt beim ersten Start des Raspberry Pi folgende Progra
 - **Raspberry Pi OS Lite und Debian-Pakete** (zum Beispiel Node.js, xrdp, tmux): überwiegend freie Lizenzen (GPL, MIT und weitere), siehe /usr/share/doc auf dem Pi.
 - **Google Chrome** (proprietär, Nutzungsbedingungen von Google), ersatzweise Chromium (BSD).
 - **Claude Code** und, nur auf Wunsch, **Claude Desktop** (proprietär, Anthropic): du meldest dich selbst an; es gelten die Bedingungen von Anthropic.
-- **Kistengeist-Grundsystem** (Einrichtung und Oberfläche des Pi): Rechteinhaber Timo Käpplinger, kostenlose Nutzung.
+- **Kistengeist-Grundsystem** (Einrichtung und Oberfläche des Pi): Rechteinhaber Timo Kaepplinger, kostenlose Nutzung.
 
 Marken: Raspberry Pi (Raspberry Pi Ltd), Claude (Anthropic, PBC), Google Chrome (Google LLC), Debian (SPI), Let's Encrypt (ISRG), Node.js (OpenJS Foundation), Microsoft, Windows und IIS (Microsoft Corporation), Apple und macOS (Apple Inc.), nginx (F5, Inc.), Apache (Apache Software Foundation), Caddy (ZeroSSL/Stack Holdings), Traefik (Traefik Labs), Docker (Docker, Inc.), Nginx Proxy Manager, SWAG (LinuxServer.io), Cloudflare (Cloudflare, Inc.) die E-Mail-Anbieter AOL, GMX, WEB.DE, mail.de, T-Online, Gmail, iCloud, Yahoo, Posteo und mailbox.org sowie die NAS-Systeme Synology, QNAP, UGREEN, Asustor, TerraMaster, TrueNAS, Unraid, OpenMediaVault und Portainer (Marken ihrer jeweiligen Inhaber). Sie werden nur beschreibend genannt; backsAIde steht in keiner Verbindung zu diesen Anbietern.
 

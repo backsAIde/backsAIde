@@ -139,8 +139,10 @@ manuel en PDF et le skill `backsaide-installieren`, avec lequel Claude te guide 
 | Raspberry Pi 4 (configuré depuis le PC Windows) | `installer/windows`, `installer/pi` | écrit la carte mémoire et configure le Pi |
 | Linux (Debian, Ubuntu ; x64 et arm64) | `installer/linux` | aussi pour les serveurs cloud |
 | NAS avec Docker | `installer/nas` | guide `ANLEITUNG-NAS.md`, en anglais `NAS-GUIDE-EN.md` |
-| Mac | `installer/mac` | macOS 12 ou plus récent |
+| Mac | `installer/mac` | macOS 12 ou plus récent, **entièrement non testé** |
 | Windows comme serveur | `installer/windows-server` | |
+
+> **Remarque sur le Mac :** la version Mac n’a jamais été testée. Elle n’a jamais été installée ni utilisée sur un vrai Mac. Utilise-la seulement pour essayer et signale les problèmes dans les issues.
 
 Depuis le code source (Node.js 22.13 ou plus récent) :
 
@@ -155,7 +157,7 @@ Documentation pour les développeurs : `docs/ENTWICKLUNG.md`.
 
 ## Licence
 
-Copyright (C) 2026 Timo Käpplinger.
+Copyright (C) 2026 Timo Kaepplinger.
 
 backsAIde est un logiciel libre : tu peux l'utiliser, le partager et le modifier selon les termes de la GNU Affero
 General Public License, version 3 ou (à ton choix) toute version ultérieure, à titre privé comme professionnel et
@@ -164,7 +166,7 @@ sans frais. Texte de la licence : `LICENSE.txt`, mention de droit d'auteur : `NO
 (AGPL section 13). Quiconque modifie backsAIde règle pour cela `SOURCE_URL` dans `packages/core/src/index.ts` sur son
 propre dépôt ; c'est là que pointent les liens vers le code source dans l'application et sur la page `/download`.
 
-Timo Käpplinger utilise le nom backsAIde pour le projet original. Merci de diffuser les versions modifiées sous un
+Timo Kaepplinger utilise le nom backsAIde pour le projet original. Merci de diffuser les versions modifiées sous un
 autre nom ; cela ne limite pas les droits accordés par l'AGPL.
 
 Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi et les autres noms cités ici

@@ -16,7 +16,7 @@ Datenschutztexte weiter Entwürfe, Anwaltsdurchsicht vor der Veröffentlichung.
 
 ## 2. Datenschutz (DSGVO)
 
-- **Wer ist verantwortlich?** Nutzt der Meister den Server allein oder mit seiner Familie, gilt die Haushaltsausnahme
+- **Wer ist verantwortlich?** Nutzt der Inhaber den Server allein oder mit seiner Familie, gilt die Haushaltsausnahme
   (Art. 2 Abs. 2 Buchst. c DSGVO), auch für die Daten Dritter in den Mails. Betreibt jemand den Server für andere
   (Team, Verein, Firma), ist er für die Verarbeitung verantwortlich; die Mails enthalten Daten Dritter (Absender,
   Empfänger, Inhalte). Grundlage: Vertrag bzw. berechtigtes Interesse an der eigenen Postbearbeitung

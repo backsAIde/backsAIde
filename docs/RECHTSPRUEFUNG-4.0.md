@@ -1,6 +1,6 @@
 # Rechtsprüfung Paket 4.0.0 (Platzlizenz, Preise, Mac/Windows-Server), Stand 10.11.2026
 
-> Hinweis: Rechteinhaber seit 19.11.2026 ist Timo Käpplinger. Name und Bezeichnungen in diesem älteren Dokument wurden entsprechend angepasst.
+> Hinweis: Rechteinhaber seit 19.11.2026 ist Timo Kaepplinger. Name und Bezeichnungen in diesem älteren Dokument wurden entsprechend angepasst.
 
 Ergebnis: **GELB** (als Vorabversion zum Testen in Ordnung; vor dem ersten Verkauf die Auflagen 1 bis 3 erledigen). Keine Rechtsberatung; alle Rechtstexte bleiben Entwürfe. Gilt ergänzend zu den Prüfungen 2.4, 2.8 und 2.9.
 

@@ -15,7 +15,7 @@ Verschlüsselung, keine IP-Adressen, keine Weitergabe an Dritte, keine Telemetri
 ## 2. Bewerbung (neu, Daten von Nicht-Mitgliedern)
 
 - **Rechtsgrundlage:** Einwilligung (Art. 6 Abs. 1 lit. a). Pflicht-Häkchen, nicht vorausgefüllt, Server prüft es
-  erneut. Wortlaut „freiwillig“ wie vom Meister verlangt.
+  erneut. Wortlaut „freiwillig“ wie vom Inhaber verlangt.
 - **Nachweis (Art. 7 Abs. 1):** gespeichert werden Zeitpunkt, genauer Text, Textversion und SHA-256 des Textes,
   verschlüsselt; bei Annahme am Konto, sichtbar im Art.-15-Export und für Admins. Erfüllt.
 - **Widerruf (Art. 7 Abs. 3):** jederzeit über den privaten Status-Link, löscht sofort. So leicht wie die Erteilung.
@@ -26,7 +26,7 @@ Verschlüsselung, keine IP-Adressen, keine Weitergabe an Dritte, keine Telemetri
   nur anonymer Ergebniseintrag (Tag, Textversion, Ergebnis) für 1 Jahr. Angemessen.
 - **Information (Art. 13):** Absatz in der Datenschutz-Information (Zweck, Grundlage, Frist, Widerruf, Empfänger).
   Entwurf vorhanden.
-- **Minderjährige (umgesetzt 7.5.0, Meister: „auf jeden Fall“):** Bei Einwilligung eines Kindes in Dienste der Informationsgesellschaft gilt
+- **Minderjährige (umgesetzt 7.5.0, Inhaber: „auf jeden Fall“):** Bei Einwilligung eines Kindes in Dienste der Informationsgesellschaft gilt
   Art. 8 (in Deutschland 16 Jahre). Umgesetzt: zweites Pflicht-Häkchen „Ich bin mindestens 16 Jahre alt.“, vom Server geprüft und mit
   Wortlaut und Prüfwert bei der Einwilligung gespeichert; in der Datenschutz-Information genannt. Eine Altersprüfung
   über die Selbstauskunft hinaus gibt es nicht (üblich und angemessen).

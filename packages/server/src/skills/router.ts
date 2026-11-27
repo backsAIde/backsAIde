@@ -43,7 +43,7 @@ The user keeps their Agent Skills centrally in their own backsAIde server. This 
 /** Licence of the router skill (MIT, owner's decision 11.11.2026), so it can be installed anywhere; the server is AGPL-3.0 since 7.0. */
 export const ROUTER_LICENSE = `MIT License
 
-Copyright (c) 2026 Timo Käpplinger
+Copyright (c) 2026 Timo Kaepplinger
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

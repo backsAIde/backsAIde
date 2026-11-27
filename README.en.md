@@ -128,8 +128,10 @@ PDF and the skill `backsaide-installieren`, with which Claude guides you through
 | Raspberry Pi 4 (set up from the Windows PC) | `installer/windows`, `installer/pi` | writes the memory card and sets up the Pi |
 | Linux (Debian, Ubuntu; x64 and arm64) | `installer/linux` | also for cloud servers |
 | NAS with Docker | `installer/nas` | guide `ANLEITUNG-NAS.md`, English `NAS-GUIDE-EN.md` |
-| Mac | `installer/mac` | macOS 12 or newer |
+| Mac | `installer/mac` | macOS 12 or newer, **completely untested** |
 | Windows as server | `installer/windows-server` | |
+
+> **Note on the Mac:** The Mac version is completely untested. It has never been installed or used on a real Mac. Use it only to try it out, and please report problems in the issues.
 
 From the source code (Node.js 22.13 or newer):
 
@@ -144,7 +146,7 @@ Developer documentation: `docs/ENTWICKLUNG.md`.
 
 ## License
 
-Copyright (C) 2026 Timo Käpplinger.
+Copyright (C) 2026 Timo Kaepplinger.
 
 backsAIde is free software: you may use, share and change it under the terms of the GNU Affero General Public
 License, version 3 or (at your option) any later version, privately and commercially and free of charge. License text:
@@ -153,7 +155,7 @@ changed version over a network must offer its source code to the users (AGPL sec
 backsAIde sets `SOURCE_URL` in `packages/core/src/index.ts` to their own repository for this; the source code links in
 the app and on the page `/download` point there.
 
-Timo Käpplinger uses the name backsAIde for the original project. Please share changed versions under a different
+Timo Kaepplinger uses the name backsAIde for the original project. Please share changed versions under a different
 name; this does not limit the rights under the AGPL.
 
 Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi and other names mentioned here

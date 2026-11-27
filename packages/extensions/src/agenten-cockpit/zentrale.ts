@@ -13,7 +13,7 @@ export const ZENTRALE_HTML = [
   '<div class="zhead"><span id="z-stand" class="muted" role="status"></span><button data-action="z-refresh" class="small" title="Alle Angaben der Kommandozentrale neu laden">Aktualisieren</button></div>',
   '<div id="z-counts" class="tiles"></div>',
   '<div class="zgrid">',
-  // 7.6.0 (Meister): every person has their own folder, each project a folder in it; Claude starts in the project.
+  // 7.6.0 (owner): every person has their own folder, each project a folder in it; Claude starts in the project.
   '<section class="zbox" aria-label="Projekte"><h3>Projekte</h3><p id="z-proj-where" class="muted"></p><div id="z-projects" class="chips"></div>',
   '<div class="newproj"><label for="z-proj-in" class="sr-only">Name des neuen Projekts</label><input id="z-proj-in" name="z-proj-in" data-action="form" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Neues Projekt, z. B. Kalender-App"><button data-action="z-proj-new" class="small" title="Projektordner anlegen und Claude darin starten">Anlegen und starten</button></div></section>',
   '<section class="zbox" aria-label="Tagesaufgaben"><h3>Tagesaufgaben</h3><div id="z-tasks"></div></section>',

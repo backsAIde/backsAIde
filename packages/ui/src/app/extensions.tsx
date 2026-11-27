@@ -107,7 +107,7 @@ export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; sa
 }
 
 /**
- * 7.5.1 (installer test on linux7): the three steps to the Agenten-Cockpit with their state, shown while it does not run
+ * 7.5.1 (installer test on a test VM): the three steps to the Agenten-Cockpit with their state, shown while it does not run
  * in this vault. Before, a paired computer stayed invisible and nothing said which switch was missing.
  */
 function CockpitSteps({ list, admin }: { list: VaultList; admin: boolean }) {

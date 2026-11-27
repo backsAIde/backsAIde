@@ -188,7 +188,7 @@ export function App() {
     window.setTimeout(() => setBanner((b) => (b === text ? null : b)), BANNER_MS);
   }, []);
   const hide = (k: string): void => setHidden((h) => new Set([...h, k]));
-  // 7.5.1 (installer test on linux7): a paired computer but no agent button, because the Agenten-Cockpit is not on in
+  // 7.5.1 (installer test on a test VM): a paired computer but no agent button, because the Agenten-Cockpit is not on in
   // this vault (restricted mode, no admin release or not switched on), and nothing said so. Asked only while the
   // button is missing, and shown after a few seconds, so it does not flash while the work area still loads.
   // Not before the second factor is set up where it is required: until then the server refuses everything else (403).
@@ -623,7 +623,7 @@ export function App() {
         {(['impressum', 'datenschutz', 'bedingungen'] as const).map((d) => (
           <span key={d}><a href={`#${d}`} onClick={(e) => { e.preventDefault(); setLegalDoc(d); setPage('legal'); }}>{t({ impressum: 'Impressum', datenschutz: 'Datenschutz', bedingungen: 'Lizenz' }[d])}</a>{' · '}</span>
         ))}
-        Software © 2026 Timo Käpplinger · {LICENSE_ID} · <a href={sourceUrlFor(APP_VERSION)} target="_blank" rel="noopener noreferrer" title={t('Öffnet in einem neuen Fenster')}>{t('Quellcode')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
+        Software © 2026 Timo Kaepplinger · {LICENSE_ID} · <a href={sourceUrlFor(APP_VERSION)} target="_blank" rel="noopener noreferrer" title={t('Öffnet in einem neuen Fenster')}>{t('Quellcode')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
         {me && <> · {t('angemeldet als {n}', { n: me.user.name })}</>}
         <SyncStatus />
       </footer>

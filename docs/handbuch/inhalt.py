@@ -9,7 +9,7 @@ inhalt_nas.py nutzt einige Kapitel und Bausteine von hier (Fassung LX) mit gezie
 
 VERSION = '8.2.5'
 STAND = '26.11.2026'
-COPYRIGHT = 'Copyright (C) 2026 Timo Käpplinger, Hagenbach. Freie Software unter der AGPL-3.0-or-later.'
+COPYRIGHT = 'Copyright (C) 2026 Timo Kaepplinger, Hagenbach. Freie Software unter der AGPL-3.0-or-later.'
 
 PLATTFORMEN = {
     'PI': {'titel': 'Raspberry Pi 4', 'paket': f'backsAIde-{VERSION}-PI', 'unter': 'Dein eigener Notizserver auf einem Raspberry Pi 4 zu Hause, eingerichtet mit einem Windows-PC'},
@@ -805,7 +805,7 @@ def kap_recht(pf):
     s += p('Hast du eine Sicherheitslücke in backsAIde gefunden, melde sie bitte vertraulich an ' + k('info@backsaide.de') + ' mit dem Betreff „Sicherheit“ (Einzelheiten in ' + k('SECURITY.md') + ' im Quellcode). Schicke dabei keine Zugangsschlüssel. Behobene Lücken kommen als signiertes Update (Kapitel „Updates“).')
     s += h2('Hinweise zu diesem Handbuch')
     s += p('Die Angaben wurden sorgfältig gegen das Programm geprüft. Maßgeblich sind die Lizenz- und Nutzungsbedingungen; gesetzliche Rechte, insbesondere als Verbraucher, bleiben unberührt. Dieses Handbuch ist keine Rechtsberatung, etwa zur Frage, ob du für deinen Server ein Impressum brauchst.')
-    s += p('Rechteinhaber: Timo Käpplinger, Raiffeisenstr. 29, 76767 Hagenbach, ' + k('info@backsaide.de') + '.')
+    s += p('Rechteinhaber: Timo Kaepplinger, ' + k('info@backsaide.de') + ', Impressum auf backsaide.de.')
     return s
 
 def kap_zugriff_pi(pf):

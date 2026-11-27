@@ -71,6 +71,9 @@ const RULES = [
   { name: 'home network address', re: /192\.168\.179\./ },
   { name: 'own domain', re: /\b([a-z0-9-]+)\.ipv64\.(?:de|net)\b/gi, allow: (m) => IPV64_EXAMPLES.has(m[1].toLowerCase()) },
   { name: 'own name', re: /ktegermany|seurfa|psycho(?!log)/i },
+  { name: 'name with umlaut (write Kaepplinger)', re: /Käpplinger/ },
+  { name: 'internal wording', re: /Meisters?|linux7/ },
+  { name: 'street address outside the legal notice', re: /Raiffeisenstr/, skip: new Set(['IMPRESSUM.md', 'DATENSCHUTZ.md', 'website/impressum.html', 'website/datenschutz.html']) },
   { name: 'user profile path', re: /C:[\\/]+Users[\\/]/i },
   { name: 'personal drive path', re: /(?<![A-Za-z0-9])E:[\\/]/, strip: DRIVE_EXAMPLE },
   { name: 'private key', re: /BEGIN [A-Z ]*PRIVATE KEY/, fixture: true },
@@ -88,6 +91,7 @@ for (const f of walk(dest)) {
   lines.forEach((raw, i) => {
     for (const r of RULES) {
       if (r.fixture && FIXTURES.has(p)) continue;
+      if (r.skip?.has(p)) continue;
       const line = r.strip ? raw.replace(r.strip, '') : raw;
       const found = r.re.global ? [...line.matchAll(r.re)].filter((m) => !r.allow?.(m)) : r.re.test(line) ? [line.match(r.re)] : [];
       for (const m of found) {

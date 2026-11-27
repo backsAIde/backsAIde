@@ -6,7 +6,7 @@ Prüfung nach deutschem und EU-Recht auf dem Stand der Quellen.
 ## 1. Knopf-Gestaltung von Uiverse.io (Urheberrecht, Lizenz)
 
 - Vorlage „plastic-quail-42“ von Yaya12085 auf Uiverse.io. Uiverse stellt alle Elemente unter die MIT-Lizenz; der
-  Hinweis des Meisters nennt sie samt Copyright-Zeile.
+  Hinweis des Inhabers nennt sie samt Copyright-Zeile.
 - MIT verlangt nur, dass Copyright- und Lizenzhinweis in allen Kopien oder wesentlichen Teilen erhalten bleiben. Erfüllt:
   Hinweis als Kommentar in `packages/ui/src/workspace-742.css` und `packages/extensions/src/agenten-cockpit/style.css`,
   Eintrag mit Verweis auf den MIT-Text in `LIZENZEN.md` (wird in die Oberfläche eingebettet, Seite „Lizenz“).
@@ -28,7 +28,7 @@ Ergebnis: zulässig, Pflichten erfüllt.
 - Auskunft (Art. 15): Die Auskunft gab die Abmelde-Einstellungen bisher nicht aus (auch die seit 7.2 nicht). Seit 7.4.2
   steht dort `abmeldung` mit der eigenen Wahl und dem Stand der längeren Zeit. Löschen der Person löscht beides mit.
 - Hinweis für Betreiber: Ein Admin entscheidet über eine Sicherheitseinstellung einer anderen Person. Das ist
-  beabsichtigt (Wunsch des Meisters) und im Text der Einstellung offen gesagt („Inhaber oder ein Admin“).
+  beabsichtigt (Wunsch des Inhabers) und im Text der Einstellung offen gesagt („Inhaber oder ein Admin“).
 
 Ergebnis: zulässig. `DATENSCHUTZ.md` braucht keinen neuen Abschnitt (keine neue Datenkategorie, kein neuer Empfänger);
 der Abschnitt zur automatischen Abmeldung bleibt zutreffend.

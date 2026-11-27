@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * 7.5.1: after "Koppeln …" the tray only started the agent when none was running, so a running agent kept the old
- * pairing and stayed with the old server. Found in the installer test on linux7. The tray script is PowerShell with a
+ * pairing and stayed with the old server. Found in the installer test on a test VM. The tray script is PowerShell with a
  * Windows UI, so this checks the order of the calls in the pairing function.
  */
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * 7.5.1: behind nginx the live connections (WebSocket) of notes and the agent cockpit failed, because the web server
- * blocks of the installers did not pass Upgrade/Connection on. Found in the real installer test on linux7.
+ * blocks of the installers did not pass Upgrade/Connection on. Found in the real installer test on a test VM.
  */
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));

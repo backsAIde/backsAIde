@@ -464,7 +464,7 @@ auf Flash-Speicher bleiben technisch Spuren möglich, nur wer die Karte besitzt,
 Schlüssel zu deinen Notizen. Geht er verloren, sind die Notizen NICHT wiederherstellbar. Sichere ihn selbst, am besten auf
 Papier. Sicherungen der Daten (z. B. auf einen USB-Stick) liegen in deiner Verantwortung.
 
-backsAIde ist freie Software: Copyright (C) 2026 Timo Käpplinger (Hagenbach), Lizenz GNU Affero General
+backsAIde ist freie Software: Copyright (C) 2026 Timo Kaepplinger (Hagenbach), Lizenz GNU Affero General
 Public License, Version 3 oder später (AGPL-3.0-or-later), kostenlos für alle. Lizenz und
 Datenschutzerklärung liegen bei (Quellcode: https://github.com/backsAIde/backsAIde). Die Lizenz nimmst du nur
 zur Kenntnis; für die Nutzung musst du ihr nicht zustimmen. Die Software wird ohne Gewährleistung überlassen,

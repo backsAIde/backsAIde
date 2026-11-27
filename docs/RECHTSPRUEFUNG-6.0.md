@@ -1,6 +1,6 @@
 # Rechtsprüfung backsAIde 6.0 (Mehrbenutzer)
 
-> Hinweis: Rechteinhaber seit 19.11.2026 ist Timo Käpplinger. Name und Bezeichnungen in diesem älteren Dokument wurden entsprechend angepasst.
+> Hinweis: Rechteinhaber seit 19.11.2026 ist Timo Kaepplinger. Name und Bezeichnungen in diesem älteren Dokument wurden entsprechend angepasst.
 
 Stand: 18.11.2026. Prüfung nach deutschem und EU-Recht für die Änderungen in 6.0: weitere Benutzer, geteilte Tresore,
 Rechte, Index, Löschen von Anhängen, Lizenztext. Das ist eine sorgfältige technische Einordnung, keine
@@ -30,7 +30,7 @@ Präsenz (wer gerade welche Notiz offen hat) kommt erst mit 6.2 und wird dann ge
   er über Zweck und Mittel entscheidet (er lädt ein, vergibt Rechte, löscht). Das gilt, sobald die Nutzung nicht mehr
   ausschließlich persönlich oder familiär ist (Art. 2 Abs. 2 Buchst. c DSGVO, „Haushaltsausnahme“). Familie im eigenen
   Haushalt: in der Regel ausgenommen. Verein, Firma, Praxis, Kunden: nicht ausgenommen.
-- **Rechteinhaber (Timo Käpplinger) = weder Verantwortlicher noch Auftragsverarbeiter**, solange er keinen
+- **Rechteinhaber (Timo Kaepplinger) = weder Verantwortlicher noch Auftragsverarbeiter**, solange er keinen
   Zugriff auf Server und Daten hat und keine Daten erhält (keine Telemetrie, keine Fernwartung). Er liefert Software,
   das ist keine Auftragsverarbeitung. Ändert sich das (Fernwartung, gehosteter Betrieb durch ihn), wird ein Vertrag
   nach Art. 28 DSGVO nötig. **Prüfpunkt vor 6.3:** Notfallcodes. Der Rechteinhaber prüft dafür die Kundentabelle

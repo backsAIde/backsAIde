@@ -216,7 +216,7 @@ Enthält 8.2.4 (8.2.4 wurde gebaut, aber nicht veröffentlicht). Behebt drei Fun
 - Anleitung 5i: Agenten-Cockpit und Rechte Schritt für Schritt.
 
 ### Gefunden durch
-- Echten Installer-Test des Meisters auf linux7 hinter nginx. Kein automatischer Test hatte diese Fehler gefunden;
+- Echten Installer-Test des Inhabers auf der Test-VM hinter nginx. Kein automatischer Test hatte diese Fehler gefunden;
   neu dazu ein Browser-Rundgang, der jede Ansicht mehrmals anzeigt.
 
 ## [7.5.0] – 24.11.2026

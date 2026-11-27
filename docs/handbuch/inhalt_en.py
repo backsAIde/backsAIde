@@ -11,7 +11,7 @@ from inhalt import (DATEN, DEFS, IIS_APPCMD, PROTOKOLL, SERVERBEFEHL, SICHERUNG,
 
 VERSION = '8.2.5'
 STAND = '26 November 2026'
-COPYRIGHT = 'Copyright (C) 2026 Timo Käpplinger, Hagenbach (Germany). Free software under the AGPL-3.0-or-later.'
+COPYRIGHT = 'Copyright (C) 2026 Timo Kaepplinger, Hagenbach (Germany). Free software under the AGPL-3.0-or-later.'
 
 PLATTFORMEN = {
     'PI': {'titel': 'Raspberry Pi 4', 'paket': f'backsAIde-{VERSION}-PI', 'unter': 'Your own notes server on a Raspberry Pi 4 at home, set up from a Windows PC'},
@@ -762,7 +762,7 @@ def kap_recht(pf):
     s += p('If you have found a security issue in backsAIde, please report it confidentially to ' + k('info@backsaide.de') + ' with the subject “Sicherheit” (security) (details in ' + k('SECURITY.md') + ' in the source code). Do not send any access keys. Fixed issues come as a signed update (chapter “Updates”).')
     s += h2('Notes on this handbook')
     s += p('The information was checked carefully against the program. The licence and terms of use are authoritative; statutory rights, especially as a consumer, remain unaffected. This handbook is not legal advice, for example on whether you need an imprint for your server.')
-    s += p('Rights holder: Timo Käpplinger, Raiffeisenstr. 29, 76767 Hagenbach, Germany, ' + k('info@backsaide.de') + '.')
+    s += p('Rights holder: Timo Kaepplinger, ' + k('info@backsaide.de') + ', legal notice on backsaide.de.')
     return s
 
 def kap_zugriff_pi(pf):

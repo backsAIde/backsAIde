@@ -67,7 +67,7 @@ Erinnerung beruhen, sind gekennzeichnet.
 
 ## 2. Quellcode-Angebot (AGPL §§ 6 und 13)
 
-- **Was die Software zeigt:** Fußzeile jeder Seite „Software © 2026 Timo Käpplinger · AGPL-3.0-or-later · Quellcode“
+- **Was die Software zeigt:** Fußzeile jeder Seite „Software © 2026 Timo Kaepplinger · AGPL-3.0-or-later · Quellcode“
   mit Link (`packages/ui/src/app/App.tsx:511`); Seite „Über backsAIde und Export“ mit Lizenz und Quellcode-Link
   (`packages/ui/src/app/about.tsx:11-18`, `:26`); Rechtsseite „Lizenz“ mit dem vollen AGPL-Text
   (`packages/server/src/legal.ts:27`, öffentlich unter `/legal/bedingungen`); MCP-Werkzeug nennt Lizenz und Quelle

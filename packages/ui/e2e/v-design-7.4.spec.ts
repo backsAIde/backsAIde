@@ -163,7 +163,7 @@ test('narrow screen: the top bar stays (symbols only), the logo as a sign in the
   await page.setViewportSize({ width: 1280, height: 860 });
 });
 
-// 7.4.2 (Meister, 23.11.): on the An/Aus switches the chosen part must stand out, not the other one.
+// 7.4.2 (owner, 23.11.): on the An/Aus switches the chosen part must stand out, not the other one.
 test('7.4.2 switches: only the chosen part carries the gradient', async () => {
   await page.getByRole('button', { name: 'Menü', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Einstellungen' }).click();

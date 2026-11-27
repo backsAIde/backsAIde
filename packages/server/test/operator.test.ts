@@ -101,7 +101,7 @@ test('imprint and privacy notice name the operator, not the software provider, a
   assert.ok(text.includes('Erika Muster') && text.includes('Hauptstr. 1') && text.includes('erika@example.org') && text.includes('DE123456789'));
   const dp = (await call('GET', '/v2/legal/datenschutz')).body.paragraphs.join('\n');
   assert.ok(dp.includes('Verantwortlich') && dp.includes('Erika Muster'));
-  assert.ok(!/Verantwortlich[^\n]*Käpplinger/.test(dp), 'the software provider is not named as controller');
+  assert.ok(!/Verantwortlich[^\n]*Kaepplinger/.test(dp), 'the software provider is not named as controller');
   assert.ok(dp.includes('§ 25 Abs. 2 Nr. 2 TDDDG') && dp.includes('bsa_session'));
   assert.equal((await call('GET', '/v2/legal/bedingungen')).status, 200);
   // Third-party licences (LIZENZEN.md) reach browser users too, as API text and as a public page.

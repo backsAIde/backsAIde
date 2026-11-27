@@ -5,13 +5,13 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 
 /**
- * 7.6.0 (Meister, 24.11.2026): more checks for the self-monitoring. Each probe answers plain data and never throws;
+ * 7.6.0 (owner, 24.11.2026): more checks for the self-monitoring. Each probe answers plain data and never throws;
  * the checks themselves (center.ts) turn them into green, yellow or red. Everything can be replaced in tests.
  */
 
 /**
  * The domain check fetches the server's own domain and asks whether it is this very process that answers: another
- * backsAIde there means the router or DNS points elsewhere (on 24.11.2026 the Pi's domain led to linux7).
+ * backsAIde there means the router or DNS points elsewhere (on 24.11.2026 the Pi's domain led to a test VM).
  */
 /**
  * Security review 7.6.0 (N3): no public mark of the process (it would tell when the server restarted). Each probe makes

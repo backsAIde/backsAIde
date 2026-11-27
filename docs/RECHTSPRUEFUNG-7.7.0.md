@@ -29,7 +29,7 @@ Anwaltsdurchsicht vor der Veröffentlichung.
   wird. Rechtsgrundlage wie bisher die Nutzung durch die Person selbst (eigenes Konto). Transparenz: Hinweis bei jedem
   Start im Reiter, Abschalter in den Einstellungen, Erklärung in der Anleitung. Datenschutztext (Entwurf) ergänzen:
   „Mit eingeschalteter Fernsteuerung erscheinen Claude-Sitzungen auch in deinem Claude-Konto bei Anthropic.“
-- **Voreinstellung „an“:** Wunsch des Meisters. Art. 25 Abs. 2 DSGVO (datenschutzfreundliche Voreinstellungen) spricht
+- **Voreinstellung „an“:** Wunsch des Inhabers. Art. 25 Abs. 2 DSGVO (datenschutzfreundliche Voreinstellungen) spricht
   eher für „aus“. Weil die Daten nur ins eigene Konto der Person gehen, das sie selbst angemeldet hat, und der Inhalt
   ohnehin bei Anthropic verarbeitet wird, ist „an“ vertretbar. **Empfehlung:** für Team-Server (Betreiber ≠ Person)
   vor der Veröffentlichung mit dem Anwalt klären; notfalls Voreinstellung „aus“ im Team-Vorschlag der künftigen

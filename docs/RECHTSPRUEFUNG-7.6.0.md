@@ -14,13 +14,13 @@ Keine Rechtsberatung, eine sorgfältige Prüfung nach deutschem und EU-Recht. Da
   verlangt den Hinweis nur bei Übernahme von Code; ein freiwilliger Herkunftsvermerk steht in `LIZENZEN.md`. Die
   mündliche Zusage von Sebastian Kauffmann („1:1-Kopie erwünscht“) wird damit gar nicht gebraucht; vor der
   Veröffentlichung trotzdem schriftlich festhalten lassen (E-Mail), schadet nicht.
-- **Kursmaterial der Skaile Academy:** Der Meister ist Mitglied; aus dem Kurs wurden nur Hinweise auf die Existenz
+- **Kursmaterial der Skaile Academy:** Der Inhaber ist Mitglied; aus dem Kurs wurden nur Hinweise auf die Existenz
   neuer Fassungen gelesen (Suchergebnis, Lektionstitel). Keine Prompts, Anleitungen oder Texte übernommen. Erfüllt.
 - **Chat-Fassung 0.3.x:** Die Zip enthält keinen Quelltext und keine LICENSE; nur die Funktionen wurden aus Release-Text
   und Zeichenketten abgeleitet, nichts übernommen. Gebaut wird sie erst in 7.8.0 und dort erneut geprüft.
 - **Skill „council“:** eigener Text; die Idee „mehrere Rollen prüfen eine Entscheidung“ (Karpathy, LLM Council) ist
   nicht geschützt. Der Skill weist darauf hin, keine Anlage-, Rechts- oder Gesundheitsberatung zu geben.
-- **FilmCraft** (Apache-2.0) ist nur auf dem PC des Meisters installiert und nicht Teil von backsAIde; kein Thema für
+- **FilmCraft** (Apache-2.0) ist nur auf dem PC des Inhabers installiert und nicht Teil von backsAIde; kein Thema für
   diese Version.
 
 - **Logo-Unterzeile „your private Second Brain“:** Die Markenrecherche aus 7.2 (`docs/RECHTSPRUEFUNG-7.2.md`, Abschnitt 8)

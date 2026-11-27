@@ -13,7 +13,7 @@ import { agentKnowsProjects, parseFromAgent, parseToAgent, projectNameOk } from 
 import { extBoot, type ExtBooted, type TestExtension, type Who } from './support/ext-boot.js';
 
 /**
- * 7.6.0 (Meister): every person has their own folder, each project is a folder in it, and Claude works in the project
+ * 7.6.0 (owner): every person has their own folder, each project is a folder in it, and Claude works in the project
  * folder from its first second. Names are checked by the server, the Linux helper and the Rechner-Agent each on their
  * own; links, `..` and other people's folders stay out.
  */

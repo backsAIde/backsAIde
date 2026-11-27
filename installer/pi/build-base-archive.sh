@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Pi base archive of a release: the Kistengeist base system (rights holder Timo Käpplinger) plus the BacksAIde 2 module.
+# Builds the Pi base archive of a release: the Kistengeist base system (rights holder Timo Kaepplinger) plus the BacksAIde 2 module.
 # The optional Homematic modules (debmatic, wireguard) belong to the Kistengeist base system since backsAIde 6.0 and are
 # taken from there; only the firewall rules for the combination with backsAIde are added here, as before.
 #   build-base-archive.sh <kistengeist-source-dir> <out-dir>

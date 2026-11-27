@@ -5,7 +5,7 @@
   "type": "module",
   "description": "backsAIde 2: one central place for all notes, synced to every device and to Claude",
   "license": "AGPL-3.0-or-later",
-  "author": "Timo Käpplinger <info@backsaide.de>",
+  "author": "Timo Kaepplinger <info@backsaide.de>",
   "workspaces": [
     "packages/*"
   ],

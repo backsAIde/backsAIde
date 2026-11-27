@@ -8,7 +8,7 @@ import { isOwnProbe, ownDomain, piPower, probeDomain, probeWritable, type Domain
 import { muBoot } from './support/mu-boot.js';
 
 /**
- * 7.6.0 (Meister, 24.11.2026): new checks of the self-monitoring: does the own domain lead to this server, is the clock
+ * 7.6.0 (owner, 24.11.2026): new checks of the self-monitoring: does the own domain lead to this server, is the clock
  * kept by a time server, the Pi's temperature and power, can the data folder still be written, does the certificate
  * renewal work.
  */

@@ -19,7 +19,7 @@ Ergebnis: **GELB, nach Abhilfe grün für die Ankündigungsseite.** Keine Rechts
 - robots.txt sperrt Impressum/Datenschutz nicht mehr (`noindex` bleibt).
 - VSBG-Satz und § 18 MStV: nicht zwingend, unschädlich. Kein Link zur EU-OS-Plattform (abgeschaltet 20.07.2025).
 
-## Vor dem Veröffentlichen (Meister)
+## Vor dem Veröffentlichen (Inhaber)
 1. SSH auf dem IONOS-Cloudserver prüfen, DNS auf den Server zeigen lassen.
 2. Postfach info@backsaide.de einrichten und testen.
 3. AV-Vertrag IONOS, USt-ID-Frage, Telefon im Impressum entscheiden.
