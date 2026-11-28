@@ -1,0 +1,28 @@
+{
+  "version": "8.3.0",
+  "date": "2026-11-28",
+  "kind": [
+    "features",
+    "security"
+  ],
+  "de": [
+    "Neustart ohne Hängen: Der Server beendet sich jetzt in Sekunden, auch wenn Browser oder App gerade verbunden sind.",
+    "Neu: „Was ist neu“. Nach jedem Update siehst du einmal, was sich geändert hat. Später findest du es unter Menü → Über.",
+    "Neu: Automatisches Update (optional, standardmäßig aus). Der Besitzer des Servers kann es unter Einstellungen → Update einschalten. Installiert wird nur ein signiertes Update, das schon 48 Stunden veröffentlicht ist, nachts zwischen 3 und 5 Uhr, nach einer frischen Sicherung.",
+    "Neu: Lebenszeichen und Alarm (optional, standardmäßig aus). Der Server meldet sich regelmäßig bei einem Überwachungsdienst wie Healthchecks oder Uptime Kuma. Fällt er aus oder gibt es viele Fehlanmeldungen, bekommt der Besitzer eine Nachricht. Einzurichten unter Verwaltung → Zustand.",
+    "Neu: Das Agenten-Cockpit kann auf Wunsch das Heimnetz erreichen. Den Schalter setzt nur der Besitzer, je Person. Der Server selbst bleibt dabei immer gesperrt.",
+    "Die Systemteile des Agenten-Cockpits stecken jetzt signiert im Update. Sind neue da, zeigt die Verwaltung dem Admin einen Befehl zum Einspielen; von selbst spielt der Server sie aus Sicherheitsgründen nie ein.",
+    "Der Name backsAIde zeigt das „AI“ jetzt überall farbig.",
+    "Der Datenschutzhinweis ist ergänzt um automatisches Update, Lebenszeichen und Alarm, „Was ist neu“ und den Heimnetz-Schalter. Du findest ihn unter Menü → Über."
+  ],
+  "en": [
+    "Restart without hanging: the server now stops within seconds, even while a browser or app is connected.",
+    "New: “What's new”. After every update you see once what changed. Later you find it under Menu → About.",
+    "New: automatic update (optional, off by default). The server owner can switch it on under Settings → Update. Only a signed update that has been published for 48 hours is installed, at night between 3 and 5 a.m., after a fresh backup.",
+    "New: heartbeat and alarm (optional, off by default). The server checks in regularly with a monitoring service such as Healthchecks or Uptime Kuma. If it fails or there are many failed sign-ins, the owner gets a message. Set it up under Administration → Health.",
+    "New: the agent cockpit can reach the home network if wanted. Only the owner sets the switch, per person. The server itself always stays closed.",
+    "The system parts of the agent cockpit now come signed inside the update. When new ones are there, the administration shows the admin a command to install them; for security the server never installs them by itself.",
+    "The name backsAIde now shows the “AI” in colour everywhere.",
+    "The privacy notice now covers automatic update, heartbeat and alarm, “What's new” and the home network switch. You find it under Menu → About."
+  ]
+}

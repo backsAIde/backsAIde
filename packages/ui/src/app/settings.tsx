@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { api, nativeBridge } from '../api.js';
-import { Hint, useConfirm } from '../common.js';
+import { Hint, useConfirm, when } from '../common.js';
 import { t, ts } from '../i18n.js';
+import { branded } from './brand.js';
 
 /** Import of notes from other programs: first a dry run with the full report, then the real import on a second press. */
 export function ImportPanel(props: { say(t: string): void; vaultId?: string | null }) {
@@ -40,7 +41,7 @@ export function ImportPanel(props: { say(t: string): void; vaultId?: string | nu
       {res?.dry && res.clashes && res.clashes.existing.length + res.clashes.trash.length > 0 && (
         <div class="card" role="status">
           {res.clashes.existing.length > 0 && <p>{t('{n} Notizen gibt es schon mit anderem Inhalt. Sie werden nicht überschrieben, die importierte Fassung bekommt den Zusatz „(Import)“: {list}', { n: res.clashes.existing.length, list: res.clashes.existing.slice(0, 5).join(', ') + (res.clashes.existing.length > 5 ? ' …' : '') })}</p>}
-          {res.clashes.trash.length > 0 && <p>{t('{n} Notizen liegen gelöscht im Papierkorb. Damit du sie wiederherstellen kannst, überschreibt backsAIde sie nicht, die importierte Fassung bekommt den Zusatz „(Import)“: {list}', { n: res.clashes.trash.length, list: res.clashes.trash.slice(0, 5).join(', ') + (res.clashes.trash.length > 5 ? ' …' : '') })}</p>}
+          {res.clashes.trash.length > 0 && <p>{branded(t('{n} Notizen liegen gelöscht im Papierkorb. Damit du sie wiederherstellen kannst, überschreibt backsAIde sie nicht, die importierte Fassung bekommt den Zusatz „(Import)“: {list}', { n: res.clashes.trash.length, list: res.clashes.trash.slice(0, 5).join(', ') + (res.clashes.trash.length > 5 ? ' …' : '') }))}</p>}
         </div>
       )}
       {res?.dry && res.ok && res.notes + res.attachments > 0 && <div class="row"><button disabled={busy} onClick={async () => { if (await ask({ text: t('{n} Notizen und {a} Anhänge jetzt importieren?', { n: res.notes, a: res.attachments }), okText: t('Importieren') })) void run(false); }}>{t('Jetzt importieren')}</button></div>}
@@ -67,7 +68,7 @@ export function UpdatePanel(props: { say(t: string): void }) {
       {st?.enabled && !st.error && !st.available && <p class="muted">{t('Version {v} ist aktuell.', { v: st.current })}</p>}
       {st?.pending && <p class="muted">{t('Ein Update auf {v} wird gerade geprüft; startet es nicht sauber, kehrt der Server selbst zur alten Version zurück.', { v: st.pending })}</p>}
       {/* 7.5.0: the release needs a newer Node.js than the server runs on: a warning instead of the button. */}
-      {st?.available && st.nodeTooOld && <p class="err" role="alert">{ts('Version {v} braucht Node.js {r} oder neuer, dieser Server läuft mit Node.js {n}. Bitte zuerst Node.js aktualisieren (am einfachsten den Installer von backsAIde noch einmal ausführen), dann das Update installieren.', { v: st.available, r: st.requiresNode ?? '', n: st.node ?? '' })}</p>}
+      {st?.available && st.nodeTooOld && <p class="err" role="alert">{branded(ts('Version {v} braucht Node.js {r} oder neuer, dieser Server läuft mit Node.js {n}. Bitte zuerst Node.js aktualisieren (am einfachsten den Installer von backsAIde noch einmal ausführen), dann das Update installieren.', { v: st.available, r: st.requiresNode ?? '', n: st.node ?? '' }))}</p>}
       {st?.available && !st.nodeTooOld && !done && (
         <div class="card">
           <p><strong>{t('Version {v} ist verfügbar', { v: st.available })}</strong> {t('(installiert: {c}).', { c: st.current })}</p>
@@ -81,6 +82,48 @@ export function UpdatePanel(props: { say(t: string): void }) {
       )}
       {done && <p class="muted">{t('Version {v} ist installiert.', { v: done.version })} {done.restartsItself ? t('Der Server startet jetzt neu, melde dich in etwa einer Minute wieder an.') : t('Bitte starte den Server-Dienst neu.')}</p>}
       {askEl}
+      <AutoUpdatePanel say={props.say} />
+    </>
+  );
+}
+
+/** 8.3.0: the automatic update, only for the server owner (the server answers 403 to everyone else: nothing shown). */
+function AutoUpdatePanel(props: { say(t: string): void }) {
+  type St = { an: boolean; consentAt: string | null; possible: boolean; last: { at: string; result: string } | null };
+  const [st, setSt] = useState<St | null>(null);
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api<St>('GET', '/v2/update/auto').then(setSt).catch(() => setSt(null));
+  }, []);
+  if (!st) return null;
+  const save = async (an: boolean): Promise<void> => {
+    setBusy(true);
+    try {
+      setSt(await api<St>('PUT', '/v2/update/auto', { an, einverstanden: an && ok }));
+      props.say(an ? t('Automatisches Update eingeschaltet.') : t('Automatisches Update ausgeschaltet.'));
+    } catch {
+      props.say(t('Die Einstellung ließ sich nicht speichern.'));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <h3>{t('Automatisches Update')}</h3>
+      <Hint more={t('Der Server fragt dann einmal am Tag bei GitHub nach einer neuen Version; GitHub sieht dabei die Adresse deines Servers. Installiert wird nur ein signiertes Update, das schon mindestens 48 Stunden veröffentlicht ist, nur nachts zwischen 3 und 5 Uhr und nur, wenn gerade kein Terminal im Agenten-Cockpit läuft. Startet die neue Version nicht, kehrt der Server von selbst zur alten zurück.')}>{t('Standardmäßig aus. Nur der Besitzer des Servers kann es einschalten.')}</Hint>
+      {!st.possible && <p class="muted">{t('Auf diesem Server nicht möglich: Die Update-Funktion ist abgeschaltet, oder der Dienst startet den Server nach einem Update nicht von selbst neu.')}</p>}
+      {st.possible && st.an && (
+        <div class="row">
+          <p class="muted">{t('Eingeschaltet seit {d}.', { d: when(st.consentAt ?? '') })}</p>
+          <button disabled={busy} onClick={() => void save(false)}>{t('Ausschalten')}</button>
+        </div>
+      )}
+      {st.possible && !st.an && (
+        <>
+          <label class="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.currentTarget.checked)} /> {t('Ich bin einverstanden, dass dieser Server einmal am Tag bei GitHub (USA) nach Updates fragt und signierte Updates nachts selbst installiert. GitHub sieht dabei die Adresse des Servers. Ich kann das jederzeit mit „Ausschalten“ widerrufen. Vor jeder Installation sichert der Server die Daten; ein Update kann trotz aller Prüfungen Fehler haben.')}</label>
+          <div class="row"><button class="primary" disabled={busy || !ok} onClick={() => void save(true)}>{t('Einschalten')}</button></div>
+        </>
+      )}
     </>
   );
 }

@@ -1,5 +1,6 @@
 #!/usr/sbin/nft -f
 # backsAIde 7.1 (Agenten-Cockpit): port filter for the persons' sandboxes (system users bsu-*, UIDs 20000-29999).
+# 8.3.0: the owner can open the home network for single persons (set lan_uids).
 # Installed as /etc/backsaide/agents.nft (root:root 0644), loaded at boot by backsaide-agents-net.service.
 #
 # The sandbox (backsaide-term) may reach loopback and the name servers only while this table exists. Here the
@@ -44,6 +45,24 @@ table inet backsaide_agents {
     flags interval
     auto-merge
   }
+  # 8.3.0: what "home network" means for the switch below: the private IPv4 networks and IPv6 unique local addresses.
+  # Not link-local (169.254/16, fe80::/10): this machine's own link-local address is in no "own" set.
+  set lan4 {
+    type ipv4_addr
+    flags interval
+    elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }
+  }
+  set lan6 {
+    type ipv6_addr
+    flags interval
+    elements = { fc00::/7 }
+  }
+  # 8.3.0: system users whose owner opened the home network for them (switch in the Verwaltung). Filled by
+  # backsaide-term (root) from /var/lib/backsaide-term/heimnetz at every session start and when the owner switches;
+  # empty after loading, so a reboot never opens anything by itself.
+  set lan_uids {
+    typeof meta skuid
+  }
 
   # Review 7.1 (finding 8): only packets that belong to a socket of a bsu user jump into the restrictions. Packets without
   # a socket (kernel replies, TCP resets, ICMP, IPv6 neighbour discovery) never match "meta skuid" and are not touched.
@@ -66,6 +85,13 @@ table inet backsaide_agents {
     ip daddr @wan4 reject
     ip6 daddr @home6 meta l4proto { tcp, udp } th dport 53 accept
     ip6 daddr @home6 reject
+    # 8.3.0 (security review): every address of this machine itself, whatever the sets above hold (a new DHCP address,
+    # its own IPv6 unique local address), asked from the kernel. Before the home network rule, so it always stays closed.
+    fib daddr type local reject
+    # 8.3.0: home network opened by the owner for this person (private IPv4, IPv6 unique local). This machine and the
+    # router's public address (wan4) were closed above and stay closed.
+    meta skuid @lan_uids ip daddr @lan4 accept
+    meta skuid @lan_uids ip6 daddr @lan6 accept
 
     # Home network: name servers only.
     ip daddr @private4 meta l4proto { tcp, udp } th dport 53 accept

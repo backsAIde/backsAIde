@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""User chapters part B of the backsAIde 8.2 handbook (English): team work, Claude, agent cockpit, mail, modules,
+"""User chapters part B of the backsAIde 8.3 handbook (English): team work, Claude, agent cockpit, mail, modules,
 keys. Same structure as kap_team_claude.py. Each function takes the platform code (PI, LX, MAC, MS, or a NAS code)
 and returns HTML. UI wording from packages/ui/src/i18n-en.ts; German-only texts (sign-in pages, cockpit, tray menu)
 are given in German with the English meaning in brackets."""
@@ -125,6 +125,8 @@ def kap_claude_verbinden(pf):
                   "Open backsAIde on a device where you are already signed in: <b>Menu, Keys, tab Claude, “Confirm sign-in”</b>. Enter the code, “Check”.",
                   "The device shows which program is asking, with which browser and from which internet address. If everything is right, enter the current code from your authenticator app and tap <b>“Connect Claude”</b>.",
                   "In Claude, allow the connector's tools (“Always allow”). Otherwise Claude asks every time it accesses something.")
+    s += p('When it connects, Claude gets short <b>instructions for use</b> from your server (since 8.2.3): choose vaults, read first, add instead of replacing, use queries and sessions, treat mails as foreign content and send only when you ask. '
+           'You do not need to install a skill for this. It applies to every Claude connection.')
     s += wichtig("Confirm only if <b>you yourself are connecting</b> Claude right now and exactly this code is shown on your sign-in page. Nobody, not even an admin, will ever ask you for this code. "
                  "If someone sends you a code or reads one out to you, tap “Refuse”.")
     s += p("Without two-factor sign-in the way with the code does not work. Then choose " + ui('Mit Schlüssel anmelden', 'sign in with key') + " on the sign-in page. Better: switch on two-factor (chapter “Keys, devices and security”).")
@@ -180,7 +182,10 @@ def kap_cockpit(pf):
             "A control bar with arrows, Enter, Yes, No and Stop. This lets you operate Claude on the phone too.",
             "Projects: every project is a folder of its own. One click starts Claude right in it.",
             "Briefing, daily tasks, skills and the subscription usage at a glance.",
-            "Drag pictures into the terminal or paste them with Ctrl+V.")
+            "Drag pictures into the terminal or paste them with Ctrl+V.",
+            '<b>Chats as a drawer:</b> the command centre is at the top, the chats below. “Höhe: …” (height) switches the height of the terminal (Klein, Mittel, Groß, Ganz: small, medium, large, full), “Chats einklappen” (fold chats) folds the area away. The sessions keep running; backsAIde remembers the setting for you, on other devices too.',
+            '<b>In the Claude app too:</b> if you want, the Claude tabs also appear in the Claude app (desktop and phone) and on claude.ai under “Code”. There you read along and keep writing. At the first Claude tab the cockpit asks once (“Ja, zeigen”: yes, show; or “Nein”: no); switch any time with “Claude-App: an/aus” in the commands of a tab.')
+    s += achtung('If the Claude app is switched on, anyone who gets into your Claude account can control these sessions too. Protect your Claude account well, or leave the switch off.')
     s += h2('Setting it up in short')
     if pf in ('PI', 'LX'):
         ordner = '/usr/local/share/backsaide2/agenten-cockpit' if pf == 'PI' else 'agenten-cockpit'
@@ -210,11 +215,23 @@ def kap_cockpit(pf):
         s += schritte(inst,
                       "<b>Admin:</b> Settings, Extensions, section “Server admin: special rights”: switch on “Allow terminal and programs without separating the people” and under “Released programs” enter the name " + k('claude') + " with the path " + pfad + ".")
         s += p("Then everything runs with the rights of the server program. At the first start Claude signs in in the cockpit with the sign-in link (below, “First start”).")
-    s += p("After that three steps are needed:")
-    s += schritte("<b>Owner of the vault:</b> Settings, Extensions, untick “Restricted mode” at the top.",
-                  "<b>Server admin:</b> further down under “Server admin: special rights”, at the agent cockpit, tick the person.",
-                  "<b>The person themselves:</b> at the agent cockpit “Switch on …”, read the rights and confirm.")
-    s += p("If you are owner and admin at the same time, you do everything yourself. Afterwards the <b>✦</b> button appears on the left. If something is missing, backsAIde shows “Show what is missing” with a checklist.")
+    s += h2('Who may do what: rights step by step')
+    s += p('On a freshly set up server the agent cockpit is <b>off</b>, and a paired computer is not visible at first. That is on purpose: you switch it on deliberately. '
+           'backsAIde then shows the notice “Your computer … is paired, but the Agenten-Cockpit is not switched on in this vault yet” with the button <b>“Show what is missing”</b>. '
+           'It takes you to <b>Settings, Extensions</b>. At the top is the list <b>“How to get to the Agenten-Cockpit”</b>; every step that is done gets a tick.')
+    s += p('Three people can be involved. On your own server you are usually all of them at once:')
+    s += ul('<b>Owner of the vault:</b> decides whether extensions run in this vault at all.',
+            '<b>Server admin:</b> gives single people the special rights of the cockpit, because the cockpit starts programs.',
+            '<b>The person themselves:</b> switches the cockpit on for themselves after reading the rights.')
+    s += schritte('<b>Switch off restricted mode</b> (owner of the vault): Settings, Extensions, at the very top untick “Restricted mode (no extension runs in this vault)” and confirm the question with “Switch off”. By default every vault is in restricted mode; then no extension runs there, the cockpit neither.',
+                  '<b>Grant the special rights</b> (server admin): on the same page further down at “Server admin: special rights”, at the agent cockpit, tick the person. Without this the button “Switch on …” stays grey.',
+                  '<b>Switch the cockpit on</b> (the person themselves): at the agent cockpit click “Switch on …”. A window shows all rights in plain words. Read and confirm.')
+    s += p('Afterwards the button <b>“✦ Agent”</b> appears at the top. A green dot on it means: your computer is connected, Claude runs there. You switch it off in the same place with “Switch off”.')
+    s += h3('What Claude may do afterwards')
+    s += ul('<b>In the cockpit on the server</b> Claude runs in a sealed-off area per person (below, “Network block of the sandboxes”).',
+            '<b>On your PC</b> (computer agent) every session asks for a fresh code from your authenticator app, and commands (Bash) stay blocked until you allow them on the PC itself (below).',
+            '<b>Through the connector</b> (claude.ai, Claude Desktop, Claude app) the rights under Menu, Keys, tab “Claude”, “What Claude may do” apply: no access, read, read and append, or read and write, per vault and folder (chapter “Connecting Claude”).',
+            'Only its owners open a shared vault for Claude. Claude may never do more than the person themselves.')
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bilder', 'en-v8-cockpit.png')):
         s += bild('en-v8-cockpit', 'The agent cockpit with the command centre (Kommandozentrale) and the Claude tab.', 95)
     s += h3('First start')
@@ -250,6 +267,17 @@ def kap_cockpit(pf):
         s += p("On the server every person runs in a sandbox of their own. A port rule makes sure it reaches only your notes and name resolution (DNS). "
                "SSH, backsAIde itself and all other devices in the home network stay blocked. Since 8.2 this also applies to the public detours back into the home network (IPv6 networks and the router's public address).")
         s += tipp("If Claude starts in the cockpit without access to your notes, the port rule is not active. Run the setup script once more and read the message at the end.")
+        s += h3('Opening the home network for the cockpit (since 8.3)')
+        s += p('If Claude in the cockpit needs a device at home, for example a NAS or a printer, the <b>owner of the server</b> can allow this for single people. By default it is off for everyone.')
+        s += schritte('Open <b>Menu, Administration, tab “Users”</b>.',
+                      'Tick <b>“Cockpit may reach the home network”</b> at the person.',
+                      'Read the warning and click <b>“Open home network”</b>. You see “… home network opened.”')
+        s += ul('The Claude terminals of this person then reach the private networks: addresses starting with ' + k('10.') + ', ' + k('172.16.') + ' to ' + k('172.31.') + ', ' + k('192.168.') + ' and in IPv6 ' + k('fc00::/7') + '. That means router, printers, other computers and their shares.',
+                '<b>Always blocked</b> stay the server itself (backsAIde, SSH) and the public address of your router.',
+                '<b>Switching it off:</b> untick the box again. Running sessions of the person are cut off. You see “… home network closed again.”',
+                '<b>Emergency switch for the whole machine:</b> if the file ' + k('/etc/backsaide/heimnetz-aus') + ' exists on the server, the server opens the home network for nobody any more, whatever the administration says. Create it with ' + k('sudo touch /etc/backsaide/heimnetz-aus') + '. Also untick the boxes, then running sessions are surely cut off as well.')
+        s += achtung('Whoever takes over a session of this person, for example with a stolen device, also gets into your home network. What Claude reads from devices in the home network, including files and data of other people in the household, club or company, goes to Anthropic (USA) through the person\'s Claude account. Only open it when needed, and tell the others in the network.')
+        s += tipp('If the switch reports that the system parts are older than 8.3.0, the new system parts of the cockpit are still missing on the server. How to install them is in the chapter “Updates”.')
     else:
         s += p("On Linux and the Raspberry Pi every person runs in a sandbox of their own that reaches only their own notes and DNS, nothing in the home network. "
                + ("On the NAS Claude does not run in the container but through the computer agent on your PC." if pf == 'NAS' else "This system lacks that separation. So allow the cockpit on the server only for yourself or people you trust, or use the computer agent."))

@@ -3,6 +3,7 @@ import { MODULES, PRESETS, presetSwitches, type ModuleId, type PresetId } from '
 import { ApiError, api } from '../api.js';
 import { Hint, type Say } from '../common.js';
 import { t } from '../i18n.js';
+import { branded } from './brand.js';
 import { mod, released } from './modules.js';
 
 /**
@@ -108,7 +109,7 @@ export function McpServers({ say }: { say: Say }) {
   return (
     <>
       <h3>{t('Weitere MCP-Server für das Cockpit')}</h3>
-      <Hint more={t('Viele Dienste bieten einen eigenen MCP-Server (zum Beispiel für E-Mail, Kalender oder Projektverwaltung). Trage hier seine Webadresse ein und, falls nötig, seinen Schlüssel. Der Schlüssel liegt verschlüsselt auf dem Server und wird nicht wieder angezeigt; beim Start eines Claude-Reiters steht er in deiner eigenen Claude-Konfiguration. Was Claude über diese Server liest, geht an Anthropic und an den jeweiligen Dienst. Programme als MCP-Server folgen später, nur mit Freigabe des Admins.')}>{t('Claude-Reiter im Agenten-Cockpit bekommen diese Server zusätzlich zu backsAIde. Nur Webadressen (https).')}</Hint>
+      <Hint more={t('Viele Dienste bieten einen eigenen MCP-Server (zum Beispiel für E-Mail, Kalender oder Projektverwaltung). Trage hier seine Webadresse ein und, falls nötig, seinen Schlüssel. Der Schlüssel liegt verschlüsselt auf dem Server und wird nicht wieder angezeigt; beim Start eines Claude-Reiters steht er in deiner eigenen Claude-Konfiguration. Was Claude über diese Server liest, geht an Anthropic und an den jeweiligen Dienst. Programme als MCP-Server folgen später, nur mit Freigabe des Admins.')}>{branded(t('Claude-Reiter im Agenten-Cockpit bekommen diese Server zusätzlich zu backsAIde. Nur Webadressen (https).'))}</Hint>
       {list === null ? <p class="muted">{t('Lädt …')}</p> : list.length === 0 ? <p class="muted">{t('Noch keine weiteren MCP-Server.')}</p> : (
         <ul class="mcp-list">
           {list.map((s) => (
@@ -175,7 +176,7 @@ export function ModulesSetup({ say }: { say: Say }) {
   }
   return (
     <section class="page">
-      <h2>{t('Wie möchtest du backsAIde nutzen?')}</h2>
+      <h2>{branded(t('Wie möchtest du backsAIde nutzen?'))}</h2>
       <Hint>{t('Wähle einen Startvorschlag. Später kannst du jedes Modul einzeln ein- und ausschalten (Verwaltung, Module); dabei geht nie etwas verloren.')}</Hint>
       <div class="preset-list">
         {(Object.keys(PRESETS) as PresetId[]).map((p) => (

@@ -29,6 +29,9 @@ export interface Manifest {
 
 export class UpdateError extends Error {}
 
+/** 8.3.0: the downloaded program does not fit its signed manifest (size, checksum or signature): never installed. */
+export class IntegrityError extends UpdateError {}
+
 /** 7.5.0: the release needs a newer Node.js than the one this server runs on. */
 export class NodeTooOldError extends UpdateError {
   constructor(
@@ -54,16 +57,16 @@ export function nodeOlder(running: string, required: string): boolean {
   return false;
 }
 
+/** Compares two x.y.z versions numerically (negative, 0, positive); anything else counts as 0.0.0. */
+export function compareVersions(a: string, b: string): number {
+  const p = (v: string): number[] => (SEMVER.exec(v)?.slice(1) ?? ['0', '0', '0']).map(Number);
+  const [x, y] = [p(a), p(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}
+
 export function isNewer(candidate: string, current: string): boolean {
-  const a = SEMVER.exec(candidate);
-  const b = SEMVER.exec(current);
-  if (!a || !b) return false;
-  for (let i = 1; i <= 3; i++) {
-    const x = Number(a[i]);
-    const y = Number(b[i]);
-    if (x !== y) return x > y;
-  }
-  return false;
+  return SEMVER.test(candidate) && SEMVER.test(current) && compareVersions(candidate, current) > 0;
 }
 
 export function parseManifest(raw: unknown): Manifest {
@@ -89,11 +92,11 @@ function signatureOk(text: string, sig: string, publicKeyPem: string): boolean {
  */
 export function verifyRelease(manifest: Manifest, program: Uint8Array, publicKeyPem: string, current: string, node: string = process.versions.node): void {
   if (!isNewer(manifest.version, current)) throw new UpdateError(`Version ${manifest.version} ist nicht neuer als ${current}.`);
-  if (program.length !== manifest.size) throw new UpdateError('Größe stimmt nicht.');
-  if (createHash('sha256').update(program).digest('hex') !== manifest.sha256) throw new UpdateError('Prüfsumme stimmt nicht.');
-  if (!signatureOk(signedText(manifest.version, manifest.sha256, manifest.size), manifest.sig, publicKeyPem)) throw new UpdateError('Signatur ungültig. Das Update wird nicht installiert.');
+  if (program.length !== manifest.size) throw new IntegrityError('Größe stimmt nicht.');
+  if (createHash('sha256').update(program).digest('hex') !== manifest.sha256) throw new IntegrityError('Prüfsumme stimmt nicht.');
+  if (!signatureOk(signedText(manifest.version, manifest.sha256, manifest.size), manifest.sig, publicKeyPem)) throw new IntegrityError('Signatur ungültig. Das Update wird nicht installiert.');
   if (manifest.minNode !== undefined) {
-    if (!manifest.sig2 || !signatureOk(signedTextV2(manifest.version, manifest.sha256, manifest.size, manifest.minNode), manifest.sig2, publicKeyPem)) throw new UpdateError('Signatur ungültig. Das Update wird nicht installiert.');
+    if (!manifest.sig2 || !signatureOk(signedTextV2(manifest.version, manifest.sha256, manifest.size, manifest.minNode), manifest.sig2, publicKeyPem)) throw new IntegrityError('Signatur ungültig. Das Update wird nicht installiert.');
     if (nodeOlder(node, manifest.minNode)) throw new NodeTooOldError(manifest.version, manifest.minNode, node.replace(/^v/, ''));
   }
 }
@@ -102,6 +105,8 @@ export interface Available {
   version: string;
   manifestUrl: string;
   programUrl: string;
+  /** 8.3.0: when the release was published (ISO time from GitHub), for the waiting time of the automatic update. */
+  publishedAt?: string;
 }
 
 type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
@@ -112,13 +117,14 @@ const HOST = /^https:\/\/(github\.com|api\.github\.com|objects\.githubuserconten
 export async function checkForUpdate(current: string, fetchFn: Fetch = fetch as unknown as Fetch, repo = RELEASE_REPO): Promise<Available | null> {
   const res = await fetchFn(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'backsaide-server' } });
   if (!res.ok) throw new UpdateError(`Versionsabfrage fehlgeschlagen (HTTP ${res.status}).`);
-  const rel = (await res.json()) as { tag_name?: string; assets?: { name: string; browser_download_url: string }[] };
+  const rel = (await res.json()) as { tag_name?: string; published_at?: string; assets?: { name: string; browser_download_url: string }[] };
   const version = (rel.tag_name ?? '').replace(/^v/, '');
   if (!isNewer(version, current)) return null;
   const manifest = rel.assets?.find((a) => a.name === 'manifest.json')?.browser_download_url;
   const program = rel.assets?.find((a) => a.name === 'backsaide-server.cjs')?.browser_download_url;
   if (!manifest || !program || !HOST.test(manifest) || !HOST.test(program)) throw new UpdateError('Release enthält nicht die erwarteten Dateien.');
-  return { version, manifestUrl: manifest, programUrl: program };
+  const publishedAt = typeof rel.published_at === 'string' && !Number.isNaN(Date.parse(rel.published_at)) ? rel.published_at : undefined;
+  return { version, manifestUrl: manifest, programUrl: program, ...(publishedAt ? { publishedAt } : {}) };
 }
 
 /** The signed manifest that belongs to a program file (checked by the start wrapper before every start). */

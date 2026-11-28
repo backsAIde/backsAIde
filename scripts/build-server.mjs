@@ -3,7 +3,7 @@
 // the start check (cli.ts) instead of a syntax error, and the MCP bridge keeps running on the Node of Claude Desktop.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 mkdirSync('dist', { recursive: true });
 // The sandbox worker of extensions (6.9, review 6.9c) as its own small script, put into the bundle as text: a worker
@@ -21,8 +21,11 @@ const worker = await build({
 });
 const workerCode = worker.outputFiles[0]?.text ?? '';
 if (!workerCode.includes('bsaExtWorker')) throw new Error('sandbox worker bundle looks wrong');
+// 8.3.0: the cockpit system parts (deploy/linux) inside the signed program, for the admin command backsaide-systemteile.
+const cockpitFiles = Object.fromEntries(readdirSync('deploy/linux').filter((n) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n)).map((n) => [n, readFileSync('deploy/linux/' + n, 'utf8').replace(/\r\n/g, '\n')]));
+if (!cockpitFiles['install-agenten-cockpit.sh'] || !cockpitFiles['backsaide-term']) throw new Error('deploy/linux looks wrong');
 await build({
-  define: { __BSA_EXT_WORKER__: JSON.stringify(workerCode) },
+  define: { __BSA_EXT_WORKER__: JSON.stringify(workerCode), __BSA_COCKPIT_FILES__: JSON.stringify(cockpitFiles) },
   entryPoints: ['packages/server/src/main.ts'],
   bundle: true,
   platform: 'node',

@@ -26,7 +26,7 @@ yes_no() { local a; a="$(ask "$1 [j/n] ")"; case "$a" in j|J|ja|Ja|y|Y) return 0
 
 [ "$(id -u)" = 0 ] || die "Bitte mit sudo starten: sudo bash install.sh"
 command -v apt-get >/dev/null || die "Dieser Installer ist für Debian und Ubuntu (apt). Für andere Systeme siehe Anleitung, Abschnitt Cloudserver."
-for f in backsaide2.service backsaide-run.sh backsaide2-cert-http.sh verify-release.cjs update-public-key.pem proxy-guide.sh "acme.sh-${ACME_VERSION}.tar.gz"; do
+for f in backsaide2.service backsaide-run.sh backsaide-systemteile.sh backsaide2-cert-http.sh verify-release.cjs update-public-key.pem proxy-guide.sh "acme.sh-${ACME_VERSION}.tar.gz"; do
   [ -f "$F/$f" ] || die "Datei files/$f fehlt. Bitte das ganze Paket entpacken."
 done
 # The log holds the one-time setup code: readable by root only.
@@ -239,6 +239,9 @@ install -o backsaide -g backsaide -m 0644 "$tmp/manifest.json" /opt/backsaide2/b
 install -d -o root -g root -m 0755 /usr/local/lib/backsaide2
 install -o root -g root -m 0755 "$F/backsaide-run.sh" /usr/local/lib/backsaide2/backsaide-run
 install -o root -g root -m 0644 "$F/verify-release.cjs" /usr/local/lib/backsaide2/verify-release.cjs
+# 8.3.0: the admin's command for new system parts of the Agenten-Cockpit (the server shows it, never runs it).
+install -o root -g root -m 0755 "$F/backsaide-systemteile.sh" /usr/local/sbin/backsaide-systemteile
+rm -f /usr/local/lib/backsaide2/backsaide-system-update /etc/systemd/system/backsaide2.service.d/system-update.conf
 install -o root -g root -m 0644 "$F/update-public-key.pem" /usr/local/lib/backsaide2/update-public-key.pem
 # Version floor: no older signed release may start on this server any more.
 printf '%s\n' "$VERSION" >/usr/local/lib/backsaide2/min-version && chmod 0644 /usr/local/lib/backsaide2/min-version

@@ -106,9 +106,23 @@ install -m 0755 -o root -g root "$here/backsaide-agents-addr" /usr/local/libexec
 install -m 0644 -o root -g root "$here/backsaide-agents-addr.service" /etc/systemd/system/backsaide-agents-addr.service
 systemctl daemon-reload
 systemctl enable backsaide-agents-net.service >/dev/null 2>&1
-systemctl restart backsaide-agents-net.service
+# 8.3.0 (security review): while the filter is active, load the new one in a single transaction (the file creates,
+# deletes and defines the table) instead of stop/start, which left running sessions without the filter for a moment.
+if [ "$update" = 1 ] && systemctl is-active --quiet backsaide-agents-net.service; then
+  /usr/sbin/nft -f /etc/backsaide/agents.nft || die "Portfilter ließ sich nicht laden"
+  # The fresh table has empty address sets: fill them at once, as backsaide-agents-net.service does after its start.
+  /usr/local/libexec/backsaide-agents-addr update-local local || echo "   Hinweis: Adresslisten des Portfilters nicht gefüllt (backsaide-agents-addr)."
+else
+  systemctl restart backsaide-agents-net.service
+fi
 systemctl enable backsaide-agents-addr.service >/dev/null 2>&1
 systemctl restart backsaide-agents-addr.service || echo "   Hinweis: backsaide-agents-addr.service startet nicht (journalctl -u backsaide-agents-addr)."
+
+# 8.3.0: the version of these parts for the server's check (a package brings VERSION; backsaide-systemteile writes it).
+if [ -f "$here/VERSION" ]; then
+  v=$(sed -n 1p "$here/VERSION")
+  case "$v" in [0-9]*.[0-9]*.[0-9]*) install -d -m 0755 /usr/local/lib/backsaide2; printf '%s\n' "$v" > /usr/local/lib/backsaide2/cockpit-version; chmod 0644 /usr/local/lib/backsaide2/cockpit-version ;; esac
+fi
 
 echo "4/5 Systembenutzer der Personen"
 [ "$update" = 1 ] && [ "$#" -gt 0 ] && die "--update nimmt keine Kennungen"
@@ -117,7 +131,8 @@ for id in "$@"; do sh "$here/bsu-add.sh" "$id"; done
 echo "5/5 Prüfung"
 /usr/local/libexec/backsaide-term check-net || die "Portfilter nicht aktiv"
 echo
-if systemctl is-active --quiet backsaide2; then
+# 8.3.0: called by backsaide-systemteile: the server keeps running, no restart.
+if [ "${BSA_FROM_SERVICE:-}" != 1 ] && systemctl is-active --quiet backsaide2; then
   echo "Der backsAIde-Dienst wird neu gestartet (danach einmal mit einem Admin-Gerät anmelden)."
   systemctl restart backsaide2
 fi

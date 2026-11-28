@@ -8,6 +8,28 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>8.3.0</b> (28.11.2026): Heimnetz fürs Cockpit, automatisches Update, Lebenszeichen, „Was ist neu“</summary>
+
+- Neustart ohne Hängen: Der Server beendet sich jetzt in Sekunden, auch wenn Browser oder App verbunden sind (bisher
+  bis zu 90 Sekunden).
+- Neu: „Was ist neu“. Nach jedem Update sieht jede Person einmal, was sich geändert hat, gekennzeichnet als
+  Sicherheitsupdate oder neue Funktionen. Später unter Menü › Über.
+- Neu, optional und ab Werk aus: automatisches Update. Nur der Besitzer schaltet es ein (Einstellungen › Update).
+  Installiert werden nur signierte Updates, die mindestens 48 Stunden veröffentlicht sind, nachts zwischen 3 und 5 Uhr,
+  nach einer frischen Sicherung und nur ohne laufende Cockpit-Sitzung.
+- Neu, optional und ab Werk aus: Lebenszeichen und Alarm an einen Überwachungsdienst (Healthchecks oder Uptime Kuma,
+  auch selbst betrieben). Fällt der Server aus oder häufen sich Fehlanmeldungen, bekommt der Besitzer eine Nachricht.
+  Einzurichten unter Verwaltung › Zustand.
+- Neu: Das Agenten-Cockpit kann auf Wunsch das Heimnetz erreichen. Den Schalter setzt nur der Besitzer, je Person, mit
+  Warnhinweis. Der Server selbst bleibt immer gesperrt, auch über IPv6.
+- Die Systemteile des Agenten-Cockpits stecken jetzt signiert im Update. Sind neue da, zeigt die Verwaltung dem Admin
+  den Befehl `sudo backsaide-systemteile`; von selbst spielt der Server sie aus Sicherheitsgründen nie ein.
+- Das „AI“ im Namen backsAIde ist in der Oberfläche überall farbig.
+- Datenschutzhinweis ergänzt.
+
+</details>
+
+<details>
 <summary><b>8.2.5</b> (26.11.2026): Fehler aus dem Handy-Video behoben, Server robuster</summary>
 
 8.2.5 enthält alle Änderungen von 8.2.4 (8.2.4 wurde nicht veröffentlicht).
@@ -91,7 +113,7 @@ bekannten Notiz-Programmen, der Code ist vollständig eigener Code.
 **Keine Telemetrie:** Das Programm sendet von sich aus keine Daten an den Rechteinhaber oder an Dritte. Deine Notizen
 bleiben auf deinem Server.
 
-## Funktionen (Stand 8.2)
+## Funktionen (Stand 8.3)
 
 - **Mehrere Benutzer und Tresore:** Admins und Mitglieder, persönliche und geteilte Tresore, Rollen (Besitzer,
   Bearbeiter, Leser) und Ausnahmen je Ordner oder Notiz. Jeder Tresor hat einen eigenen Schlüssel; Notizen liegen
@@ -111,14 +133,15 @@ bleiben auf deinem Server.
   Abfragen, Aufgaben, Skills und Vorgänge (gemeinsames Arbeitsprotokoll). Rechte je Tresor und Ordner. Was der
   Assistent liest, geht an dessen Anbieter.
 - **Agenten-Cockpit:** Claude Code im Browser und am Handy, jede Person in ihrem eigenen abgeschotteten Bereich
-  (Linux und Raspberry Pi).
+  (Linux und Raspberry Pi). Zugang zum Heimnetz auf Wunsch, nur vom Besitzer je Person freigeschaltet.
 - **Rechner-Agent:** Claude arbeitet auf deinem eigenen Windows-PC und meldet sich bei backsAIde; Befehle nur, wenn du
   sie am PC erlaubst.
 - **Import und Export:** Import aus Obsidian, Evernote, Notion, Joplin, Google Keep und weiteren Programmen. Export als
   Markdown-ZIP, Word und Excel, Umzug eines ganzen Tresors.
 - **Android-App:** gleiche Oberfläche wie im Browser, Offline-Kopie mit späterem Abgleich.
 - **Betrieb:** HTTPS mit Let's Encrypt oder Heimnetz-Zertifikat, tägliche Sicherung, Wiederherstellung im Browser,
-  signierte Updates, Deinstaller für alle Plattformen.
+  signierte Updates, Deinstaller für alle Plattformen, „Was ist neu“ nach jedem Update. Optional und ab Werk aus:
+  automatisches Update sowie Lebenszeichen und Alarm an einen Überwachungsdienst.
 
 ## Installation
 
@@ -134,6 +157,10 @@ und den Skill `backsaide-installieren`, mit dem Claude dich durch die Installati
 | Windows als Server | `installer/windows-server` | |
 
 > **Hinweis zum Mac:** Die Mac-Fassung ist völlig ungetestet. Sie wurde nie auf einem echten Mac installiert oder benutzt. Nutze sie nur zum Ausprobieren und melde Fehler bitte über die Issues.
+
+Optional und ab Werk aus: automatisches Update (nur signierte Releases, 48 Stunden Wartezeit, nachts) und Lebenszeichen
+an einen Überwachungsdienst (Healthchecks oder Uptime Kuma). Beides schaltet nur der Besitzer des Servers ein; der
+Rechteinhaber erhält dabei keine Daten.
 
 Aus dem Quellcode (Node.js 22.13 oder neuer):
 
@@ -160,15 +187,17 @@ Quellcode-Links in der App und auf der Seite `/download`.
 Den Namen backsAIde verwendet Timo Kaepplinger für das Originalprojekt. Geänderte Fassungen bitte unter anderem Namen
 weitergeben; die Rechte aus der AGPL schränkt das nicht ein.
 
-Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi und andere hier genannte Namen
-sind Marken ihrer Inhaber. Sie werden nur beschreibend genannt (zum Beispiel als Import-Quelle); backsAIde steht mit
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks,
+Uptime Kuma und andere hier genannte Namen sind Marken ihrer Inhaber. Sie werden nur beschreibend genannt (zum Beispiel als Import-Quelle); backsAIde steht mit
 ihnen in keiner Verbindung.
 
 **Keine Gewährleistung:** backsAIde wird unentgeltlich und ohne Gewährleistung überlassen, soweit gesetzlich zulässig
 (AGPL Abschnitte 15 und 16). Die gesetzliche Haftung für Vorsatz und grobe Fahrlässigkeit, für Schäden an Leben,
 Körper oder Gesundheit und nach dem Produkthaftungsgesetz bleibt unberührt.
 
-**Kein Support-Versprechen:** Es gibt keinen zugesagten Support. Updates erscheinen freiwillig, ohne Zusage.
+**Kein Support-Versprechen:** Es gibt keinen zugesagten Support. Updates erscheinen freiwillig, ohne Zusage. Das gilt
+auch für das automatische Update: Es ist eine Bequemlichkeit, keine Zusage, dass Updates erscheinen oder fehlerfrei
+sind.
 
 ## Mitmachen und Sicherheit
 

@@ -270,6 +270,17 @@ export function helperCall(mode: { helper: string; socket: string | null }, args
   });
 }
 
+/**
+ * 8.3.0: opens or closes the home network for the person's cockpit sessions on the server (the root helper keeps the
+ * wish and the port filter lets it through). Answers whether it is open now, or null where sessions are not isolated
+ * (no Linux helper: then the switch has nothing to do). Fails with ChildFailed when the helper refuses or is too old.
+ */
+export async function setHomeNetwork(mode: LaunchMode, userId: string, on: boolean): Promise<boolean | null> {
+  if (mode.kind !== 'linux') return null;
+  const out = await helperExec(mode, ['lan-sync', osUserFor(userId), on ? 'an' : 'aus'], { maxBuffer: 4096, timeout: 20_000 });
+  return out.trim() === 'an';
+}
+
 /** 7.6.0: the person's project folders on the server (`~/arbeit/<Projekt>`). */
 export async function serverProjects(mode: LaunchMode, userId: string): Promise<string[]> {
   if (mode.kind === 'off') throw new ExtError('unavailable', mode.reason);

@@ -6,7 +6,7 @@ import { useMovable } from '../movable.js';
 import { UNSENT } from '../native.js';
 import { parseKeyFile } from '../keyfile.js';
 import type { Operator } from './types.js';
-import { LogoCard } from './brand.js';
+import { LogoCard, branded } from './brand.js';
 
 export const NOT_SET_UP = 'Dieser Server ist noch nicht eingerichtet. Öffne seine Adresse im Browser am PC und gib dort den Einrichtungscode ein.';
 
@@ -204,7 +204,7 @@ export function FirstSetup({ onDone }: { onDone(restored: boolean): void }) {
       <div class="center">
         <div class="card login">
           <h1>{t('Dein Zugangsschlüssel')}</h1>
-          <p>{ts('Mit diesem Schlüssel öffnest du backsAIde. Er ist zugleich der Schlüssel zu deinen verschlüsselten Notizen und wird nur jetzt angezeigt.')}</p>
+          <p>{branded(ts('Mit diesem Schlüssel öffnest du backsAIde. Er ist zugleich der Schlüssel zu deinen verschlüsselten Notizen und wird nur jetzt angezeigt.'))}</p>
           <p><code class="secret">{key}</code></p>
           <p><strong>{ts('Schreib ihn auf oder speichere ihn als Datei.')}</strong> {ts('Geht er verloren, sind deine Notizen nicht wiederherstellbar. Auf dem Server liegt er nicht.')}</p>
           {/* 7.4.4: copy button next to saving as a file */}
@@ -219,7 +219,7 @@ export function FirstSetup({ onDone }: { onDone(restored: boolean): void }) {
     <div class="center">
       <form class="card login" onSubmit={(e) => void submit(e)}>
         <LogoCard small onHome={() => window.scrollTo(0, 0)} />
-        <h1>{t('backsAIde einrichten')}</h1>
+        <h1>{branded(t('backsAIde einrichten'))}</h1>
         <p>{ts('Dieser Server ist neu. Gib den Einrichtungscode ein, den dir die Installation am Ende angezeigt hat.')}</p>
         <label for="setupcode">{t('Einrichtungscode')}</label>
         <input id="setupcode" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder="XXXX-XXXX-XXXX …" maxLength={20} value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
@@ -470,7 +470,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
         {err && <p class="err" role="alert">{err}</p>}
         <button class="primary" type="submit" disabled={busy}>{busy ? t('Öffne …') : t('Öffnen')}</button>
         <button ref={moreBtn} type="button" class="more-ways" onClick={() => setMore(true)}>{t('Weitere Möglichkeiten')}</button>
-        <p class="tiny muted">{isNative ? t('Der Schlüssel wird verschlüsselt auf dem Handy gespeichert.') : t('backsAIde speichert den Schlüssel nicht im Browser.')}</p>
+        <p class="tiny muted">{isNative ? t('Der Schlüssel wird verschlüsselt auf dem Handy gespeichert.') : branded(t('backsAIde speichert den Schlüssel nicht im Browser.'))}</p>
         {!isNative && <p class="tiny"><a href="/download">{t('App laden (Android)')}</a></p>}
         {!isNative && (
           <p class="tiny muted">
@@ -555,7 +555,7 @@ export function PairLanding() {
         <h1>{t('Handy verbinden')}</h1>
         {android ? (
           <>
-            <p>{t('Hast du die backsAIde-App schon? Dann tippe auf „In der App verbinden“. Sonst lädt das Handy die App zuerst; danach scannst du den QR-Code noch einmal.')}</p>
+            <p>{branded(t('Hast du die backsAIde-App schon? Dann tippe auf „In der App verbinden“. Sonst lädt das Handy die App zuerst; danach scannst du den QR-Code noch einmal.'))}</p>
             <a class="btn primary" href={intent}>{t('In der App verbinden')}</a>
             <a class="btn" href="/download">{t('App laden')}</a>
             <button type="button" class="link" disabled={busy} onClick={() => void here()}>{t('Ohne App hier im Browser anmelden')}</button>
@@ -564,7 +564,7 @@ export function PairLanding() {
           <>
             <p>{t('Dein Handy meldet sich hier im Browser an und bekommt dabei einen eigenen Schlüssel.')}</p>
             <button class="primary" type="button" disabled={busy} onClick={() => void here()}>{busy ? t('Verbinde …') : t('Jetzt verbinden')}</button>
-            <p class="tiny muted">{t('Auf dem iPhone danach „Teilen“ und „Zum Home-Bildschirm“ tippen, dann startet backsAIde wie eine App.')}</p>
+            <p class="tiny muted">{branded(t('Auf dem iPhone danach „Teilen“ und „Zum Home-Bildschirm“ tippen, dann startet backsAIde wie eine App.'))}</p>
           </>
         )}
         {err && <p class="err" role="alert">{err}</p>}

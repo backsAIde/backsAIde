@@ -9,6 +9,7 @@ import { Directory, emptyDirectory, newId, type Device, type DirectoryState } fr
 import { FileStore } from '../vault/files.js';
 import { Vault } from '../vault/vault.js';
 import { VaultService } from './vaults.js';
+import { VERSION } from '../version.generated.js';
 
 /**
  * Moving a 5.x data folder to the 6.0 layout (roadmap part E).
@@ -97,7 +98,7 @@ export function ownerDirectory(master: Buffer, keys: { keyId: string; label: str
   const ownerId = newId();
   const vaultId = newId();
   const at = now.toISOString();
-  state.users.push({ id: ownerId, name: 'Besitzer', role: 'admin', createdAt: at, mfaFile: 'mfa.bin' });
+  state.users.push({ id: ownerId, name: 'Besitzer', role: 'admin', createdAt: at, mfaFile: 'mfa.bin', neuigkeiten: VERSION });
   for (const k of keys) state.devices.push({ keyId: k.keyId, userId: ownerId, kind: k.kind, name: k.label, createdAt: at });
   state.vaults.push({ id: vaultId, name: 'Notizen', kind: 'personal', ownerId, sealedKey: VaultService.sealKey(master, vaultId, vaultKey), createdAt: at });
   state.memberships.push({ vaultId, userId: ownerId, role: 'owner' });

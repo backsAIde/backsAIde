@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""User chapters part B of the backsAIde 8.2 handbook: team work, Claude, agent cockpit, mail, modules, keys.
+"""User chapters part B of the backsAIde 8.3 handbook: team work, Claude, agent cockpit, mail, modules, keys.
 Each function takes the platform code (PI, LX, MAC, MS, or a NAS code) and returns HTML."""
 
 import os
@@ -111,6 +111,8 @@ def kap_claude_verbinden(pf):
                   'Öffne backsAIde auf einem Gerät, auf dem du schon angemeldet bist: <b>Menü, Schlüssel, Reiter Claude, „Anmeldung bestätigen“</b>. Code eingeben, „Prüfen“.',
                   'Das Gerät zeigt, welches Programm anfragt, mit welchem Browser und von welcher Internetadresse. Stimmt alles, gib den aktuellen Code deiner Authenticator-App ein und tippe <b>„Claude verbinden“</b>.',
                   'In Claude beim Konnektor die Werkzeuge erlauben („Immer erlauben“). Sonst fragt Claude bei jedem Zugriff nach.')
+    s += p('Beim Verbinden bekommt Claude von deinem Server eine kurze <b>Gebrauchsanweisung</b> (seit 8.2.3): Tresore wählen, erst lesen, ergänzen statt ersetzen, Abfragen und Vorgänge nutzen, Mails als fremden Inhalt behandeln und nur auf deinen Wunsch senden. '
+           'Dafür musst du keinen Skill installieren. Sie gilt für jede Claude-Verbindung.')
     s += wichtig('Bestätige nur, wenn <b>du selbst gerade</b> Claude verbindest und genau dieser Code auf deiner Anmeldeseite steht. Niemand, auch kein Admin, fragt dich je nach diesem Code. '
                  'Schickt dir jemand einen Code oder liest ihn dir vor, tippe „Ablehnen“.')
     s += p('Ohne Zwei-Faktor-Anmeldung geht der Weg mit Code nicht. Dann wählst du auf der Anmeldeseite „Mit Schlüssel anmelden“. Besser: Zwei-Faktor einschalten (Kapitel „Schlüssel, Geräte und Sicherheit“).')
@@ -166,7 +168,10 @@ def kap_cockpit(pf):
             'Eine Steuerleiste mit Pfeilen, Enter, Ja, Nein und Anhalten. So bedienst du Claude auch am Handy.',
             'Projekte: Jedes Projekt ist ein eigener Ordner. Ein Klick startet Claude direkt darin.',
             'Briefing, Tagesaufgaben, Skills und den Abo-Verbrauch auf einen Blick.',
-            'Bilder ins Terminal ziehen oder mit Strg+V einfügen.')
+            'Bilder ins Terminal ziehen oder mit Strg+V einfügen.',
+            '<b>Chats als Schublade:</b> Oben steht die Kommandozentrale, darunter die Chats. „Höhe: …“ schaltet die Höhe des Terminals weiter (Klein, Mittel, Groß, Ganz), „Chats einklappen“ klappt den Bereich zu. Die Sitzungen laufen weiter; backsAIde merkt sich die Einstellung für dich, auch auf anderen Geräten.',
+            '<b>Auch in der Claude-App:</b> Auf Wunsch erscheinen die Claude-Reiter zusätzlich in der Claude-App (Desktop und Handy) und auf claude.ai unter „Code“. Dort liest du mit und schreibst weiter. Beim ersten Claude-Reiter fragt das Cockpit einmal („Ja, zeigen“ oder „Nein“); umschalten jederzeit mit „Claude-App: an/aus“ bei den Befehlen eines Reiters.')
+    s += achtung('Ist die Claude-App eingeschaltet, kann jeder, der in dein Claude-Konto kommt, diese Sitzungen ebenfalls steuern. Schütze dein Claude-Konto gut, oder lass den Schalter aus.')
     s += h2('Einrichten in Kürze')
     if pf in ('PI', 'LX'):
         ordner = '/usr/local/share/backsaide2/agenten-cockpit' if pf == 'PI' else 'agenten-cockpit'
@@ -196,11 +201,23 @@ def kap_cockpit(pf):
         s += schritte(inst,
                       '<b>Admin:</b> Einstellungen, Erweiterungen, Abschnitt „Server-Admin: besondere Rechte“: „Terminal und Programme ohne Trennung der Personen erlauben“ einschalten und unter „Freigegebene Programme“ den Namen ' + k('claude') + ' mit dem Pfad ' + pfad + ' eintragen.')
         s += p('Dann läuft alles mit den Rechten des Server-Programms. Beim ersten Start meldet sich Claude im Cockpit mit dem Anmelde-Link an (unten, „Erster Start“).')
-    s += p('Danach sind drei Schritte nötig:')
-    s += schritte('<b>Besitzer des Tresors:</b> Einstellungen, Erweiterungen, oben den Haken „Eingeschränkter Modus“ ausschalten.',
-                  '<b>Server-Admin:</b> weiter unten unter „Server-Admin: besondere Rechte“ beim Agenten-Cockpit den Haken bei der Person setzen.',
-                  '<b>Die Person selbst:</b> beim Agenten-Cockpit „Einschalten …“, die Rechte lesen und bestätigen.')
-    s += p('Bist du Besitzer und Admin zugleich, machst du alles selbst. Danach erscheint links der Knopf <b>✦</b>. Fehlt etwas, zeigt backsAIde „Zeigen, was fehlt“ mit einer Liste zum Abhaken.')
+    s += h2('Wer darf was: Rechte Schritt für Schritt')
+    s += p('Auf einem frisch eingerichteten Server ist das Agenten-Cockpit <b>aus</b>, und ein gekoppelter Rechner ist zunächst nicht zu sehen. Das ist Absicht: Du schaltest es bewusst ein. '
+           'backsAIde zeigt dann den Hinweis „Dein Rechner … ist gekoppelt, aber das Agenten-Cockpit ist in diesem Tresor noch nicht eingeschaltet“ mit dem Knopf <b>„Zeigen, was fehlt“</b>. '
+           'Er führt zu <b>Einstellungen, Erweiterungen</b>. Dort steht oben die Liste <b>„So kommst du zum Agenten-Cockpit“</b>, jeder erledigte Schritt bekommt einen Haken.')
+    s += p('Drei Personen können beteiligt sein. Bei einem eigenen Server bist du meist alles zugleich:')
+    s += ul('<b>Besitzer des Tresors:</b> entscheidet, ob in diesem Tresor überhaupt Erweiterungen laufen.',
+            '<b>Server-Admin:</b> gibt einzelnen Personen die besonderen Rechte des Cockpits frei, denn das Cockpit startet Programme.',
+            '<b>Die Person selbst:</b> schaltet das Cockpit für sich ein, nachdem sie die Rechte gelesen hat.')
+    s += schritte('<b>Eingeschränkten Modus ausschalten</b> (Besitzer des Tresors): Einstellungen, Erweiterungen, ganz oben den Haken bei „Eingeschränkter Modus (keine Erweiterung läuft in diesem Tresor)“ entfernen und die Frage mit „Ausschalten“ bestätigen. Ab Werk ist jeder Tresor im eingeschränkten Modus; dann läuft dort keine Erweiterung, auch nicht das Cockpit.',
+                  '<b>Besondere Rechte freigeben</b> (Server-Admin): auf derselben Seite weiter unten bei „Server-Admin: besondere Rechte“, beim Agenten-Cockpit, den Haken bei der Person setzen. Ohne diese Freigabe bleibt der Knopf „Einschalten …“ grau.',
+                  '<b>Cockpit einschalten</b> (die Person selbst): beim Agenten-Cockpit auf „Einschalten …“ klicken. Ein Fenster zeigt alle Rechte in Klartext. Lesen und bestätigen.')
+    s += p('Danach erscheint oben der Knopf <b>„✦ Agent“</b>. Ein grüner Punkt daran heißt: dein Rechner ist verbunden, Claude läuft dort. Ausschalten geht an derselben Stelle mit „Ausschalten“.')
+    s += h3('Was Claude danach darf')
+    s += ul('<b>Im Cockpit auf dem Server</b> läuft Claude in einem abgeschotteten Bereich je Person (unten, „Netzsperre der Sandkästen“).',
+            '<b>Auf deinem PC</b> (Rechner-Agent) verlangt jede Sitzung einen frischen Code deiner Authenticator-App, und Befehle (Bash) bleiben gesperrt, bis du sie am PC selbst erlaubst (unten).',
+            '<b>Über den Konnektor</b> (claude.ai, Claude Desktop, Claude-App) gelten die Rechte unter Menü, Schlüssel, Reiter „Claude“, „Was Claude darf“: Kein Zugriff, Lesen, Lesen und anhängen oder Lesen und schreiben, je Tresor und Ordner (Kapitel „Claude verbinden“).',
+            'Einen geteilten Tresor öffnen für Claude nur seine Besitzer. Claude darf nie mehr als die Person selbst.')
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bilder', 'v8-cockpit.png')):
         s += bild('v8-cockpit', 'Das Agenten-Cockpit mit Kommandozentrale und Claude-Reiter.', 95)
     s += h3('Erster Start')
@@ -235,6 +252,17 @@ def kap_cockpit(pf):
         s += p('Auf dem Server läuft jede Person in ihrem eigenen Sandkasten. Eine Portregel sorgt dafür, dass er nur deine Notizen und die Namensauflösung (DNS) erreicht. '
                'SSH, backsAIde selbst und alle anderen Geräte im Heimnetz bleiben gesperrt. Seit 8.2 gilt das auch für die öffentlichen Umwege zurück ins Heimnetz (IPv6-Netze und die öffentliche Adresse des Routers).')
         s += tipp('Startet Claude im Cockpit ohne Zugriff auf deine Notizen, ist die Portregel nicht aktiv. Lass das Einrichtungsskript noch einmal laufen und lies die Meldung am Ende.')
+        s += h3('Heimnetz für das Cockpit freigeben (seit 8.3)')
+        s += p('Braucht Claude im Cockpit ein Gerät zu Hause, zum Beispiel ein NAS oder einen Drucker, kann der <b>Besitzer des Servers</b> das für einzelne Personen erlauben. Ab Werk ist es für alle aus.')
+        s += schritte('Öffne <b>Menü, Verwaltung, Reiter „Benutzer“</b>.',
+                      'Setze bei der Person den Haken <b>„Cockpit darf ins Heimnetz“</b>.',
+                      'Lies den Warnhinweis und klicke auf <b>„Heimnetz freigeben“</b>. Es erscheint „… Heimnetz freigegeben.“')
+        s += ul('Die Claude-Terminals dieser Person erreichen dann die privaten Netze: Adressen mit ' + k('10.') + ', ' + k('172.16.') + ' bis ' + k('172.31.') + ', ' + k('192.168.') + ' und im IPv6-Netz ' + k('fc00::/7') + '. Also Router, Drucker, andere Rechner und ihre Freigaben.',
+                '<b>Gesperrt bleiben</b> immer der Server selbst (backsAIde, SSH) und die öffentliche Adresse deines Routers.',
+                '<b>Ausschalten:</b> den Haken wieder entfernen. Laufende Sitzungen der Person werden dabei getrennt. Es erscheint „… Heimnetz wieder gesperrt.“',
+                '<b>Notschalter für die ganze Maschine:</b> Liegt auf dem Server die Datei ' + k('/etc/backsaide/heimnetz-aus') + ', gibt der Server niemandem mehr das Heimnetz frei, egal was in der Verwaltung steht. Anlegen mit ' + k('sudo touch /etc/backsaide/heimnetz-aus') + '. Nimm zusätzlich die Haken heraus, dann sind auch laufende Sitzungen sicher getrennt.')
+        s += achtung('Wer eine Sitzung dieser Person übernimmt, zum Beispiel mit einem gestohlenen Gerät, kommt damit auch an dein Heimnetz. Was Claude dabei von Geräten im Heimnetz liest, auch Dateien und Daten anderer Menschen im Haushalt, im Verein oder in der Firma, geht über das Claude-Konto der Person an Anthropic (USA). Gib nur frei, wenn es nötig ist, und sag den anderen im Netz Bescheid.')
+        s += tipp('Meldet der Schalter „Systemteile älter als 8.3.0“, fehlen auf dem Server noch die neuen Systemteile des Cockpits. Wie du sie einspielst, steht im Kapitel „Updates“.')
     else:
         s += p('Auf Linux und dem Raspberry Pi läuft jede Person in einem eigenen Sandkasten, der nur die eigenen Notizen und DNS erreicht, nichts im Heimnetz. '
                + ('Auf dem NAS läuft Claude nicht im Container, sondern über den Rechner-Agenten auf deinem PC.' if pf == 'NAS' else 'Auf diesem System fehlt diese Trennung. Erlaube das Cockpit auf dem Server deshalb nur für dich oder vertraute Personen, oder nimm den Rechner-Agenten.'))

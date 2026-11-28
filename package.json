@@ -1,6 +1,6 @@
 {
   "name": "backsaide-2",
-  "version": "8.2.5",
+  "version": "8.3.0",
   "private": true,
   "type": "module",
   "description": "backsAIde 2: one central place for all notes, synced to every device and to Claude",
@@ -17,7 +17,7 @@
     "lint": "eslint packages",
     "test": "node --import ./scripts/test-register.mjs --test \"packages/*/test/**/*.test.ts\" && node --import ./scripts/test-register.mjs --test --test-concurrency=1 \"packages/server/test/perf/*.perf.ts\"",
     "check": "npm run build:ui && npm run typecheck && npm run lint && npm test",
-    "build:ui": "node scripts/embed-legal.mjs && node scripts/build-ui.mjs",
+    "build:ui": "node scripts/embed-legal.mjs && node scripts/embed-neuigkeiten.mjs && node scripts/build-ui.mjs",
     "build:apk": "node scripts/build-apk.mjs",
     "embed:apk": "node scripts/embed-apk.mjs",
     "build:server": "node scripts/build-server.mjs",

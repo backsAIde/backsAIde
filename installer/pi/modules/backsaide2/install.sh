@@ -77,6 +77,9 @@ cp_run install -d -o root -g root -m 0755 /usr/local/lib/backsaide2
 cp_run install -o root -g root -m 0755 "${MOD}/backsaide-run.sh" /usr/local/lib/backsaide2/backsaide-run
 cp_run install -o root -g root -m 0644 "${MOD}/verify-release.cjs" /usr/local/lib/backsaide2/verify-release.cjs
 cp_run install -o root -g root -m 0644 "${MOD}/update-public-key.pem" /usr/local/lib/backsaide2/update-public-key.pem
+# 8.3.0: the admin's command for new system parts of the Agenten-Cockpit (the server shows it, never runs it).
+cp_run install -o root -g root -m 0755 "${MOD}/backsaide-systemteile.sh" /usr/local/sbin/backsaide-systemteile
+cp_run rm -f /usr/local/lib/backsaide2/backsaide-system-update /etc/systemd/system/backsaide2.service.d/system-update.conf
 # Version floor: no older signed release may start on this Pi any more.
 [ -s "${tmp}/version" ] && cp_run install -o root -g root -m 0644 "${tmp}/version" /usr/local/lib/backsaide2/min-version
 cp_run rm -f /opt/backsaide2/backsaide-run /opt/backsaide2/backsaide-server.cjs.prev /opt/backsaide2/backsaide-server.cjs.prev.manifest.json /var/lib/backsaide2/meta/update-pending

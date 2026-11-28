@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { ApiError, api, nativeBridge } from './api.js';
 import { useConfirm, usePrompt } from './common.js';
 import { fmtDate, t, tl, ts } from './i18n.js';
+import { branded } from './app/brand.js';
 
 /**
  * Skill library (menu "Skills"): table of all skills with what they are for, import with preview,
@@ -83,8 +84,8 @@ export function SkillsView({ say }: { say(t: string): void }) {
   return (
     <section class="page">
       <h2>Skills <span class="beta-tag">Beta</span></h2>
-      <p class="beta-note" role="note">{t('Diese Funktion ist noch in der Beta-Phase und wird zuletzt fertig getestet. Verlässlich sind schon jetzt die Kernfunktionen von backsAIde: Notizen speichern und mit anderen teilen.')}</p>
-      <p class="muted">{t('Deine Skill-Bibliothek für Claude. Auf jedem Rechner brauchst du nur den einen Skill')} <code>backsaide-skills</code> ({t('unter')} <a href="/download" target="_blank" rel="noopener">/download</a>){t('; er holt diese Skills bei Bedarf über den backsAIde-Connector. Claude kann sie nur lesen. Die Ordner sind nur deine Ordnung: Claude sieht immer alle eingeschalteten Skills aus allen Ordnern.')}</p>
+      <p class="beta-note" role="note">{branded(t('Diese Funktion ist noch in der Beta-Phase und wird zuletzt fertig getestet. Verlässlich sind schon jetzt die Kernfunktionen von backsAIde: Notizen speichern und mit anderen teilen.'))}</p>
+      <p class="muted">{t('Deine Skill-Bibliothek für Claude. Auf jedem Rechner brauchst du nur den einen Skill')} <code>backsaide-skills</code> ({t('unter')} <a href="/download" target="_blank" rel="noopener">/download</a>){branded(t('; er holt diese Skills bei Bedarf über den backsAIde-Connector. Claude kann sie nur lesen. Die Ordner sind nur deine Ordnung: Claude sieht immer alle eingeschalteten Skills aus allen Ordnern.'))}</p>
       <div class="tabs" role="tablist">
         {([['list', t('Alle ({n})', { n: skills?.length ?? 0 })], ['import', t('Import')], ['trash', t('Papierkorb ({n})', { n: trash?.length ?? 0 })]] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} class={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>{label}</button>
@@ -156,7 +157,7 @@ function SkillDetail({ data, onBack }: { data: { skill: SkillMeta; text: string 
       <div class="row"><h2>{s.name}</h2><button onClick={onBack}>{t('← Alle Skills')}</button></div>
       <p>{s.description}</p>
       <p class="muted">{t('Lizenz:')} {s.license || t('keine Angabe')} · {t('Quelle:')} {s.source} · {t('geändert')} {date(s.updatedAt)} · {t('Version')} {s.version.slice(0, 12)}</p>
-      {s.hasScripts && <p class="err">{t('Enthält Skripte. backsAIde führt sie nie aus; Claude muss vor jeder Ausführung bei dir nachfragen.')}</p>}
+      {s.hasScripts && <p class="err">{branded(t('Enthält Skripte. backsAIde führt sie nie aus; Claude muss vor jeder Ausführung bei dir nachfragen.'))}</p>}
       <h3>{t('Dateien')}</h3>
       {s.files.map((f) => (
         <div class="row" key={f.path}>

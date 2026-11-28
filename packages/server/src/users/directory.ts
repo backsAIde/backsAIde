@@ -53,6 +53,11 @@ export interface User {
    */
   langeAbmeldung?: 'beantragt' | 'frei';
   /**
+   * 8.3.0: the owner let this person's cockpit sessions reach the home network (private networks; this server itself
+   * and the router's public address stay closed, see deploy/linux/agents.nft). Missing: closed (default).
+   */
+  heimnetz?: true;
+  /**
    * 7.5: the consent the person gave when applying to join ("Bewerbung mit Freigabe"): time, exact text, its language,
    * version and SHA-256. Kept while the account exists (Art. 7 Abs. 1 DSGVO); missing for people an admin added.
    */
@@ -65,6 +70,8 @@ export interface User {
   mailAccounts?: MailAccount[];
   /** 8.2.0: mails Claude prepared, waiting for the person's click (encrypted with the directory, at most 20, 7 days). */
   mailPending?: MailPending[];
+  /** 8.3.0: the last version whose "Was ist neu" the person confirmed (missing: created before 8.3.0, see neuigkeiten.ts). */
+  neuigkeiten?: string;
 }
 
 export interface Device {

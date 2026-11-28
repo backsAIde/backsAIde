@@ -17,7 +17,7 @@ import { fmtDate, locale, t, ts } from '../i18n.js';
  * their second factor before anything else.
  */
 
-interface UserRow { id: string; name: string; role: 'admin' | 'member'; createdAt: string; devices: number; owner: boolean; langeAbmeldung?: 'aus' | 'beantragt' | 'frei'; einwilligung?: { at: string; version: string } | null }
+interface UserRow { id: string; name: string; role: 'admin' | 'member'; createdAt: string; devices: number; owner: boolean; langeAbmeldung?: 'aus' | 'beantragt' | 'frei'; heimnetz?: boolean; einwilligung?: { at: string; version: string } | null }
 interface DeviceRow { keyId: string; userId: string; kind: string; name: string; createdAt: string; lastUsed: string | null; current: boolean; legacy?: boolean; revokeAt?: string }
 interface Member { userId: string; name: string; role: 'owner' | 'editor' | 'reader' }
 interface Rule { vaultId: string; userId: string; folder?: string; noteId?: string; role: 'editor' | 'reader' | 'none' }
@@ -30,7 +30,7 @@ const ROLE = { owner: 'Besitzer', editor: 'Bearbeiter', reader: 'Leser', none: '
 function errText(e: unknown): string {
   if (!(e instanceof ApiError)) return t('Server nicht erreichbar.');
   // The server words the refusals that carry their own explanation (7.0: member limit, its range).
-  if ((e.code === 'member_limit' || e.code === 'bad_request') && typeof e.body.message === 'string') return e.body.message;
+  if ((e.code === 'member_limit' || e.code === 'bad_request' || e.code === 'heimnetz_unavailable') && typeof e.body.message === 'string') return e.body.message;
   const msgs: Record<string, string> = {
     browser_only: 'Das geht nur im Browser.',
     forbidden: 'Dafür fehlt dir das Recht.',
@@ -68,7 +68,7 @@ export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isO
       <Tabs<AdminTab> label={t('Verwaltung')} tabs={tabs} value={tab} onChange={setTab} />
       <div class="sub" role="tabpanel">
         {tab === 'overview' && <ServerOverview onTab={setTab} />}
-        {tab === 'users' && <Users me={me} say={say} />}
+        {tab === 'users' && <Users me={me} isOwner={isOwner} say={say} />}
         {tab === 'devices' && <><Devices say={say} /><MasterKeyPanel say={say} /></>}
         {tab === 'vaults' && <Vaults isAdmin={isAdmin} me={me} say={say} />}
         {tab === 'archive' && <Archive say={say} />}
@@ -230,7 +230,7 @@ function PairingCard({ name, code, expiresAt, onClose }: { name: string; code: s
   );
 }
 
-function Users({ me, say }: { me: string; say: Say }) {
+function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say }) {
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
@@ -245,6 +245,20 @@ function Users({ me, say }: { me: string; say: Say }) {
   useEffect(load, [load]);
   // 7.4.2 (UI review): a role change gives or takes the whole administration of the server, so it asks first.
   const [askRole, askRoleEl] = useConfirm();
+  // 8.3.0: opening asks first and says what it means; closing works at once.
+  const switchHeimnetz = async (u: UserRow, on: boolean, box: HTMLInputElement): Promise<void> => {
+    if (on && !(await askRole({ danger: true, okText: t('Heimnetz freigeben'), text: t('Die Claude-Terminals von „{n}“ im Agenten-Cockpit dürfen dann alle Geräte in deinem Heimnetz erreichen: Router, Drucker, andere Rechner und ihre Freigaben. Nur dieser Server selbst bleibt gesperrt. Wer eine Sitzung von {n} übernimmt, etwa mit einem gestohlenen Gerät, kommt damit auch an dein Heimnetz. Was Claude dabei von Geräten im Heimnetz liest, auch Dateien und Daten anderer Personen, geht über das Claude-Konto von {n} an Anthropic (USA). Gib nur frei, wenn es nötig ist und die anderen Personen im Netz damit rechnen können.', { n: u.name }) }))) {
+      box.checked = false;
+      return;
+    }
+    try {
+      const r = await api<{ heimnetz: boolean; offen: boolean | null }>('PUT', `/v3/admin/users/${u.id}/heimnetz`, { an: on });
+      say(r.heimnetz ? (r.offen === null ? t('{n}: Heimnetz freigegeben. Hinweis: Auf diesem Server laufen die Terminals nicht abgeschottet, die Einstellung wirkt erst mit einem Linux-Cockpit.', { n: u.name }) : t('{n}: Heimnetz freigegeben.', { n: u.name })) : t('{n}: Heimnetz wieder gesperrt.', { n: u.name }));
+    } catch (x) {
+      say(errText(x));
+    }
+    load();
+  };
   const changeRole = async (u: UserRow, role: string, sel: HTMLSelectElement): Promise<void> => {
     const text = role === 'admin'
       ? t('{n} zum Admin machen? Admins verwalten Personen, Geräte, geteilte Tresore und die Einstellungen des Servers.', { n: u.name })
@@ -325,6 +339,12 @@ function Users({ me, say }: { me: string; say: Say }) {
               <small class="muted" data-long-idle-granted>{t('30 Minuten bis zur Abmeldung')}</small>
               <button data-long-idle-revoke onClick={() => void api('PUT', `/v3/admin/users/${u.id}/lange-abmeldung`, { frei: false }).then(() => { say(t('{n}: wieder 5 Minuten.', { n: u.name })); load(); }).catch((x) => say(errText(x)))}>{t('Zurücknehmen')}</button>
             </>}
+            {/* 8.3.0: only the owner opens the home network for a person's cockpit sessions (off by default). */}
+            {isOwner && (
+              <label class="check" data-heimnetz>
+                <input type="checkbox" checked={u.heimnetz === true} onChange={(e) => void switchHeimnetz(u, e.currentTarget.checked, e.currentTarget)} /> {t('Cockpit darf ins Heimnetz')}
+              </label>
+            )}
             <a class="btn" href={`/v3/users/${u.id}/export`} download>{t('Auskunft')}</a>
             {!u.owner && u.id !== me && <button class="danger" onClick={() => setDel(u)}>{t('Löschen')}</button>}
           </li>

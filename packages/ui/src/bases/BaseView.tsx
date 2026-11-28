@@ -6,6 +6,7 @@ import { ViewExportMenu } from './ExportMenu.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FileInfo } from '../api.js';
 import { t } from '../i18n.js';
+import { branded } from '../app/brand.js';
 import { useWorkspace, type Workspace } from '../workspace/state.js';
 import { myTasks, problem, runBase, runDql, runTasks, setProperty, taskOverview, toggleTask, type AssignedTask, type BaseBody, type PersonTasks } from './client.js';
 import { ExtBaseView } from '../ext/components.js';
@@ -368,7 +369,7 @@ export function BaseView({ ws, path, src, view: initial, self, full, say }: Base
       {r && (r.view.type === 'cards' ? <CardsView ws={ws} r={r} files={files} />
         : r.view.type === 'list' ? <ListView ws={ws} r={r} files={files} />
           : r.view.type === 'kanban' ? <KanbanView ws={ws} r={r} files={files} move={move} say={say} />
-            : r.view.type === 'map' ? <p class="muted">{t('Die Kartenansicht gibt es in backsAIde nicht.')}</p>
+            : r.view.type === 'map' ? <p class="muted">{branded(t('Die Kartenansicht gibt es in backsAIde nicht.'))}</p>
               : r.view.type.startsWith('ext:') ? <ExtBaseView host={ws.ext} type={r.view.type} vault={vault} body={{ ...body, view: r.view.index }} />
               : <TableView ws={ws} r={r} files={files} edit={edit} sort={sort} collapsed={collapsed}
                 onCollapse={(k) => setCollapsed((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })}

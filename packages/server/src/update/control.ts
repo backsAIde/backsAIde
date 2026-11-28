@@ -1,14 +1,18 @@
-import { applyUpdate, checkForUpdate, nodeOlder, NodeTooOldError, pendingUpdate, releaseMinNode, type Available } from './update.js';
+import { applyUpdate, checkForUpdate, IntegrityError, nodeOlder, NodeTooOldError, pendingUpdate, releaseMinNode, type Available } from './update.js';
 
 /** What the web page and the API see of the update function. */
 export interface UpdateControl {
   /** 7.5.0: `requiresNode` the minimum Node.js of the available release, `nodeTooOld` when this server runs an older one. */
-  status(): Promise<{ enabled: boolean; current: string; available: string | null; restartsItself: boolean; pending: string | null; error?: string; requiresNode?: string; nodeTooOld?: boolean; node?: string }>;
+  status(): Promise<{ enabled: boolean; current: string; available: string | null; restartsItself: boolean; pending: string | null; error?: string; requiresNode?: string; nodeTooOld?: boolean; node?: string; publishedAt?: string }>;
   apply(): Promise<string>;
   /** 8.2.1: the service manager starts the server again after it ended itself (BSA_RESTART_AFTER_UPDATE=1). */
   readonly restartsItself?: boolean;
   /** 8.2.1: ends the process for the service manager to start it again (only where it does). */
   restartNow?(): void;
+  /** 8.3.0: the update function is on (BSA_UPDATE_CHECK is not "off"). */
+  readonly enabled?: boolean;
+  /** 8.3.0: the automatic update (set by the server start, see auto.ts). */
+  auto?: import('./auto.js').AutoUpdate;
 }
 
 export interface ControlOptions {
@@ -29,13 +33,16 @@ export interface ControlOptions {
   minNode?: typeof releaseMinNode;
   /** Node.js of this process (tests). */
   node?: string;
+  /** 8.3.0: an update failed while downloading or checking (`signature`: the signature or checksum did not match). */
+  onFailure?: (signature: boolean) => void;
 }
 
 const CACHE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The version query happens only when the owner opens the update page (never in the background) and at most once per day.
- * An update is installed only after the owner confirmed it.
+ * The version query happens only when the owner opens the update page, or (8.3.0) at night when the owner switched on
+ * the automatic update, and at most once per day. An update is installed only after the owner confirmed it, or
+ * switched on the automatic update with consent.
  */
 export function createUpdateControl(o: ControlOptions): UpdateControl {
   const now = o.now ?? Date.now;
@@ -48,6 +55,7 @@ export function createUpdateControl(o: ControlOptions): UpdateControl {
   let busy = false;
   return {
     restartsItself: o.restartsItself,
+    enabled: o.enabled,
     restartNow: () => o.restart(),
     async status() {
       const base = { enabled: o.enabled, current: o.current, restartsItself: o.restartsItself, pending: await pendingUpdate(o.stateDir) };
@@ -57,7 +65,7 @@ export function createUpdateControl(o: ControlOptions): UpdateControl {
         // 7.5.0: the release names the Node.js it needs; a server on an older one shows a warning instead of the button.
         if (cached.av && cached.minNode === undefined) cached.minNode = await minNodeOf(cached.av).catch(() => null);
         const req = cached.minNode ?? null;
-        return { ...base, available: cached.av?.version ?? null, ...(req ? { requiresNode: req, nodeTooOld: nodeOlder(node, req), node } : {}) };
+        return { ...base, available: cached.av?.version ?? null, ...(cached.av?.publishedAt ? { publishedAt: cached.av.publishedAt } : {}), ...(req ? { requiresNode: req, nodeTooOld: nodeOlder(node, req), node } : {}) };
       } catch (e) {
         return { ...base, available: null, error: e instanceof Error ? e.message : String(e) };
       }
@@ -71,7 +79,11 @@ export function createUpdateControl(o: ControlOptions): UpdateControl {
         if (!av) throw new Error('Es gibt kein neueres Update.');
         // 7.5.0: refused before the download when the release already said so (applyUpdate checks the signed value anyway).
         if (cached?.minNode && nodeOlder(node, cached.minNode)) throw new NodeTooOldError(av.version, cached.minNode, node);
-        const v = await apply(av, { current: o.current, publicKeyPem: o.publicKeyPem, programFile: o.programFile, stateDir: o.stateDir, node });
+        const v = await apply(av, { current: o.current, publicKeyPem: o.publicKeyPem, programFile: o.programFile, stateDir: o.stateDir, node }).catch((e: unknown) => {
+          // A too old Node.js is not a fault of the update; everything else is reported (heartbeat alert).
+          if (!(e instanceof NodeTooOldError)) o.onFailure?.(e instanceof IntegrityError);
+          throw e;
+        });
         cached = null;
         setTimeout(o.restart, 1500).unref();
         return v;

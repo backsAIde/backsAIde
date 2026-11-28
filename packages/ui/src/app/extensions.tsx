@@ -5,6 +5,7 @@ import { Confirm, Dialog, Hint, useConfirm, type Say } from '../common.js';
 import type { VaultInfo } from '../workspace/source.js';
 import { permissionText } from './ext-labels.js';
 import { t, tl } from '../i18n.js';
+import { branded } from './brand.js';
 
 /**
  * Extensions of a vault (6.9): the restricted mode, our own catalogue with the permission dialog (the vault owner
@@ -67,7 +68,7 @@ export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; sa
   return (
     <div class="ext-settings">
       <h3>{t('Erweiterungen')}</h3>
-      <Hint>{t('Erweiterungen laufen abgeschottet: Im Browser in einem eigenen Rahmen ohne Zugriff auf die Seite, auf dem Server in einer Sandbox. Sie dürfen nur, was du hier bestätigst, und nie mehr als du selbst. Zur Zeit gibt es nur die mitgelieferten Erweiterungen von backsAIde.')}</Hint>
+      <Hint>{branded(t('Erweiterungen laufen abgeschottet: Im Browser in einem eigenen Rahmen ohne Zugriff auf die Seite, auf dem Server in einer Sandbox. Sie dürfen nur, was du hier bestätigst, und nie mehr als du selbst. Zur Zeit gibt es nur die mitgelieferten Erweiterungen von backsAIde.'))}</Hint>
       <CockpitSteps list={list} admin={admin} />
       <div class="field">
         <label>

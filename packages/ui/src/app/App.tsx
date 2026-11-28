@@ -22,7 +22,7 @@ import { WorkspaceView } from '../workspace/Workspace.js';
 import { KeysView, MfaRequired, ReserveMode } from './account.js';
 import { AdminView } from './admin.js';
 import { Login } from './auth.js';
-import { BrandMark } from './brand.js';
+import { BrandMark, branded } from './brand.js';
 import { AgentButton, useRechner } from './agent-button.js';
 import { AboutView, BACKUP_CHANGED, LegalText, LegalView, OperatorSetup, answerBackupOffer, offerText } from './about.js';
 import { requestAdminTab, zustandBannerChecks, zustandBannerText, type Report } from './zustand.js';
@@ -33,6 +33,7 @@ import { SoloView, parseSolo } from '../ext/solo.js';
 import { TermLink } from '../ext/terminal.js';
 import { IdleWarning, idleNotice, useIdleSignOut } from './idle.js';
 import { onAutoSignOut } from './auto-signout.js';
+import { NewsDialog, loadUnseenNews, type NewsItem } from './neuigkeiten.js';
 
 /**
  * The page: sign-in, the first-run steps (operator, second factor, new terms), then the work area of
@@ -181,6 +182,9 @@ export function App() {
   const [wsNarrow, setWsNarrow] = useState(false);
   const [agentAsk, setAgentAsk] = useState(0);
   const [logoutAsk, setLogoutAsk] = useState<string | null>(null);
+  // 8.3.0: release notes the person has not confirmed yet (asked once per opening of the page).
+  const [news, setNews] = useState<NewsItem[] | null>(null);
+  const newsAsked = useRef(false);
   const native = nativeBridge() !== undefined;
 
   const say: Say = useCallback((text: string) => {
@@ -315,6 +319,13 @@ export function App() {
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 10 * 60_000);
     return () => window.clearInterval(timer);
   }, [phase, me, native]);
+
+  // 8.3.0: Was ist neu, once after the start (not in a solo window, not before a required second factor is set up).
+  useEffect(() => {
+    if (phase !== 'app' || !mfaOk || solo || newsAsked.current) return;
+    newsAsked.current = true;
+    void loadUnseenNews().then((n) => { if (n.length) setNews(n); });
+  }, [phase, mfaOk, solo]);
 
   // Browser only: the idle sign-out (7.2: idle.tsx, 5 minutes, 30 with a connected Claude Code terminal, warning first).
   useEffect(() => {
@@ -516,7 +527,7 @@ export function App() {
                 <hr />
                 <button role="menuitem" onClick={() => go('keys')}>{t('Schlüssel')}</button>
                 {!native && (isAdmin || ownsShared) && <button role="menuitem" onClick={() => go('admin')}>{t('Verwaltung')}</button>}
-                <button role="menuitem" onClick={() => go('about')}>{t('Über backsAIde und Export')}</button>
+                <button role="menuitem" onClick={() => go('about')}>{branded(t('Über backsAIde und Export'))}</button>
                 <button role="menuitem" onClick={() => go('settings')}>{t('Einstellungen')}</button>
               </nav>
             </>
@@ -628,6 +639,7 @@ export function App() {
         <SyncStatus />
       </footer>
       {logoutAsk && <Confirm danger okText={t('Trotzdem abmelden')} text={logoutAsk} onClose={() => setLogoutAsk(null)} onOk={() => void logout(true)} />}
+      {news && <NewsDialog items={news} onClose={() => setNews(null)} />}
       {idleWarning}
     </div>
   );

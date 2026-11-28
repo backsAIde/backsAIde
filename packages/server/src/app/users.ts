@@ -6,6 +6,9 @@ import { CryptoError, decrypt, encrypt } from '../crypto/envelope.js';
 import { MfaStore } from '../mfa.js';
 import { newId, type Device, type Directory, type ServerRole, type User } from '../users/directory.js';
 import { VaultError } from '../vault/vault.js';
+import { NEUIGKEITEN } from '../neuigkeiten.generated.js';
+import { allNews, unseenNews, type NewsEntry, type NewsItem } from '../neuigkeiten.js';
+import { VERSION } from '../version.generated.js';
 
 /**
  * Users and their devices (6.0). A user is a person; each access key is one device of exactly one user. The first
@@ -48,6 +51,8 @@ export class MemberLimitError extends Error {
 
 export class UserService {
   private readonly mfas = new Map<string, MfaStore>();
+  /** 8.3.0: the running version and the embedded release notes (tests replace them). */
+  news: { current: string; notes: readonly NewsEntry[] } = { current: VERSION, notes: NEUIGKEITEN };
 
   constructor(
     private readonly dataDir: string,
@@ -103,7 +108,7 @@ export class UserService {
     if (!clean) throw new VaultError('name missing');
     if (this.directory.data.users.length >= MAX_USERS) throw new VaultError('too many users');
     const id = newId();
-    const user: User = { id, name: clean, role, createdAt: new Date().toISOString(), mfaFile: `mfa/${id}.bin` };
+    const user: User = { id, name: clean, role, createdAt: new Date().toISOString(), mfaFile: `mfa/${id}.bin`, neuigkeiten: this.news.current };
     await this.directory.update((s) => {
       // Checked inside the one serialised change, so two admins adding people at the same moment cannot both pass it.
       const limit = s.maxMembers ?? DEFAULT_MAX_MEMBERS;
@@ -441,6 +446,41 @@ export class UserService {
       if (!u) throw new VaultError('no such user');
       if (grant) u.langeAbmeldung = 'frei';
       else delete u.langeAbmeldung;
+    });
+  }
+
+  /** 8.3.0: the owner opens (or closes) the home network for this person's cockpit sessions. */
+  async setHeimnetz(id: string, on: boolean): Promise<void> {
+    await this.withUser(id, (u) => {
+      if (on) u.heimnetz = true;
+      else delete u.heimnetz;
+    });
+  }
+
+  /** 8.3.0: may this person's cockpit sessions reach the home network? */
+  heimnetz(id: string): boolean {
+    return this.user(id)?.heimnetz === true;
+  }
+
+  // ---- 8.3.0: Was ist neu ----
+
+  /** Notes of the versions the person has not confirmed yet, newest first (empty: nothing to show). */
+  unseenNews(id: string, lang: 'de' | 'en'): NewsItem[] {
+    const u = this.user(id);
+    return u ? unseenNews(this.news.notes, u.neuigkeiten, this.news.current, lang) : [];
+  }
+
+  /** Every note up to the running version, newest first (Menu, About). */
+  allNews(lang: 'de' | 'en'): NewsItem[] {
+    return allNews(this.news.notes, this.news.current, lang);
+  }
+
+  /** The person confirmed the notes: they have seen everything up to the running version. */
+  async markNewsSeen(id: string): Promise<void> {
+    const current = this.news.current;
+    if (this.user(id)?.neuigkeiten === current) return;
+    await this.withUser(id, (u) => {
+      u.neuigkeiten = current;
     });
   }
 

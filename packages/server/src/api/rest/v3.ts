@@ -19,6 +19,7 @@ import { VaultError } from '../../vault/vault.js';
 import { vorgaengeAllowed, vorgaengeListeText, vorgangText } from '../mcp/tools.js';
 import { myTasks, taskOverview } from '../../app/assignments.js';
 import { clientAddress } from '../../netinfo.js';
+import { newsLang } from '../../neuigkeiten.js';
 
 /** The German message of a refused new person (7.0). */
 export function memberLimitText(limit: number): string {
@@ -52,6 +53,12 @@ const CLAUDE: readonly ClaudeAccess[] = ['none', 'read', 'append', 'write'];
 
 const noteMeta = (n: StoredNote): { id: string; path: string; rev: number; updatedAt: string; createdAt: string } => ({ id: n.id, path: n.path, rev: n.rev, updatedAt: n.updatedAt, createdAt: n.createdAt });
 const noteFull = (n: StoredNote): Record<string, unknown> => ({ ...noteMeta(n), content: n.content, deleted: n.deleted });
+
+/** 8.3.0: the language of the release notes: ?lang= of the page, else the person's setting. */
+async function newsLangOf(c: Call): Promise<'de' | 'en'> {
+  const q = c.url.searchParams.get('lang');
+  return newsLang(q ?? (await c.service.users.getSettings(c.auth.userId)).language ?? 'de');
+}
 
 /** The vault of the route, if the caller sees it at all. */
 function vaultOf(c: Call): string {
@@ -195,6 +202,23 @@ export function v3Routes(): Route[] {
         json(c.res, 200, { presence: b.on });
       },
     },
+    // 8.3.0: Was ist neu. The page asks once at start; the person confirms with "Verstanden" (stored with the user).
+    // Claude keys see and mark nothing. Language: ?lang=, else the person's setting; every language but German gets English.
+    {
+      method: 'GET', path: '/v3/me/neuigkeiten', noClaude: true,
+      run: async (c) => json(c.res, 200, { current: c.service.users.news.current, unseen: c.service.users.unseenNews(c.auth.userId, await newsLangOf(c)) }),
+    },
+    {
+      method: 'POST', path: '/v3/me/neuigkeiten/gesehen', noClaude: true,
+      run: async (c) => {
+        await c.service.users.markNewsSeen(c.auth.userId);
+        json(c.res, 200, { ok: true, current: c.service.users.news.current });
+      },
+    },
+    {
+      method: 'GET', path: '/v3/neuigkeiten', noClaude: true,
+      run: async (c) => json(c.res, 200, { current: c.service.users.news.current, notes: c.service.users.allNews(await newsLangOf(c)) }),
+    },
     // Information for a person about the data kept about them (GDPR Art. 15, legal check 6.0): as a file to keep.
     { method: 'GET', path: '/v3/me/export', noClaude: true, device: 'none', run: async (c) => sendPersonal(c, c.auth.userId) },
     {
@@ -325,7 +349,7 @@ export function v3Routes(): Route[] {
     // ---- users (admins) ----
     {
       method: 'GET', path: '/v3/users', admin: true, noClaude: true,
-      run: (c) => json(c.res, 200, { users: c.service.users.users().map((u) => ({ id: u.id, name: u.name, role: u.role, createdAt: u.createdAt, devices: c.service.users.devicesOf(u.id).length, owner: u.mfaFile === 'mfa.bin', langeAbmeldung: u.langeAbmeldung ?? 'aus', einwilligung: u.einwilligung ? { at: u.einwilligung.at, version: u.einwilligung.version } : null })), maxMembers: c.service.users.maxMembers(), idleOptOut: c.service.users.idleOptOutAllowed() }),
+      run: (c) => json(c.res, 200, { users: c.service.users.users().map((u) => ({ id: u.id, name: u.name, role: u.role, createdAt: u.createdAt, devices: c.service.users.devicesOf(u.id).length, owner: u.mfaFile === 'mfa.bin', langeAbmeldung: u.langeAbmeldung ?? 'aus', heimnetz: u.heimnetz === true, einwilligung: u.einwilligung ? { at: u.einwilligung.at, version: u.einwilligung.version } : null })), maxMembers: c.service.users.maxMembers(), idleOptOut: c.service.users.idleOptOutAllowed() }),
     },
     {
       method: 'POST', path: '/v3/users', admin: true, noClaude: true, browserOnly: true,
@@ -403,6 +427,32 @@ export function v3Routes(): Route[] {
         if (typeof b.frei !== 'boolean') throw new HttpError(400, 'bad_request', { field: 'frei' });
         await c.service.grantLongIdle(c.auth.userId, id, b.frei);
         json(c.res, 200, { langeAbmeldung: c.service.users.user(id)?.langeAbmeldung ?? 'aus' });
+      },
+    },
+    {
+      // 8.3.0: only the owner, in the browser, opens or closes the home network for one person's cockpit sessions. Closing
+      // works at once for running sessions too (the port filter forgets the person's system user).
+      method: 'PUT', path: /^\/v3\/admin\/users\/([0-9a-f]{16})\/heimnetz$/, admin: true, owner: true, noClaude: true, browserOnly: true,
+      run: async (c) => {
+        const id = c.params[0] ?? '';
+        if (!c.service.users.user(id)) throw new HttpError(404, 'not_found');
+        const b = await readObject(c.req);
+        if (typeof b.an !== 'boolean') throw new HttpError(400, 'bad_request', { field: 'an' });
+        // Opening: the helper first, the wish is kept only when it worked. Closing: the wish goes first, then the helper
+        // (closing never fails for the caller: with no helper or no cockpit user nothing is open).
+        let offen: boolean | null = false;
+        if (b.an) {
+          try {
+            offen = await c.service.ext.terminal.syncHeimnetz(id, true);
+          } catch {
+            throw new HttpError(409, 'heimnetz_unavailable', { message: 'Das Heimnetz ließ sich nicht freigeben: Für diese Person ist das Agenten-Cockpit auf dem Server nicht eingerichtet, oder seine Systemteile sind älter als 8.3.0.' });
+          }
+          await c.service.users.setHeimnetz(id, true);
+        } else {
+          await c.service.users.setHeimnetz(id, false);
+          offen = await c.service.ext.terminal.syncHeimnetz(id, false).catch(() => false);
+        }
+        json(c.res, 200, { heimnetz: c.service.users.heimnetz(id), offen });
       },
     },
     {

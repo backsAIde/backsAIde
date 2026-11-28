@@ -6,6 +6,7 @@ import { qrSvg } from '../qr.js';
 import { lastUsedText } from '../lastused.js';
 import { CopyButton, waitText } from './auth.js';
 import { fmtDate, t, ts } from '../i18n.js';
+import { branded } from './brand.js';
 import { kindText, type KeyRow } from './about.js';
 import type { KeysTab, MfaState } from './types.js';
 import { ClaudeConnectConfirm, ClaudeRules } from './claude.js';
@@ -162,8 +163,8 @@ export function PairTab({ say }: { say(t: string): void }) {
         <div class="card">
           {qr && <div class="qr" role="img" aria-label={t('QR-Code zum Verbinden des Handys')} dangerouslySetInnerHTML={{ __html: qrSvg(link) }} />}
           {pairCode.kind === 'android' && qr && !appLink && <p>{t('Scanne den Code mit der Kamera des Android-Handys und öffne den Link. Ist die App schon installiert, tippst du dort auf „In der App verbinden“. Sonst lädt das Handy zuerst die App; danach öffnest du den Link noch einmal.')}</p>}
-          {pairCode.kind === 'android' && qr && appLink && <p>{ts('Scanne den Code mit der Kamera des Android-Handys und öffne den Link: Die backsAIde-App öffnet sich und zeigt den Fingerabdruck. Er muss mit dem oben übereinstimmen, dann tippst du auf „Anmelden“. Die App muss dafür schon installiert sein: sonst zuerst auf dem Handy im Browser {url} öffnen, die Warnung bestätigen und die App laden.', { url: `${origin}/download` })}</p>}
-          {pairCode.kind === 'iphone' && qr && <p>{t('Scanne den Code mit der Kamera des iPhones und öffne den Link. backsAIde öffnet sich in Safari und meldet sich an. Für ein Symbol auf dem Home-Bildschirm tippst du danach auf „Teilen“ und „Zum Home-Bildschirm“.')}</p>}
+          {pairCode.kind === 'android' && qr && appLink && <p>{branded(ts('Scanne den Code mit der Kamera des Android-Handys und öffne den Link: Die backsAIde-App öffnet sich und zeigt den Fingerabdruck. Er muss mit dem oben übereinstimmen, dann tippst du auf „Anmelden“. Die App muss dafür schon installiert sein: sonst zuerst auf dem Handy im Browser {url} öffnen, die Warnung bestätigen und die App laden.', { url: `${origin}/download` }))}</p>}
+          {pairCode.kind === 'iphone' && qr && <p>{branded(t('Scanne den Code mit der Kamera des iPhones und öffne den Link. backsAIde öffnet sich in Safari und meldet sich an. Für ein Symbol auf dem Home-Bildschirm tippst du danach auf „Teilen“ und „Zum Home-Bildschirm“.'))}</p>}
           {pairCode.kind === 'rechner' && <RechnerPairing origin={location.origin} code={pairCode.code} pin={pin} say={say} />}
           <p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pairCode.code}</code><CopyButton text={pairCode.code} what={t('Koppelcode')} /></p>
           {/* 7.4.4: without a QR code the link is shown to copy (it opens the sign-in with the code on the other device). */}
@@ -195,7 +196,7 @@ function RechnerPairing({ origin, code, pin, say }: { origin: string; code: stri
     <>
       <p>{t('So verbindest du diesen PC mit dem Agenten-Cockpit, ganz ohne Konsole:')}</p>
       <ol>
-        <li>{t('Den backsAIde Rechner-Agenten installieren (Doppelklick auf „Installieren“ im Paket). Unten rechts erscheint das backsAIde-Symbol.')}</li>
+        <li>{branded(t('Den backsAIde Rechner-Agenten installieren (Doppelklick auf „Installieren“ im Paket). Unten rechts erscheint das backsAIde-Symbol.'))}</li>
         <li><button class="primary" onClick={copy}>{t('Koppel-Text kopieren')}</button></li>
         <li>{t('Rechtsklick auf das Symbol › „Koppeln …“. Der Text ist schon eingefügt; prüfe, dass dort')} <strong>{new URL(origin).host}</strong> {t('steht, und klicke „Verbinden“.')}</li>
       </ol>
@@ -438,10 +439,10 @@ export function LockSetting() {
     <>
       <h3>{t('App-Sperre')}</h3>
       {st.lockPossible === false ? (
-        <p class="muted">{t('Auf diesem Handy ist keine Displaysperre eingerichtet. Richte in den Android-Einstellungen eine PIN, ein Muster oder einen Fingerabdruck ein, dann kann backsAIde sich damit sperren.')}</p>
+        <p class="muted">{branded(t('Auf diesem Handy ist keine Displaysperre eingerichtet. Richte in den Android-Einstellungen eine PIN, ein Muster oder einen Fingerabdruck ein, dann kann backsAIde sich damit sperren.'))}</p>
       ) : (
         <>
-          <p class="muted">{t('Nach 30 Sekunden im Hintergrund verlangt backsAIde deine Displaysperre (PIN, Muster oder Fingerabdruck), bevor die Notizen sichtbar werden.')}</p>
+          <p class="muted">{branded(t('Nach 30 Sekunden im Hintergrund verlangt backsAIde deine Displaysperre (PIN, Muster oder Fingerabdruck), bevor die Notizen sichtbar werden.'))}</p>
           <div class="seg" role="group" aria-label={t('App-Sperre')}>
             <button class={st.lock ? 'on' : ''} aria-pressed={st.lock === true} onClick={() => void nb.setLock(true).then(read)}>{t('An')}</button>
             <button class={st.lock ? '' : 'on'} aria-pressed={st.lock !== true} onClick={() => void nb.setLock(false).then(read)}>{t('Aus')}</button>

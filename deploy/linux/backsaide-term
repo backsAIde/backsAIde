@@ -17,6 +17,7 @@
 #   backsaide-term mcp-put   <bsu-user>                                   (7.1: ~/.claude/backsaide-mcp.json, stdin, at most 64 KiB)
 #   backsaide-term file-put  <bsu-user> <name>                            (7.2: an image into ~/arbeit/bilder, stdin, at most 10 MiB, never over a file)
 #   backsaide-term check-net                                              (7.1: is the agent port filter active?)
+#   backsaide-term lan-sync  <bsu-user> <an|aus>                          (8.3.0: home network for the person's sessions)
 #   backsaide-term agent-log <bsu-user> list                              (7.2: newest Claude session logs, at most 20: "<mtime> <size> <uuid>.jsonl")
 #   backsaide-term agent-log <bsu-user> get <uuid>                        (7.2: one session log, its last 4 MiB, never through a symlink)
 set -eu
@@ -38,13 +39,17 @@ NFT_TABLE=backsaide_agents
 # Without it no session gets loopback or the name servers. Root with the right to read the firewall checks the table
 # itself; started by the server (whose service has no CAP_NET_ADMIN) the helper asks systemd whether the root-owned
 # loading service ran and is still active.
-agent_net_ok() {
-  for nft in /usr/sbin/nft /sbin/nft /usr/bin/nft; do
-    if [ -x "$nft" ]; then
-      "$nft" list table inet "$NFT_TABLE" >/dev/null 2>&1 && return 0
-      break
-    fi
+nft_bin() {
+  for n in /usr/sbin/nft /sbin/nft /usr/bin/nft; do
+    [ -x "$n" ] && { printf '%s' "$n"; return 0; }
   done
+  return 1
+}
+
+agent_net_ok() {
+  if nft=$(nft_bin); then
+    "$nft" list table inet "$NFT_TABLE" >/dev/null 2>&1 && return 0
+  fi
   /usr/bin/systemctl is-active --quiet backsaide-agents-net.service 2>/dev/null
 }
 
@@ -92,6 +97,27 @@ own_addresses() {
   done
 }
 
+# 8.3.0: the home network for one person's sessions, opened by the server owner (Verwaltung, switch "Heimnetz").
+# The wish is a root-owned marker file per system user; the port filter (agents.nft, set lan_uids) is what really lets
+# the packets through. Only while the filter is loaded and knows this machine's own addresses (own4 not empty):
+# otherwise the server itself could be reached over its home network address. /etc/backsaide/heimnetz-aus switches the
+# feature off for the whole machine, whatever the owner chose.
+LAN_DIR=/var/lib/backsaide-term/heimnetz
+LAN_OFF=/etc/backsaide/heimnetz-aus
+LAN_NETS='10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7'
+
+# Puts the person's uid into lan_uids when the home network is wanted and safe, otherwise takes it out. Prints "an"
+# when it is open afterwards.
+lan_apply() {
+  n=$(nft_bin) || return 0
+  f="$LAN_DIR/$user"
+  if [ ! -e "$LAN_OFF" ] && [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "$LAN_DIR" ]     && "$n" list set inet "$NFT_TABLE" own4 2>/dev/null | /usr/bin/grep -q 'elements = '     && "$n" add element inet "$NFT_TABLE" lan_uids "{ $uid }" >/dev/null 2>&1; then
+    printf 'an'
+    return 0
+  fi
+  "$n" delete element inet "$NFT_TABLE" lan_uids "{ $uid }" >/dev/null 2>&1 || true
+}
+
 # The sandbox of every session (systemd 252 or newer, cgroup v2). No AF_UNIX (review 6.9c: sockets of system services
 # such as D-Bus under /run stay reachable under ProtectSystem=strict); socketpair() is not affected (systemd.exec(5)),
 # so pipes between a program and its children keep working. Not yet tried on a real Pi.
@@ -136,6 +162,10 @@ props() {
       case " $own " in *" $ns "*) continue ;; esac
       set -- "$@" -p "IPAddressAllow=$ns"
     done
+    # 8.3.0: home network opened by the owner. In systemd an allow wins over the deny of the own addresses; the port
+    # filter closes this machine and the router's public address again before it lets the home network through.
+    # Only with a marker (most persons have none): lan-sync aus already took the uid out of the set.
+    [ -f "$LAN_DIR/$user" ] && [ "$(lan_apply)" = an ] && set -- "$@" -p "IPAddressAllow=$LAN_NETS"
   fi
   for a in "$@"; do printf '%s\n' "$a"; done
 }
@@ -306,6 +336,26 @@ case "$mode" in
         die 64 "bad agent-log mode"
         ;;
     esac
+    ;;
+  lan-sync)
+    # 8.3.0: the owner opened (an) or closed (aus) the home network for this person. Closing works at once for running
+    # sessions too: the uid leaves lan_uids, so the port filter rejects again.
+    [ "$#" -eq 1 ] || die 64 "usage"
+    case "$1" in
+      an)
+        [ ! -L /var/lib/backsaide-term ] && [ ! -L "$LAN_DIR" ] || die 77 "bad state folder"
+        /usr/bin/install -d -o root -g root -m 0700 /var/lib/backsaide-term "$LAN_DIR"
+        : > "$LAN_DIR/$user"
+        ;;
+      aus)
+        rm -f -- "$LAN_DIR/$user"
+        ;;
+      *)
+        die 64 "usage"
+        ;;
+    esac
+    r=$(lan_apply)
+    echo "${r:-aus}"
     ;;
   *)
     die 64 "bad mode"

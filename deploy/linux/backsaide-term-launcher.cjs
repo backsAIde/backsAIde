@@ -22,7 +22,7 @@ const { spawn, execFile } = require('node:child_process');
 const { readFileSync, readlinkSync } = require('node:fs');
 
 const HELPER = '/usr/local/libexec/backsaide-term';
-const MODES = new Set(['check', 'term', 'run', 'run-pty', 'run-pty-in', 'proj-ls', 'agent-ls', 'agent-get', 'agent-put', 'agent-new', 'mcp-put', 'file-put', 'check-net', 'agent-log']);
+const MODES = new Set(['check', 'term', 'run', 'run-pty', 'run-pty-in', 'proj-ls', 'agent-ls', 'agent-get', 'agent-put', 'agent-new', 'mcp-put', 'file-put', 'check-net', 'agent-log', 'lan-sync']);
 const MAX_FRAME = 1024 * 1024;
 const MAX_START = 256 * 1024;
 const MAX_ARGS = 300;

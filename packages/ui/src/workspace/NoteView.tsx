@@ -16,6 +16,7 @@ import type { NoteRec, VersionInfo } from './source.js';
 import { useWorkspace, type Workspace } from './state.js';
 import { internalClasses, noteClasses } from './tools65.js';
 import { fmt, t as tr } from '../i18n.js';
+import { branded } from '../app/brand.js';
 import { ExtStatus, useHost } from '../ext/components.js';
 import { vaultPeople } from '../bases/client.js';
 
@@ -464,7 +465,7 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
         : isObsidianBase
         ? <div class="pw-canvas-file">
           <div class="pw-canvas-hint" role="note">
-            <span>{tr('Obsidian-Base: backsAIde zeigt sie nur an und speichert Ansichten im eigenen Format.')}</span>
+            <span>{branded(tr('Obsidian-Base: backsAIde zeigt sie nur an und speichert Ansichten im eigenen Format.'))}</span>
             {!readOnly && <button type="button" class="primary" data-convert-base onClick={() => void convertBase(ws, path, actions.say)}>{tr('In Ansicht umwandeln')}</button>}
           </div>
           <BaseView ws={ws} path={path} self={path} full say={actions.say} />
@@ -552,7 +553,7 @@ function JsonCanvasView({ ws, path, files, canWrite, say, openLink }: { ws: Work
   return (
     <div class="pw-canvas-file">
       <div class="pw-canvas-hint" role="note">
-        <span>{tr('Obsidian-Canvas: backsAIde zeigt es nur an und speichert Pinnwände im eigenen Format.')}</span>
+        <span>{branded(tr('Obsidian-Canvas: backsAIde zeigt es nur an und speichert Pinnwände im eigenen Format.'))}</span>
         {canWrite && <button type="button" class="primary" data-convert onClick={() => void convert()}>{tr('In Pinnwand umwandeln')}</button>}
       </div>
       <PinnwandView ws={ws} path={path} files={files} canWrite={false} say={say} text={note?.content ?? ''} jsonCanvas openLink={openLink} />

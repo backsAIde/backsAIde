@@ -8,6 +8,40 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [8.3.0] – 28.11.2026
+
+### Neu
+- **Heimnetz für das Agenten-Cockpit** (je Person, nur der Besitzer, standardmäßig aus): Verwaltung › Personen,
+  „Cockpit darf ins Heimnetz“, mit Warnhinweis. Die Claude-Terminals der Person erreichen dann die privaten Netze
+  (IPv4 10/8, 172.16/12, 192.168/16, IPv6 fc00::/7). Der Server selbst und die öffentliche Adresse des Routers bleiben
+  gesperrt. Ausschalten trennt auch laufende Sitzungen. Auf dem Server sperrt `/etc/backsaide/heimnetz-aus` die
+  Funktion für die ganze Maschine.
+- **Cockpit-Systemteile kommen mit dem Update**: Helfer, Starter und Portfilter stecken im signierten Programm. Sind
+  neue Teile da, zeigt die Verwaltung dem Admin den Befehl `sudo backsaide-systemteile`; er prüft die Signatur an einer
+  Kopie und spielt die Teile ein. Der Server selbst tut das nie (ein gestohlener Signierschlüssel allein gibt so keine
+  Root-Rechte). Installationen von vor 8.3 bekommen den Befehl mit dem Installer oder dem Schritt aus
+  `docs/versionen/8.3.0.md`.
+- **Automatisches Update** (nur der Besitzer, mit Einwilligung, standardmäßig aus): Einstellungen › Update. Nur
+  signierte Releases, die mindestens 48 Stunden veröffentlicht sind, nur 3 bis 5 Uhr Serverzeit, nur ohne laufende
+  Cockpit-Sitzung und nur nach einer gelungenen frischen Sicherung.
+- **Lebenszeichen und Alarm** (nur der Besitzer, mit Einwilligung, standardmäßig aus): Verwaltung › Zustand.
+  Healthchecks oder Uptime Kuma (fremd oder eigener Server). Lebenszeichen alle 5 Minuten, Alarme bei Häufung von
+  Fehlanmeldungen, kritischem Zustand, fehlgeschlagenem Update und nach einem unsauberen Ende; höchstens einer je Art
+  und Stunde, ohne Personendaten.
+- **„Was ist neu“**: Nach einem Update sieht jede Person einmal die Neuerungen, gekennzeichnet als Sicherheitsupdate
+  und/oder neue Funktionen; verpasste Versionen zusammen. Später unter Menü › Über. Texte je Version in
+  `docs/neuigkeiten/`.
+- Das „AI“ im Namen backsAIde ist in der Oberfläche überall farbig (Akzentfarbe, lesbarer Kontrast in hell und dunkel).
+
+### Behoben
+- **Neustart hing bis zu 90 Sekunden**: Offene Live-Kanäle (`/v2/events`) endeten nie, `server.close()` wartete, bis
+  systemd den Prozess abschoss. Jetzt: keine neuen Verbindungen, Dienst schreibt alles, dann werden alle Verbindungen
+  getrennt; harte Grenze 15 s mit Exit-Code 1. Nachweis: neues Programm endet in unter 2 s, 8.2.2 hing über 18 Minuten.
+
+### Dokumentation
+- Datenschutzhinweis um automatisches Update, Lebenszeichen und Alarm, „Was ist neu“ und Heimnetz ergänzt.
+- Handbücher neu gebaut (alle Neuerungen seit dem letzten Bau, Name Kaepplinger, ohne Anschrift).
+
 ## [8.2.5] – 26.11.2026
 
 Enthält 8.2.4 (8.2.4 wurde gebaut, aber nicht veröffentlicht). Behebt drei Funde der unabhängigen Prüfung von 8.2.4.

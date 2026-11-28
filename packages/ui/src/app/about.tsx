@@ -6,7 +6,8 @@ import { ApiError, api, nativeBridge } from '../api.js';
 import { COUNTRIES, joinPhone, vatHint } from '../countries.js';
 import { APP_VERSION } from '../version.js';
 import type { LegalDoc, Operator } from './types.js';
-import { LogoCard } from './brand.js';
+import { LogoCard, Name, branded } from './brand.js';
+import { AllNewsDialog } from './neuigkeiten.js';
 
 export const CONTACT = 'info@backsaide.de';
 /** 7.1: where security holes go (Cyber Resilience Act reporting channel), also in SECURITY.md and security.txt. */
@@ -19,7 +20,7 @@ export function OpenSourceInfo() {
   return (
     <>
       <p>{tl('Lizenz:')} <strong>{LICENSE_ID}</strong> · {tl('Quellcode:')} <a href={source} target="_blank" rel="noopener noreferrer">{source}</a></p>
-      <p class="muted">{tl('backsAIde ist freie Software unter der GNU AGPL-3.0. Es wird ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Kein Support- und kein Update-Versprechen.')}</p>
+      <p class="muted">{branded(tl('backsAIde ist freie Software unter der GNU AGPL-3.0. Es wird ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Kein Support- und kein Update-Versprechen.'))}</p>
       <details onToggle={(e) => setThirdParty(e.currentTarget.open)}><summary>{tl('Lizenzen der verwendeten Bausteine')}</summary>{thirdParty && <LegalText doc="lizenzen" />}</details>
     </>
   );
@@ -27,19 +28,21 @@ export function OpenSourceInfo() {
 
 /** About backsAIde, the operator, the backup and the export (until 6.9 "Lizenz und Export"). */
 export function AboutView({ onHome }: { onHome(): void }) {
+  const [news, setNews] = useState(false);
   return (
     <section class="page">
       <LogoCard small onHome={onHome} />
-      <h2>{t('Über backsAIde und Export')}</h2>
-      <p>backsAIde {APP_VERSION}</p>
+      <h2>{branded(t('Über backsAIde und Export'))}</h2>
+      <p><Name /> {APP_VERSION} ·<button class="link" onClick={() => setNews(true)}>{t('Was ist neu')}</button></p>
+      {news && <AllNewsDialog onClose={() => setNews(false)} />}
       <OpenSourceInfo />
-      <p class="muted">{t('Nutzt du backsAIde im Verein oder in der Firma? Erzähl es uns gern:')} <a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+      <p class="muted">{branded(t('Nutzt du backsAIde im Verein oder in der Firma? Erzähl es uns gern:'))} <a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
       <p class="muted">{t('Sicherheitslücke gefunden? Bitte vertraulich an')} <a href={`mailto:${SECURITY_CONTACT}`}>{SECURITY_CONTACT}</a>{t(', nicht öffentlich. Keine Schlüssel oder Notizinhalte mitschicken.')}</p>
       <OperatorPanel />
       <BackupPanel />
       <h3>{t('Übergabe (Export)')}</h3>
       <p class="muted">{t('Alle Notizen als normale Markdown-Dateien in ihren Ordnern, mit allen Anhängen, in einer ZIP-Datei. Obsidian und andere Programme lesen sie direkt. Die Datei ist nicht verschlüsselt: sicher aufbewahren.')}</p>
-      {nativeBridge() ? <p class="muted">{t('Den Export erstellst du im Browser: öffne dort deinen Server, Menü, Über backsAIde und Export.')}</p> : <div class="row"><a class="btn" href="/v2/export" download>{t('Export herunterladen')}</a></div>}
+      {nativeBridge() ? <p class="muted">{branded(t('Den Export erstellst du im Browser: öffne dort deinen Server, Menü, Über backsAIde und Export.'))}</p> : <div class="row"><a class="btn" href="/v2/export" download>{t('Export herunterladen')}</a></div>}
     </section>
   );
 }
@@ -184,7 +187,7 @@ export function BackupPanel() {
       )}
       {msg && <p role="status">{msg}</p>}
       {askEl}
-      {nb ? <p class="muted">{t('Die Sicherung lädst du im Browser herunter: Menü, Über backsAIde und Export.')}</p> : <div class="row"><a class="btn primary" href="/v2/backup" download onClick={() => window.setTimeout(load, 8000)}>{t('Sicherung herunterladen')}</a></div>}
+      {nb ? <p class="muted">{branded(t('Die Sicherung lädst du im Browser herunter: Menü, Über backsAIde und Export.'))}</p> : <div class="row"><a class="btn primary" href="/v2/backup" download onClick={() => window.setTimeout(load, 8000)}>{t('Sicherung herunterladen')}</a></div>}
     </>
   );
 }
@@ -309,7 +312,7 @@ export function OperatorSetup({ onDone }: { onDone(): void }) {
         {vatHint(f.vatId) && <p class="tiny muted" role="status">{vatHint(f.vatId)}</p>}
         {f.kind === 'company' && field('register', t('Register und Nummer (falls eingetragen)'), { maxlength: '120' })}
         {f.kind === 'person' && (
-          <label class="check"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.currentTarget.checked)} /> {tl('Name, Anschrift und E-Mail öffentlich als Impressum zeigen. Nötig, sobald der Server nicht nur dir und deiner Familie dient (zum Beispiel Freunde, Verein, Kunden); das lässt sich später unter Über backsAIde und Export umschalten.')}</label>
+          <label class="check"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.currentTarget.checked)} /> {branded(tl('Name, Anschrift und E-Mail öffentlich als Impressum zeigen. Nötig, sobald der Server nicht nur dir und deiner Familie dient (zum Beispiel Freunde, Verein, Kunden); das lässt sich später unter Über backsAIde und Export umschalten.'))}</label>
         )}
         <p class="tiny muted">{isPublic
           ? tl('Name, Anschrift und E-Mail stehen auf der Impressum-Seite dieses Servers und sind für jeden sichtbar, der die Adresse aufruft.')

@@ -108,13 +108,15 @@ const fresh = (name) => {
   cpSync('installer/linux/uninstall.sh', join(work, 'uninstall.sh'));
   cpSync('installer/linux/files/backsaide2-cert-http.sh', join(work, 'files/backsaide2-cert-http.sh'));
   cpSync('installer/shared/proxy-guide.sh', join(work, 'files/proxy-guide.sh'));
-  for (const f of ['backsaide2.service', 'backsaide-run.sh', 'verify-release.cjs', 'update-public-key.pem', 'acme.sh-3.1.6.tar.gz']) cpSync(join(pi, f), join(work, 'files', f));
+  for (const f of ['backsaide2.service', 'backsaide-run.sh', 'backsaide-systemteile.sh', 'verify-release.cjs', 'update-public-key.pem', 'acme.sh-3.1.6.tar.gz']) cpSync(join(pi, f), join(work, 'files', f));
   bundle(work);
-  unixScripts(work, ['install.sh', 'uninstall.sh', 'files/backsaide2-cert-http.sh', 'files/backsaide-run.sh', 'files/proxy-guide.sh']);
+  unixScripts(work, ['install.sh', 'uninstall.sh', 'files/backsaide2-cert-http.sh', 'files/backsaide-run.sh', 'files/backsaide-systemteile.sh', 'files/proxy-guide.sh']);
   if (readFileSync(join(work, 'files/backsaide2.service'), 'utf8').includes('\r')) throw new Error('backsaide2.service has Windows line endings');
   // 7.1: the Agenten-Cockpit setup (run later by the admin as root, see COCKPIT-EINRICHTEN.md) and its guide.
   mkdirSync(join(work, 'agenten-cockpit'));
   for (const f of readdirSync('deploy/linux')) cpSync(join('deploy/linux', f), join(work, 'agenten-cockpit', f));
+  // 8.3.0: the version of these parts; install-agenten-cockpit.sh notes it for the server's check "systemteile".
+  writeFileSync(join(work, 'agenten-cockpit', 'VERSION'), `${version}\n`);
   cpSync('docs/COCKPIT-EINRICHTEN.md', join(work, 'agenten-cockpit/COCKPIT-EINRICHTEN.md'));
   cpSync('docs/skills/cockpit-einrichten', join(work, 'agenten-cockpit/skills/cockpit-einrichten'), { recursive: true });
   installSkill(work, 'agenten-cockpit/skills/backsaide-installieren');

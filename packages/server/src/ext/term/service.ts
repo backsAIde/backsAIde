@@ -14,7 +14,7 @@ import type { Rights } from '../rights.js';
 import type { ExtStore } from '../store.js';
 import { readOnlyToolsArg, type AgentGate } from '../agentgate.js';
 import { ExtError } from '../rights.js';
-import { agentGate as agentFolder, launchMode, serverProjects, terminalCommand, type LaunchOptions } from './launch.js';
+import { agentGate as agentFolder, launchMode, serverProjects, setHomeNetwork, terminalCommand, type LaunchOptions } from './launch.js';
 import { projectNameOk, remoteName } from '../../rechner/protocol.js';
 import { statusCommand, statusSettings } from './statusline.js';
 import { openPty, type Pty } from './pty.js';
@@ -208,6 +208,30 @@ export class TerminalService {
     return launchMode(this.store.admin, this.opts);
   }
 
+  /** 8.3.0: whether this server run already reconciled the home network markers (see reconcileHeimnetz). */
+  private heimnetzChecked = false;
+
+  /** 8.3.0: cockpit sessions running on the server itself (the automatic update waits while there are any). */
+  serverSessions(): number {
+    return this.localCount();
+  }
+
+  /**
+   * 8.3.0 (security review): the root helper's markers follow the directory again (after a restore of an older
+   * directory, or a marker left by a failed save). Once per server run, before the first session on the server (the
+   * directory is readable only after the unlock). One helper call per person; people without a cockpit user are
+   * refused by the helper, which changes nothing.
+   */
+  async reconcileHeimnetz(): Promise<void> {
+    if (this.mode().kind !== 'linux') return;
+    for (const u of this.service.users.users()) await this.syncHeimnetz(u.id, u.heimnetz === true).catch(() => undefined);
+  }
+
+  /** 8.3.0: the owner switched the home network for one person: tell the helper at once (closing cuts running sessions). */
+  syncHeimnetz(userId: string, on: boolean): Promise<boolean | null> {
+    return setHomeNetwork(this.mode(), userId, on);
+  }
+
   /** 7.1: the limits as they count now. */
   limits(): { maxPerUser: number; maxSessions: number; auto: boolean; autoMax: number; freeMb: number; minFreeMb: number; running: number } {
     const a = this.store.admin;
@@ -365,6 +389,10 @@ export class TerminalService {
         if (e instanceof ExtError && e.message === 'agent') return refuse(e.code === 'not_found' ? 404 : 400, e.code === 'not_found' ? 'agent_not_found' : 'bad_request');
         return refuse(503, 'notes_setup_failed');
       }
+    }
+    if (!this.heimnetzChecked) {
+      this.heimnetzChecked = true;
+      await this.reconcileHeimnetz();
     }
     let cmd;
     try {

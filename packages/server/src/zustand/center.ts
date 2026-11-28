@@ -11,6 +11,9 @@ import { loadSqlite, NewerSqliteError, SQLITE_APP_ID, type SqliteLoader } from '
 import { Directory } from '../users/directory.js';
 import { MonitorDb, MONITOR_FILE, SEV, type BackupPlace, type BackupRow, type CheckState } from './monitor-db.js';
 import { readTargets, TargetError, validateTarget, writeTargets, type Targets } from './targets.js';
+import { Lebenszeichen, type LzResolve, type LzSend } from './lebenszeichen.js';
+import { compareVersions } from '../update/update.js';
+import { VERSION } from '../version.generated.js';
 import { ownDomain, piPower, probeClock, probeDomain, probePi, probeWritable, type DomainProbe, type PiProbe } from './probes.js';
 
 /**
@@ -47,8 +50,23 @@ export const BACKUP_MAX_AGE = 26 * HOUR;
 const ENVELOPE_MIN = 28;
 
 // 7.6.0: domain, clock, pi and writable (owner, 24.11.2026).
-export type CheckName = 'backup' | 'second' | 'disk' | 'memory' | 'tls' | 'rechner' | 'signins' | 'restarts' | 'restore' | 'domain' | 'clock' | 'pi' | 'writable';
-export const CHECK_NAMES: readonly CheckName[] = ['backup', 'second', 'disk', 'memory', 'tls', 'rechner', 'signins', 'restarts', 'restore', 'domain', 'clock', 'pi', 'writable'];
+export type CheckName = 'backup' | 'second' | 'disk' | 'memory' | 'tls' | 'rechner' | 'signins' | 'restarts' | 'restore' | 'domain' | 'clock' | 'pi' | 'writable' | 'systemteile';
+export const CHECK_NAMES: readonly CheckName[] = ['backup', 'second', 'disk', 'memory', 'tls', 'rechner', 'signins', 'restarts', 'restore', 'domain', 'clock', 'pi', 'writable', 'systemteile'];
+
+/**
+ * 8.3.0: the system parts of the Agenten-Cockpit (root helper, launcher, port filter) are never installed by the server
+ * itself (a stolen signing key alone must not give root). After an update the admin installs them with
+ * `sudo backsaide-systemteile`; this check says when that is due. Off where there is no Linux cockpit. Paths can be
+ * replaced for tests.
+ */
+export async function systemteileCheck(current: string, paths = { helper: '/usr/local/libexec/backsaide-term', version: '/usr/local/lib/backsaide2/cockpit-version', command: '/usr/local/sbin/backsaide-systemteile' }): Promise<Check> {
+  if (process.platform !== 'linux' && paths.helper.startsWith('/usr/')) return { name: 'systemteile', state: 'off', value: null };
+  const exists = (f: string): Promise<boolean> => stat(f).then(() => true, () => false);
+  if (!(await exists(paths.helper))) return { name: 'systemteile', state: 'off', value: null };
+  const have = (await readFile(paths.version, 'utf8').catch(() => '')).trim();
+  if (/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(have) && compareVersions(have, current) >= 0) return { name: 'systemteile', state: 'green', value: null };
+  return { name: 'systemteile', state: 'yellow', value: null, why: (await exists(paths.command)) ? 'update' : 'installer' };
+}
 
 export interface Check {
   name: CheckName;
@@ -101,6 +119,8 @@ export interface ZustandOptions {
   memory?: () => { free: number; total: number };
   load?: SqliteLoader;
   platform?: NodeJS.Platform;
+  /** 8.3.0: the check of the cockpit's system parts (tests replace it). */
+  systemteile?: () => Promise<Check>;
   /** 7.6.0: the measurements of the new checks (tests replace them). */
   probes?: {
     domain?: () => Promise<DomainProbe>;
@@ -108,6 +128,8 @@ export interface ZustandOptions {
     pi?: () => Promise<PiProbe>;
     writable?: () => Promise<boolean | 'unknown'>;
   };
+  /** 8.3.0: requests and name lookups of the heartbeat (tests replace them). */
+  lebenszeichen?: { send?: LzSend; resolve?: LzResolve };
 }
 
 const errCode = (e: unknown): string => {
@@ -161,8 +183,13 @@ export class Zustand {
   /** Why monitor.sqlite is not used (7.5.1): the file of a newer version is left alone. */
   private historyOff: 'newer_schema' | null = null;
 
+  /** 8.3.0: heartbeat and alerts to an outside monitoring service (off by default, lebenszeichen.ts). */
+  readonly lebenszeichen: Lebenszeichen;
+  private onExit: ((code: number) => void) | null = null;
+
   constructor(private readonly o: ZustandOptions) {
     this.now = o.now ?? Date.now;
+    this.lebenszeichen = new Lebenszeichen({ dataDir: o.dataDir, now: this.now, kv: () => this.db, ...(o.lebenszeichen ?? {}) });
   }
 
   /** Loads the chosen folders and opens monitor.sqlite (once). */
@@ -187,7 +214,19 @@ export class Zustand {
     if (opts.log) this.log = opts.log;
     await this.ready();
     this.db?.addEvent(this.now(), 'start');
+    // 8.3.0: `running` is set while the server runs and cleared on a clean end (stop, or exit code 0). Still set at the
+    // next start: the server ended unexpectedly (crash, power cut, killed).
+    const unclean = this.db?.get('running') === '1';
+    this.db?.set('running', '1');
+    if (this.onExit) process.off('exit', this.onExit);
+    this.onExit = (code) => {
+      if (code === 0) this.db?.set('running', null);
+    };
+    process.on('exit', this.onExit);
     await this.runChecks().catch(() => undefined);
+    await this.lebenszeichen.ready();
+    // Heartbeat now and every 5 minutes (also while locked); after the first one the unexpected end, if any.
+    this.lebenszeichen.start(unclean ? () => this.lebenszeichen.alarm('crash', 'backsAIde: Neustart nach unerwartetem Ende') : undefined);
     const every = (ms: number, fn: () => Promise<unknown>): void => {
       const t = setInterval(() => void fn().catch(() => undefined), ms);
       t.unref();
@@ -203,6 +242,11 @@ export class Zustand {
   stop(): void {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    this.lebenszeichen.stop();
+    if (this.onExit) process.off('exit', this.onExit);
+    this.onExit = null;
+    // A clean end (8.3.0): the next start is not reported as unexpected.
+    this.db?.set('running', null);
     this.db?.close();
     this.db = null;
     this.loaded = null;
@@ -293,6 +337,18 @@ export class Zustand {
     if (this.now() - this.lastManual < MANUAL_GAP) throw new ZustandError('rate');
     this.lastManual = this.now();
     return { done: this.runBackup('manual') };
+  }
+
+  /**
+   * 8.3.0: a fresh backup right before an automatic update (legal review 8.3.0: the way back after three failed starts
+   * restores the program only). False when there is no backup folder, a backup runs already, or it failed: then the
+   * update waits.
+   */
+  async backupBeforeUpdate(): Promise<boolean> {
+    await this.ready();
+    if (!this.primaryDir || this.running) return false;
+    const r = await this.runBackup('manual').catch(() => null);
+    return r !== null && r.result !== 'failed';
   }
 
   /** Callers have awaited `ready()`; `running` is set before the first await, so two runs never overlap. */
@@ -624,6 +680,7 @@ export class Zustand {
     const rt = this.lastRestoreTest();
     out.push({ name: 'restore', state: !rt ? 'off' : rt.result === 'ok' ? 'green' : 'red', value: null, ...(rt?.error ? { why: rt.error } : {}) });
     out.push(...(await this.newChecks()));
+    out.push(await (this.o.systemteile ?? (() => systemteileCheck(VERSION)))());
     return out;
   }
 
@@ -675,6 +732,8 @@ export class Zustand {
     this.db?.addChecks(at, list.map((c) => ({ name: c.name, state: c.state, value: c.value })));
     this.db?.purge(at);
     this.last = { at, checks: list };
+    // 8.3.0: alerts to the outside monitor (critical state, many failed sign-ins); never holds up the checks.
+    void this.lebenszeichen.observe(list, this.o.failedSignIns()).catch(() => undefined);
     return list;
   }
 

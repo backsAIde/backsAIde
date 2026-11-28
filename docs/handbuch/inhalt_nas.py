@@ -253,6 +253,8 @@ def lade(sprache):
         s += grafik_weg(pf)
         s += h2(t('Zeit einplanen', 'Plan the time'))
         s += p(t('Etwa 30 Minuten, dazu die Zeit für Portfreigabe und Domain.', 'About 30 minutes, plus the time for port forwarding and domain.'))
+        if NEU:
+            s += M.skill_installieren('NAS')
         return s
 
     def kap_installation(pf):
@@ -405,6 +407,7 @@ def lade(sprache):
             s += h2(t('Sicherungs-Zentrale und Zustand', 'Backup centre and health'))
             s += p(t('Als Admin siehst du unter <b>Menü, Verwaltung, Reiter „Sicherung“</b>, wann die letzte Sicherung geschrieben und geprüft wurde, kannst <b>„Jetzt sichern“</b> und <b>„Rücksicherung testen“</b> und einen <b>zweiten Ort</b> eintragen (ein Ordner, den du dem Container als weiteres Volume gibst). Der Reiter <b>„Zustand“</b> zeigt alle Selbstprüfungen in Grün, Gelb und Rot. Mehr dazu im Handbuch für Linux-Server, Kapitel „Datensicherung“; im NAS ist der Sicherungsordner fest eingestellt.',
                      'As admin you see under <b>Menu, Administration, tab “Backup”</b> when the last backup was written and checked, you can use <b>“Back up now”</b> and <b>“Test restore”</b> and enter a <b>second place</b> (a folder you give the container as a further volume). The tab <b>“Health”</b> shows all self-checks in green, yellow and red. More in the handbook for Linux servers, chapter “Backup”; on the NAS the backup folder is fixed.'))
+            s += M.lebenszeichen()
         else:
             s += p(t('Zusätzlich kannst du jederzeit unter <b>Menü, Über backsAIde und Export</b> alle Notizen als ZIP exportieren (Kapitel 8, „Alles exportieren“).', 'In addition you can export all notes as ZIP at any time under <b>Menu, About backsAIde and export</b> (chapter 8, “export everything”).'))
         return s
@@ -418,6 +421,8 @@ def lade(sprache):
                 t('Vor jedem Start prüft die Startdatei im schreibgeschützten Ordner ' + k('system') + ' die Signatur. Ein verändertes Programm startet nie.', 'Before every start the start file in the read-only folder ' + k('system') + ' checks the signature. A changed program never starts.'),
                 t('Startet eine neue Version dreimal nicht, kehrt backsAIde von selbst zur vorherigen zurück.', 'If a new version fails to start three times, backsAIde goes back to the previous one by itself.'),
                 t('Nach dem Update ist der Server gesperrt, bis sich ein Admin anmeldet (wie nach jedem Neustart).', 'After the update the server is locked until an admin signs in (as after every restart).'))
+        s += M.was_ist_neu()
+        s += M.auto_update('NAS')
         s += h2(t('Node.js-Abbild', 'Node.js image'))
         s += p(t('Der Container nutzt das offizielle Abbild ' + k('node:22-bookworm-slim') + '. Sicherheitsupdates dafür holst du in der Docker-Oberfläche: Abbild aktualisieren („Pull“) und das Projekt neu erstellen. Deine Daten bleiben im Ordner ' + k('daten') + ', das backsAIde-Update im Ordner ' + k('programm') + '.',
                  'The container uses the official image ' + k('node:22-bookworm-slim') + '. You get its security updates in the Docker interface: update the image (“pull”) and recreate the project. Your data stays in the folder ' + k('daten') + ', the backsAIde update in the folder ' + k('programm') + '.'))
@@ -494,7 +499,7 @@ def lade(sprache):
     def kapitel(pf):
         if NEU:
             return [
-                (t('Einleitung', 'Introduction'), kap_einleitung(pf)),
+                (t('Einleitung', 'Introduction'), kap_einleitung(pf) + M.neu_830('NAS')),
                 (t('Begriffe einfach erklärt', 'Terms explained simply'), kap_begriffe(pf)),
                 (t('Vorbereitung', 'Preparation'), kap_vorbereitung(pf)),
                 (t('Installation: ', 'Installation: ') + PLATTFORMEN[pf]['titel'], kap_installation(pf)),

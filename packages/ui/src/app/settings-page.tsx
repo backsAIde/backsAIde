@@ -1,6 +1,7 @@
 import { mod } from './modules.js';
 import { PersonalModules } from './modules-panel.js';
 import { cleanLang, locale, t, tl, ts } from '../i18n.js';
+import { branded } from './brand.js';
 import { useEffect, useState } from 'preact/hooks';
 import { api, nativeBridge } from '../api.js';
 import { Hint, Tabs, useConfirm, type Say } from '../common.js';
@@ -108,7 +109,7 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
           {ACCENTS.map((c) => <button key={c.value} class={`sw sw-${c.value.slice(1).toLowerCase()} ${a.accent === c.value ? 'on' : ''}`} title={t(c.name)} aria-label={t(c.name)} aria-pressed={a.accent === c.value} onClick={() => set({ accent: c.value })} />)}
           <input type="color" aria-label={t('Eigene Farbe')} value={custom} onChange={(e) => set({ accent: e.currentTarget.value })} />
         </div>
-        <p class="tiny muted" role="status">{t('Kontrast der gewählten Farbe auf Hell {l}:1, auf Dunkel {d}:1.', { l: ratio(light), d: ratio(dark) })} {light < 4.5 || dark < 4.5 ? t('Unter 4,5:1 hellt backsAIde die Farbe für Text und Knöpfe so weit auf oder dunkelt sie ab, dass sie lesbar bleibt.') : t('Gut lesbar.')}</p>
+        <p class="tiny muted" role="status">{t('Kontrast der gewählten Farbe auf Hell {l}:1, auf Dunkel {d}:1.', { l: ratio(light), d: ratio(dark) })} {light < 4.5 || dark < 4.5 ? branded(t('Unter 4,5:1 hellt backsAIde die Farbe für Text und Knöpfe so weit auf oder dunkelt sie ab, dass sie lesbar bleibt.')) : t('Gut lesbar.')}</p>
       </div>
       <div class="field"><span id="lbl-font">{t('Schrift der Notizen')}</span>
         <div class="seg" role="group" aria-labelledby="lbl-font">{(['serif', 'sans', 'mono'] as const).map((f) => <button key={f} class={a.noteFont === f ? 'on' : ''} aria-pressed={a.noteFont === f} onClick={() => set({ noteFont: f })}>{{ serif: t('Mit Serifen'), sans: t('Serifenlos'), mono: t('Schreibmaschine') }[f]}</button>)}</div></div>

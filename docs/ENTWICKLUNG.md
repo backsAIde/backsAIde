@@ -1384,4 +1384,32 @@ Plan 43, Punkt 13. Code: `packages/server/src/zustand/` (`center.ts`, `targets.t
 - **Statusadresse:** `GET /v3/status/<token>` oder (empfohlen, das Token landet sonst in Proxy-Protokollen) `GET /v3/status` mit Bearer, öffentlich (vor der Anmeldung), 30 Abfragen pro Minute und Absender, sonst 429 (`SenderWindow`, höchstens 5000 Absender; voll: abgelaufene Fenster gehen, ein noch zählender Absender wird nie zurückgesetzt, ein neuer wartet). Token: 32 Zufallsbyte base64url, gespeichert nur als SHA-256 in `kv.status_token`, Vergleich mit `timingSafeEqual`; ohne Token oder falsch: 404. Antwort nur `{status, checks:[{name, state}]}`, 503 bei `critical`. Der Wortlaut ist so gewählt, dass „ok“ nur bei `status: "ok"` vorkommt (Schlüsselwort-Monitor in Uptime Kuma).
 - **Rechte:** alle Routen `admin` + `noClaude` (Claude-Schlüssel 403); Reserveschlüssel kommen ohnehin nur an Routen mit `reserve: true`; Änderungen `browserOnly`; Ordner zusätzlich `owner`. Aufbewahrung bleibt `POST /v2/backup/config` (Besitzer).
 - **Updates und Node.js:** Das Manifest kann `minNode` tragen. Signiert wird es mit einer zweiten Signatur `sig2` über `backsaide-release:v2\n<version>\n<sha256>\n<size>\nnode>=<minNode>`; `sig` (v1) bleibt unverändert, damit ältere Server und die Startprogramme (`verify-release.cjs`, `nas-start.cjs`, nur v1) das Manifest weiter annehmen. `parseManifest` verlangt `minNode` und `sig2` zusammen. `verifyRelease` prüft `sig2` und wirft `NodeTooOldError`, wenn das laufende Node.js älter ist; `createUpdateControl.status()` liest `minNode` schon bei der Suche und meldet `nodeTooOld`, `apply()` lehnt vor dem Herunterladen ab. `scripts/sign-release.mjs` nimmt `--min-node x.y.z` oder sonst `engines.node` aus `package.json` (`>=22.13` wird `22.13.0`). Grenze: Wer auf dem Weg `minNode` und `sig2` entfernt, macht daraus ein v1-Manifest; der Server installiert es dann, das neue Programm startet auf zu altem Node.js nicht und der Start-Wrapper kehrt nach drei Fehlstarts zur alten Version zurück (Verfügbarkeit, keine Sicherheitslücke: das Programm selbst ist weiter signiert).
+- **Lebenszeichen und Alarm (seit 8.3):** `zustand/lebenszeichen.ts`, `Zustand.lebenszeichen`. Standard aus. Nur der Besitzer im Browser (`GET/PUT/DELETE /v3/admin/zustand/lebenszeichen`, `POST …/test`; `owner` + `admin` + `noClaude`, Änderungen `browserOnly`). Speichern nur mit `consent: true` (sonst 400 `consent_required`, nichts gespeichert, nichts gesendet). Datei `lebenszeichen.json` im Datenordner (0600, `{kind, url, consentAt}`), unverschlüsselt, weil das Lebenszeichen auch beim gesperrten Server läuft; nicht in der Sicherung. Die Adresse ist das Geheimnis des Monitors: nie im Protokoll, an die Seite nur maskiert (`maskUrl`: Host und letzte 4 Zeichen). `checkUrl`: https, http nur wenn alle Adressen des Hosts privat sind (`privateAddress` aus `mail/service.ts`), bei http wird bei jedem Senden neu aufgelöst und an die geprüfte Adresse verbunden; keine Zugangsdaten in der Adresse, höchstens 500 Zeichen. Senden (`realSend`): 10 s, keine Weiterleitung (3xx ist Fehler `http_302`), Antwort wird nicht gelesen. Healthchecks: `GET <url>`, Alarm `POST <url>/fail` mit Text; Uptime Kuma: `?status=up&msg=OK&ping=`, Alarm `status=down&msg=<Text>`. Lebenszeichen beim Start und alle 5 Minuten (`unref`). Alarme (höchstens einer je Art und Stunde, Zeiten in `kv.lebenszeichen`): `signins` (Zähler der Drossel stieg in etwa 10 Minuten um 10 oder Prüfung rot), `critical` (rote Prüfungen mit Namen, nach jeder Prüfrunde), `update` (`createUpdateControl({ onFailure })` in `cli.ts`, nicht bei `NodeTooOldError`), `crash` (`kv.running` steht beim Start noch auf 1; gelöscht in `stop()` und bei `exit` mit Code 0). Texte ohne Namen, IP-Adressen und Inhalte. Tests: `packages/server/test/lebenszeichen-8.3.test.ts`.
 - **Tests:** `packages/server/test/zustand-7.5.test.ts`, Browser: `packages/ui/e2e/zustand-7.5.spec.ts`.
+
+## 31. Neu in 8.3.0: Heimnetz, Systemteile, automatisches Update, Lebenszeichen, „Was ist neu“
+
+Ausführlich in `docs/versionen/8.3.0.md`. Kurz zum Wiederfinden:
+
+- **Heimnetz fürs Cockpit:** `User.heimnetz` (`users/directory.ts`), Route `PUT /v3/admin/users/<id>/heimnetz`
+  (Besitzer, Browser), `TerminalService.syncHeimnetz`/`reconcileHeimnetz` (einmal je Serverlauf vor der ersten
+  Sitzung), `launch.ts` `setHomeNetwork` → Helfer `backsaide-term lan-sync <bsu> an|aus` (Markierung
+  `/var/lib/backsaide-term/heimnetz/<bsu>`, nft-Satz `lan_uids`), beim Sitzungsstart `IPAddressAllow` für die privaten
+  Netze. In `agents.nft` steht `fib daddr type local reject` vor den Heimnetz-Regeln: eigene Adressen der Maschine
+  bleiben immer zu. Notschalter `/etc/backsaide/heimnetz-aus`. Test: `heimnetz-8.3.test.ts`; Netzverhalten nur auf
+  echtem Linux (Protokoll im Plan).
+- **Systemteile:** `deploy/linux` steckt im Programm (`build-server.mjs` → `__BSA_COCKPIT_FILES__`,
+  `update/cockpit-files.ts`, Befehl `export-cockpit`). Eingespielt nur durch den Admin mit `sudo backsaide-systemteile`
+  (`installer/pi/modules/backsaide2/files/backsaide-systemteile.sh`), nie durch den Server. Stand in
+  `/usr/local/lib/backsaide2/cockpit-version` (auch aus `VERSION` im Paketordner `agenten-cockpit`), Prüfung
+  `systemteile` in `zustand/center.ts` (`systemteileCheck`).
+- **Automatisches Update:** `update/auto.ts` (`AutoUpdate`, hängt an `UpdateControl.auto`), Routen `/v2/update/auto`,
+  Datei `meta/auto-update.json`. Runde alle 15 min; Bedingungen siehe Kommentar; Sicherung vorher über
+  `Zustand.backupBeforeUpdate`. `status()` liefert `publishedAt`. Fehlerklasse `IntegrityError` in `update/update.ts`.
+- **Lebenszeichen und Alarm:** `zustand/lebenszeichen.ts` (siehe Abschnitt 30).
+- **„Was ist neu“:** Texte `docs/neuigkeiten/<Version>.json` (nur Klartext, `de`/`en`, `kind`), eingebettet von
+  `scripts/embed-neuigkeiten.mjs` in `neuigkeiten.generated.ts` (läuft in `npm run build:ui`), Logik `neuigkeiten.ts`,
+  `User.neuigkeiten`. Bei jeder Version eine neue Datei anlegen.
+- **Beenden:** `cli.ts` `stop` (keine neuen Verbindungen, 15 s trennen, 60 s Exit 1). Test `shutdown-8.3.test.ts` nur
+  unter Linux mit gebautem Programm.
+- **Name:** `ui/app/brand.tsx` `Name`, `branded(text)` für übersetzte Texte mit „backsAIde“ (Schlüssel bleiben gleich).

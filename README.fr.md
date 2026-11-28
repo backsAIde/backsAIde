@@ -10,6 +10,29 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>8.3.0</b> (28.11.2026) : réseau domestique pour le cockpit, mise à jour automatique, signal de vie, « Was ist neu »</summary>
+
+- Redémarrage sans blocage : le serveur s'arrête désormais en quelques secondes, même si un navigateur ou l'application
+  est connecté (jusqu'ici jusqu'à 90 secondes).
+- Nouveau : « Was ist neu » (What's new). Après chaque mise à jour, chaque personne voit une fois ce qui a changé,
+  indiqué comme mise à jour de sécurité ou nouvelles fonctions. Plus tard sous Menü › Über (Menu › About).
+- Nouveau, facultatif et désactivé par défaut : mise à jour automatique. Seul le propriétaire l'active
+  (Einstellungen › Update, Settings › Update). Seules sont installées les mises à jour signées publiées depuis au moins
+  48 heures, la nuit entre 3 et 5 heures, après une sauvegarde récente et seulement sans session de cockpit en cours.
+- Nouveau, facultatif et désactivé par défaut : signal de vie et alarme vers un service de surveillance (Healthchecks
+  ou Uptime Kuma, aussi auto-hébergé). Si le serveur tombe en panne ou si les échecs de connexion se multiplient, le
+  propriétaire reçoit un message. À configurer sous Verwaltung › Zustand (Administration › Health).
+- Nouveau : sur demande, le cockpit des agents peut accéder au réseau domestique. Seul le propriétaire règle
+  l'interrupteur, par personne, avec un avertissement. Le serveur lui-même reste toujours bloqué, y compris via IPv6.
+- Les composants système du cockpit des agents sont désormais fournis signés dans la mise à jour. S'il y en a de
+  nouveaux, l'administration montre à l'admin la commande `sudo backsaide-systemteile` ; pour des raisons de sécurité,
+  le serveur ne les installe jamais de lui-même.
+- Le « AI » du nom backsAIde est désormais en couleur partout dans l'interface.
+- Avis de protection des données complété.
+
+</details>
+
+<details>
 <summary><b>8.2.5</b> (26.11.2026) : corrections issues de la vidéo sur téléphone, serveur plus robuste</summary>
 
 La 8.2.5 contient toutes les modifications de la 8.2.4 (la 8.2.4 n'a pas été publiée).
@@ -98,7 +121,7 @@ connus ; le code est entièrement un code propre.
 **Aucune télémétrie :** le programme n'envoie de lui-même aucune donnée au titulaire des droits ni à des tiers. Tes
 notes restent sur ton serveur.
 
-## Fonctions (état 8.2)
+## Fonctions (état 8.3)
 
 - **Plusieurs utilisateurs et coffres :** admins et membres, coffres personnels et partagés, rôles (propriétaire,
   éditeur, lecteur) et exceptions par dossier ou par note. Chaque coffre a sa propre clé ; les notes sont stockées
@@ -120,14 +143,17 @@ notes restent sur ton serveur.
   requêtes, tâches, skills et Vorgänge (journal de travail commun). Droits par coffre et par dossier. Ce que
   l'assistant lit est transmis à son fournisseur.
 - **Cockpit des agents :** Claude Code dans le navigateur et sur le téléphone, chaque personne dans son propre espace
-  isolé (Linux et Raspberry Pi).
+  isolé (Linux et Raspberry Pi). Accès au réseau domestique sur demande, activé seulement par le propriétaire, par
+  personne.
 - **Agent PC :** Claude travaille sur ton propre PC Windows et se signale à backsAIde ; des commandes seulement si tu
   les autorises sur le PC.
 - **Import et export :** import depuis Obsidian, Evernote, Notion, Joplin, Google Keep et d'autres programmes. Export
   en ZIP Markdown, Word et Excel, déménagement d'un coffre entier.
 - **Application Android :** même interface que dans le navigateur, copie hors ligne avec synchronisation ultérieure.
 - **Exploitation :** HTTPS avec Let's Encrypt ou certificat de réseau domestique, sauvegarde quotidienne,
-  restauration dans le navigateur, mises à jour signées, désinstalleurs pour toutes les plateformes.
+  restauration dans le navigateur, mises à jour signées, désinstalleurs pour toutes les plateformes, « Was ist neu »
+  après chaque mise à jour. Facultatif et désactivé par défaut : mise à jour automatique ainsi que signal de vie et
+  alarme vers un service de surveillance.
 
 ## Installation
 
@@ -143,6 +169,10 @@ manuel en PDF et le skill `backsaide-installieren`, avec lequel Claude te guide 
 | Windows comme serveur | `installer/windows-server` | |
 
 > **Remarque sur le Mac :** la version Mac n’a jamais été testée. Elle n’a jamais été installée ni utilisée sur un vrai Mac. Utilise-la seulement pour essayer et signale les problèmes dans les issues.
+
+Facultatif et désactivé par défaut : mise à jour automatique (seulement des versions signées, 48 heures d'attente, la
+nuit) et signal de vie vers un service de surveillance (Healthchecks ou Uptime Kuma). Seul le propriétaire du serveur
+active l'un ou l'autre ; le titulaire des droits ne reçoit aucune donnée à cette occasion.
 
 Depuis le code source (Node.js 22.13 ou plus récent) :
 
@@ -169,8 +199,8 @@ propre dépôt ; c'est là que pointent les liens vers le code source dans l'app
 Timo Kaepplinger utilise le nom backsAIde pour le projet original. Merci de diffuser les versions modifiées sous un
 autre nom ; cela ne limite pas les droits accordés par l'AGPL.
 
-Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi et les autres noms cités ici
-sont des marques de leurs titulaires. Ils ne sont cités qu'à titre descriptif (par exemple comme source d'import) ;
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
+Kuma et les autres noms cités ici sont des marques de leurs titulaires. Ils ne sont cités qu'à titre descriptif (par exemple comme source d'import) ;
 backsAIde n'a aucun lien avec eux.
 
 **Aucune garantie :** backsAIde est fourni gratuitement et sans garantie, dans la mesure permise par la loi (AGPL
@@ -179,7 +209,8 @@ vie, au corps ou à la santé et selon la loi allemande sur la responsabilité d
 (Produkthaftungsgesetz) reste inchangée.
 
 **Aucune promesse de support :** il n'y a pas de support garanti. Les mises à jour paraissent de façon volontaire,
-sans engagement.
+sans engagement. Cela vaut aussi pour la mise à jour automatique : c'est une commodité, et non une promesse que des
+mises à jour paraîtront ou seront exemptes d'erreurs.
 
 ## Participer et sécurité
 

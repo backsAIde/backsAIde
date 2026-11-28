@@ -10,6 +10,30 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>8.3.0</b> (28.11.2026): red doméstica para la cabina, actualización automática, señal de vida, «Was ist neu»</summary>
+
+- Reinicio sin bloqueos: el servidor se detiene ahora en segundos, aunque haya un navegador o la app conectados (hasta
+  ahora hasta 90 segundos).
+- Nuevo: «Was ist neu» (What's new). Tras cada actualización, cada persona ve una vez qué ha cambiado, marcado como
+  actualización de seguridad o como nuevas funciones. Más tarde en Menü › Über (Menu › About).
+- Nuevo, opcional y desactivado de fábrica: actualización automática. Solo el propietario la activa
+  (Einstellungen › Update, Settings › Update). Solo se instalan actualizaciones firmadas que lleven publicadas al menos
+  48 horas, de noche entre las 3 y las 5, tras una copia de seguridad reciente y solo sin ninguna sesión de cabina en
+  curso.
+- Nuevo, opcional y desactivado de fábrica: señal de vida y alarma a un servicio de supervisión (Healthchecks o Uptime
+  Kuma, también autoalojado). Si el servidor cae o se acumulan inicios de sesión fallidos, el propietario recibe un
+  mensaje. Se configura en Verwaltung › Zustand (Administration › Health).
+- Nuevo: si se desea, la cabina de agentes puede acceder a la red doméstica. Solo el propietario activa el
+  interruptor, por persona, con un aviso. El propio servidor queda siempre bloqueado, también por IPv6.
+- Los componentes del sistema de la cabina de agentes vienen ahora firmados dentro de la actualización. Si hay nuevos,
+  la administración muestra al administrador el comando `sudo backsaide-systemteile`; por seguridad, el servidor nunca
+  los instala por sí mismo.
+- La «AI» del nombre backsAIde aparece ahora en color en toda la interfaz.
+- Aviso de protección de datos ampliado.
+
+</details>
+
+<details>
 <summary><b>8.2.5</b> (26.11.2026): correcciones del vídeo en el móvil, servidor más robusto</summary>
 
 La 8.2.5 contiene todos los cambios de la 8.2.4 (la 8.2.4 no se publicó).
@@ -96,7 +120,7 @@ totalmente propio.
 **Sin telemetría:** el programa no envía por sí mismo ningún dato al titular de los derechos ni a terceros. Tus notas
 se quedan en tu servidor.
 
-## Funciones (estado 8.2)
+## Funciones (estado 8.3)
 
 - **Varios usuarios y bóvedas:** administradores y miembros, bóvedas personales y compartidas, roles (propietario,
   editor, lector) y excepciones por carpeta o nota. Cada bóveda tiene su propia clave; las notas se guardan cifradas
@@ -116,14 +140,16 @@ se quedan en tu servidor.
 - **Conexión de IA (MCP):** con tu permiso, Claude u otro asistente lee y escribe notas, usa consultas, tareas, skills
   y Vorgänge (registro de trabajo común). Permisos por bóveda y carpeta. Lo que lee el asistente llega a su proveedor.
 - **Cabina de agentes:** Claude Code en el navegador y en el móvil, cada persona en su propia área aislada (Linux y
-  Raspberry Pi).
+  Raspberry Pi). Acceso a la red doméstica si se desea, activado solo por el propietario para cada persona.
 - **Agente de PC:** Claude trabaja en tu propio PC con Windows y se comunica con backsAIde; comandos solo si los
   permites en el PC.
 - **Importación y exportación:** importación desde Obsidian, Evernote, Notion, Joplin, Google Keep y otros programas.
   Exportación como ZIP de Markdown, Word y Excel, traslado de una bóveda entera.
 - **Aplicación Android:** la misma interfaz que en el navegador, copia sin conexión con sincronización posterior.
 - **Funcionamiento:** HTTPS con Let's Encrypt o certificado de red doméstica, copia de seguridad diaria,
-  restauración en el navegador, actualizaciones firmadas, desinstaladores para todas las plataformas.
+  restauración en el navegador, actualizaciones firmadas, desinstaladores para todas las plataformas, «Was ist neu»
+  tras cada actualización. Opcional y desactivado de fábrica: actualización automática y señal de vida y alarma a un
+  servicio de supervisión.
 
 ## Instalación
 
@@ -139,6 +165,10 @@ el skill `backsaide-installieren`, con el que Claude te guía por la instalació
 | Windows como servidor | `installer/windows-server` | |
 
 > **Nota sobre el Mac:** la versión para Mac no se ha probado en absoluto. Nunca se ha instalado ni usado en un Mac real. Úsala solo para probar y comunica los problemas en los issues.
+
+Opcional y desactivado de fábrica: actualización automática (solo versiones firmadas, 48 horas de espera, de noche) y
+señal de vida a un servicio de supervisión (Healthchecks o Uptime Kuma). Ambas cosas solo las activa el propietario del
+servidor; el titular de los derechos no recibe ningún dato con ello.
 
 Desde el código fuente (Node.js 22.13 o más reciente):
 
@@ -165,8 +195,8 @@ propio repositorio; a él apuntan los enlaces al código fuente en la aplicació
 Timo Kaepplinger usa el nombre backsAIde para el proyecto original. Por favor, distribuye las versiones modificadas con
 otro nombre; esto no limita los derechos que otorga la AGPL.
 
-Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi y otros nombres citados aquí
-son marcas de sus titulares. Solo se mencionan de forma descriptiva (por ejemplo como fuente de importación);
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
+Kuma y otros nombres citados aquí son marcas de sus titulares. Solo se mencionan de forma descriptiva (por ejemplo como fuente de importación);
 backsAIde no tiene ninguna relación con ellos.
 
 **Sin garantía:** backsAIde se ofrece de forma gratuita y sin garantía, en la medida en que la ley lo permita (AGPL
@@ -174,7 +204,8 @@ secciones 15 y 16). La responsabilidad legal por dolo y negligencia grave, por d
 y según la ley alemana de responsabilidad por productos defectuosos (Produkthaftungsgesetz) no se ve afectada.
 
 **Sin promesa de soporte:** no hay soporte garantizado. Las actualizaciones se publican de forma voluntaria, sin
-compromiso.
+compromiso. Esto vale también para la actualización automática: es una comodidad, no una promesa de que se publiquen
+actualizaciones ni de que estén libres de errores.
 
 ## Participar y seguridad
 

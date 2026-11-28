@@ -10,6 +10,7 @@ import { BackupError, RESTORE_MAX_BYTES, answerOffer, backupBusy, backupFileName
 import { clientAddress, isSecure } from '../../netinfo.js';
 import { requestContext } from '../../reqctx.js';
 import type { UpdateControl } from '../../update/control.js';
+import { AutoUpdateError } from '../../update/auto.js';
 import { MAX_UPLOAD_BYTES, runWebImport } from '../../webimport.js';
 import { MAX_SKILL_UPLOAD, runSkillImport } from '../../skills/importer.js';
 import { SkillError, cleanFolder } from '../../skills/skillmd.js';
@@ -186,6 +187,26 @@ export function v2Routes(env: V2Env): Route[] {
     {
       method: 'GET', path: '/v2/update', noClaude: true,
       run: async ({ res }) => json(res, 200, env.updater ? await env.updater.status() : { enabled: false, current: VERSION, available: null, restartsItself: false, pending: null }),
+    },
+    {
+      // 8.3.0: the automatic update; only the owner sees and switches it, switching on only with consent, in the browser.
+      method: 'GET', path: '/v2/update/auto', noClaude: true, owner: true,
+      run: async ({ res }) => json(res, 200, env.updater?.auto ? await env.updater.auto.state() : { an: false, consentAt: null, possible: false, last: null }),
+    },
+    {
+      method: 'PUT', path: '/v2/update/auto', noClaude: true, owner: true, browserOnly: true,
+      run: async ({ req, res }) => {
+        if (!env.updater?.auto) throw new HttpError(409, 'not_possible');
+        const b = await readJson(req);
+        if (!isObj(b) || typeof b.an !== 'boolean') throw new HttpError(400, 'bad_request', { field: 'an' });
+        try {
+          await env.updater.auto.set(b.an, b.einverstanden === true);
+        } catch (e) {
+          if (e instanceof AutoUpdateError) throw new HttpError(e.message === 'consent_required' ? 400 : 409, e.message);
+          throw e;
+        }
+        json(res, 200, await env.updater.auto.state());
+      },
     },
     {
       method: 'POST', path: '/v2/update/apply', noClaude: true, admin: true,

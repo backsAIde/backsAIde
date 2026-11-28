@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.js';
 import { useConfirm, type Say } from '../common.js';
 import { locale, t } from '../i18n.js';
+import { branded } from '../app/brand.js';
 import { inApp } from '../native.js';
 import { shortTime } from './Vorgaenge.js';
 
@@ -104,7 +105,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
     void loadList();
   }, [acc, folder, page]);
 
-  if (inApp()) return <p class="muted pad">{t('E-Mail gibt es im Browser: backsAIde im Browser öffnen und dort anmelden.')}</p>;
+  if (inApp()) return <p class="muted pad">{branded(t('E-Mail gibt es im Browser: backsAIde im Browser öffnen und dort anmelden.'))}</p>;
   if (accounts === null) return <p class="muted pad">{err || t('Lädt …')}</p>;
 
   const open = async (uid: number): Promise<void> => {
@@ -391,7 +392,7 @@ export function MailAccounts({ accounts, say, onChanged, onDone }: { accounts: M
     <div class="mail-accounts">
       {askEl}
       <h2>{t('Postfächer')}</h2>
-      <p class="muted">{t('Das Passwort liegt verschlüsselt auf deinem Server und wird nie wieder angezeigt. Die Mails bleiben beim Anbieter; backsAIde liest sie nur, solange du sie ansiehst.')}</p>
+      <p class="muted">{branded(t('Das Passwort liegt verschlüsselt auf deinem Server und wird nie wieder angezeigt. Die Mails bleiben beim Anbieter; backsAIde liest sie nur, solange du sie ansiehst.'))}</p>
       {accounts.map((a) => (
         <div key={a.id} class="mail-acc-row">
           <div>

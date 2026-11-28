@@ -8,6 +8,29 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>8.3.0</b> (28.11.2026): home network for the cockpit, automatic update, heartbeat, "What's new"</summary>
+
+- Restart without hanging: the server now shuts down within seconds, even while a browser or the app is connected
+  (until now up to 90 seconds).
+- New: "What's new". After every update each person sees once what has changed, marked as a security update or as new
+  features. Later under Menu › About.
+- New, optional and off by default: automatic update. Only the owner switches it on (Settings › Update). Only signed
+  updates that have been published for at least 48 hours are installed, at night between 3 and 5 a.m., after a fresh
+  backup and only while no cockpit session is running.
+- New, optional and off by default: heartbeat and alarm to a monitoring service (Healthchecks or Uptime Kuma, also
+  self-hosted). If the server goes down or failed sign-ins pile up, the owner gets a message. Set it up under
+  Administration › Health.
+- New: on request, the agent cockpit can reach the home network. Only the owner sets the switch, for each person, with
+  a warning. The server itself always stays blocked, also over IPv6.
+- The system parts of the agent cockpit now come signed inside the update. When new ones are available, the
+  administration shows the admin the command `sudo backsaide-systemteile`; for security reasons the server never
+  installs them on its own.
+- The "AI" in the name backsAIde is now coloured everywhere in the interface.
+- Privacy notice extended.
+
+</details>
+
+<details>
 <summary><b>8.2.5</b> (26.11.2026): fixes from the phone video, sturdier server</summary>
 
 8.2.5 contains all changes of 8.2.4 (8.2.4 was not published).
@@ -90,7 +113,7 @@ same note at the same time. The interface follows well-known notes programs; the
 **No telemetry:** The program does not send any data on its own to the rights holder or to third parties. Your notes
 stay on your server.
 
-## Features (as of 8.2)
+## Features (as of 8.3)
 
 - **Several users and vaults:** admins and members, personal and shared vaults, roles (owner, editor, reader) and
   exceptions for each folder or note. Every vault has its own key; notes are stored encrypted on disk.
@@ -109,14 +132,15 @@ stay on your server.
   tasks, skills and Vorgänge (shared work log). Rights for each vault and folder. What the assistant reads goes to its
   provider.
 - **Agent cockpit:** Claude Code in the browser and on the phone, each person in their own isolated area (Linux and
-  Raspberry Pi).
+  Raspberry Pi). Access to the home network on request, enabled only by the owner for each person.
 - **Computer agent:** Claude works on your own Windows PC and reports to backsAIde; commands only if you allow them on
   the PC.
 - **Import and export:** import from Obsidian, Evernote, Notion, Joplin, Google Keep and other programs. Export as
   Markdown ZIP, Word and Excel, moving a whole vault.
 - **Android app:** same interface as in the browser, offline copy with later sync.
 - **Operation:** HTTPS with Let's Encrypt or a home network certificate, daily backup, restore in the browser, signed
-  updates, uninstallers for all platforms.
+  updates, uninstallers for all platforms, "What's new" after every update. Optional and off by default: automatic
+  update as well as heartbeat and alarm to a monitoring service.
 
 ## Installation
 
@@ -132,6 +156,10 @@ PDF and the skill `backsaide-installieren`, with which Claude guides you through
 | Windows as server | `installer/windows-server` | |
 
 > **Note on the Mac:** The Mac version is completely untested. It has never been installed or used on a real Mac. Use it only to try it out, and please report problems in the issues.
+
+Optional and off by default: automatic update (only signed releases, 48 hours waiting time, at night) and heartbeat to
+a monitoring service (Healthchecks or Uptime Kuma). Only the owner of the server switches either of them on; the rights
+holder receives no data from this.
 
 From the source code (Node.js 22.13 or newer):
 
@@ -158,8 +186,8 @@ the app and on the page `/download` point there.
 Timo Kaepplinger uses the name backsAIde for the original project. Please share changed versions under a different
 name; this does not limit the rights under the AGPL.
 
-Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi and other names mentioned here
-are trademarks of their owners. They are only named in a descriptive way (for example as an import source); backsAIde
+Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
+Kuma and other names mentioned here are trademarks of their owners. They are only named in a descriptive way (for example as an import source); backsAIde
 is not connected with them.
 
 **No warranty:** backsAIde is provided free of charge and without warranty, as far as the law allows (AGPL sections 15
@@ -167,6 +195,8 @@ and 16). Statutory liability for intent and gross negligence, for injury to life
 Product Liability Act (Produkthaftungsgesetz) remains unaffected.
 
 **No support promise:** There is no promised support. Updates are released voluntarily, without any commitment.
+This also applies to the automatic update: it is a convenience, not a promise that updates will be released or will be
+free of errors.
 
 ## Contributing and security
 

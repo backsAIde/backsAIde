@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { clientAddress } from '../../netinfo.js';
 import { senderOf } from '../../throttle.js';
 import { TargetError, ZustandError } from '../../zustand/center.js';
+import { LzError } from '../../zustand/lebenszeichen.js';
 import type { Call, Route } from './router.js';
 import { HttpError, json, readObject } from './util.js';
 
@@ -62,6 +63,7 @@ function refusal(e: unknown): never {
     throw new HttpError(status, e.code);
   }
   if (e instanceof TargetError) throw new HttpError(400, `target_${e.code}`);
+  if (e instanceof LzError) throw new HttpError(e.code === 'rate' ? 429 : e.code === 'not_set' ? 409 : 400, e.code);
   throw e;
 }
 
@@ -137,6 +139,43 @@ export function zustandRoutes(): Route[] {
       run: async (c) => {
         await c.service.zustand.revokeStatusToken();
         json(c.res, 200, { enabled: false });
+      },
+    },
+    // 8.3.0: heartbeat and alerts to an outside monitor. The owner only (it sends data out of the server), in the
+    // browser; the address is shown masked after saving.
+    {
+      method: 'GET', path: '/v3/admin/zustand/lebenszeichen', owner: true, admin: true, noClaude: true, device: 'none',
+      run: async (c) => json(c.res, 200, await c.service.zustand.lebenszeichen.info()),
+    },
+    {
+      method: 'PUT', path: '/v3/admin/zustand/lebenszeichen', owner: true, admin: true, noClaude: true, browserOnly: true, device: 'none',
+      run: async (c) => {
+        const b = await readObject(c.req);
+        try {
+          await c.service.zustand.lebenszeichen.configure({ kind: b.kind, url: b.url, consent: b.consent });
+        } catch (e) {
+          refusal(e);
+        }
+        json(c.res, 200, await c.service.zustand.lebenszeichen.info());
+      },
+    },
+    {
+      method: 'DELETE', path: '/v3/admin/zustand/lebenszeichen', owner: true, admin: true, noClaude: true, browserOnly: true, device: 'none',
+      run: async (c) => {
+        await c.service.zustand.lebenszeichen.disable();
+        json(c.res, 200, await c.service.zustand.lebenszeichen.info());
+      },
+    },
+    {
+      method: 'POST', path: '/v3/admin/zustand/lebenszeichen/test', owner: true, admin: true, noClaude: true, browserOnly: true, device: 'none',
+      run: async (c) => {
+        let r: { ok: boolean; error: string | null } = { ok: false, error: null };
+        try {
+          r = await c.service.zustand.lebenszeichen.test();
+        } catch (e) {
+          refusal(e);
+        }
+        json(c.res, 200, { ...r, ...(await c.service.zustand.lebenszeichen.info()) });
       },
     },
     // The status address: in the path (for monitors that cannot send headers) or as a bearer token on /v3/status.

@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { NEUIGKEITEN } from '../src/neuigkeiten.generated.js';
+import { NEWS_BASELINE, compareVersions, unseenNews, type NewsEntry } from '../src/neuigkeiten.js';
+import { VERSION } from '../src/version.generated.js';
+import { boot } from './support/collab-boot.js';
+
+/**
+ * 8.3.0: "Was ist neu". Every person sees the notes of each version newer than the one they confirmed, once; new people
+ * see nothing older than their creation; people from before 8.3.0 (no stored value) see everything after 8.2.5. The
+ * state lives with the user on the server; Claude keys can neither read nor mark it.
+ */
+
+const note = (version: string, kind: NewsEntry['kind'] = ['features']): NewsEntry => ({ version, date: '2026-11-28', kind, de: [`Neu in ${version}`], en: [`New in ${version}`] });
+const NOTES = [note('8.3.0', ['features', 'security']), note('8.4.0'), note('8.5.0', ['security']), note('9.0.0')];
+
+type Item = { version: string; kind: string[]; items: string[] };
+const unseenOf = (body: Record<string, unknown>): Item[] => body.unseen as Item[];
+
+test('versions compare numerically, not as text', () => {
+  assert.ok(compareVersions('8.10.0', '8.9.9') > 0);
+  assert.equal(compareVersions('8.3.0', '8.3.0'), 0);
+  assert.ok(compareVersions('8.2.5', '8.3.0') < 0);
+  // Missing value: everything after the baseline, nothing newer than the running version.
+  assert.deepEqual(unseenNews(NOTES, undefined, '8.4.0', 'de').map((e) => e.version), ['8.4.0', '8.3.0']);
+  assert.equal(NEWS_BASELINE, '8.2.5');
+});
+
+test('the embedded notes match docs/neuigkeiten (npm run build:ui embeds them)', async () => {
+  const dir = new URL('../../../docs/neuigkeiten/', import.meta.url);
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.json'));
+  assert.equal(NEUIGKEITEN.length, files.length);
+  for (const f of files) {
+    const e = JSON.parse(await readFile(new URL(f, dir), 'utf8')) as NewsEntry;
+    assert.deepEqual(NEUIGKEITEN.find((x) => x.version === e.version), { version: e.version, date: e.date, kind: e.kind, de: e.de, en: e.en });
+  }
+  const v830 = NEUIGKEITEN.find((x) => x.version === '8.3.0');
+  assert.deepEqual(v830?.kind, ['features', 'security']);
+  assert.equal(v830?.de.length, v830?.en.length);
+});
+
+test('new person sees nothing, old person sees the current version once, skipped versions newest first, de/en, Claude refused', async () => {
+  const b = await boot();
+  try {
+    b.service.users.news = { current: '8.3.0', notes: NOTES };
+    // A person created now starts at the running version: nothing old.
+    const fresh = await b.member('Neu');
+    assert.equal(b.service.users.user(fresh.userId)?.neuigkeiten, '8.3.0');
+    const r0 = await b.call(fresh, 'GET', '/v3/me/neuigkeiten');
+    assert.equal(r0.status, 200);
+    assert.equal(r0.body.current, '8.3.0');
+    assert.deepEqual(r0.body.unseen, []);
+
+    // A person from 8.2.x has no value: they see 8.3.0 once (not newer notes than the running version).
+    const old = await b.member('Alt');
+    await b.service.users.directory.update((s) => {
+      const u = s.users.find((x) => x.id === old.userId);
+      if (u) delete u.neuigkeiten;
+    });
+    const r1 = await b.call(old, 'GET', '/v3/me/neuigkeiten?lang=de');
+    assert.deepEqual(unseenOf(r1.body), [{ version: '8.3.0', date: '2026-11-28', kind: ['features', 'security'], items: ['Neu in 8.3.0'] }]);
+    assert.equal((await b.call(old, 'GET', '/v3/me/neuigkeiten')).status, 200, 'shown again until confirmed');
+    assert.equal(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten')).body).length, 1);
+    const seen = await b.call(old, 'POST', '/v3/me/neuigkeiten/gesehen');
+    assert.equal(seen.status, 200);
+    assert.equal(b.service.users.user(old.userId)?.neuigkeiten, '8.3.0');
+    assert.deepEqual(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten')).body), []);
+
+    // Update to 9.0.0 with 8.4.0 and 8.5.0 skipped: all three, newest first, in one answer; English on request.
+    b.service.users.news = { current: '9.0.0', notes: NOTES };
+    const r2 = await b.call(old, 'GET', '/v3/me/neuigkeiten?lang=en');
+    assert.deepEqual(unseenOf(r2.body).map((e) => e.version), ['9.0.0', '8.5.0', '8.4.0']);
+    assert.deepEqual(unseenOf(r2.body).map((e) => e.items[0]), ['New in 9.0.0', 'New in 8.5.0', 'New in 8.4.0']);
+    assert.deepEqual(unseenOf(r2.body)[1]?.kind, ['security']);
+    // Installed language files (here French) get English; the person's own setting counts without ?lang=.
+    assert.equal(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten?lang=fr')).body)[0]?.items[0], 'New in 9.0.0');
+    await b.service.users.setSettings(old.userId, { language: 'en' });
+    assert.equal(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten')).body)[0]?.items[0], 'New in 9.0.0');
+    await b.service.users.setSettings(old.userId, { language: 'de' });
+    assert.equal(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten')).body)[0]?.items[0], 'Neu in 9.0.0');
+    // The fresh person also sees the three versions after theirs, and confirming one person leaves the other alone.
+    assert.equal((await b.call(old, 'POST', '/v3/me/neuigkeiten/gesehen')).status, 200);
+    assert.deepEqual(unseenOf((await b.call(fresh, 'GET', '/v3/me/neuigkeiten')).body).map((e) => e.version), ['9.0.0', '8.5.0', '8.4.0']);
+    assert.deepEqual(unseenOf((await b.call(old, 'GET', '/v3/me/neuigkeiten')).body), []);
+
+    // All notes (Menu, About): every version up to the running one, newest first.
+    const all = await b.call(fresh, 'GET', '/v3/neuigkeiten?lang=de');
+    assert.equal(all.status, 200);
+    assert.deepEqual((all.body.notes as Item[]).map((e) => e.version), ['9.0.0', '8.5.0', '8.4.0', '8.3.0']);
+
+    // A Claude key (of the owner, who has no second factor in this test): neither read nor mark.
+    const claude = await b.service.addToken('Claude', { mcp: true, userId: b.owner.userId });
+    const cc = { token: claude.token, device: '', userId: b.owner.userId };
+    const ownerSeen = b.service.users.user(b.owner.userId)?.neuigkeiten;
+    assert.equal(ownerSeen, VERSION, 'the owner of a new server starts at the version it was set up with');
+    for (const [m, p] of [['GET', '/v3/me/neuigkeiten'], ['POST', '/v3/me/neuigkeiten/gesehen'], ['GET', '/v3/neuigkeiten']] as const) {
+      const r = await b.call(cc, m, p);
+      assert.equal(r.status, 403, `${m} ${p} ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error, 'mcp_key');
+    }
+    assert.equal(b.service.users.user(b.owner.userId)?.neuigkeiten, ownerSeen, 'Claude marked nothing');
+    // Without a key: nothing.
+    assert.equal((await b.call(null, 'GET', '/v3/me/neuigkeiten')).status, 401);
+  } finally {
+    await b.close();
+  }
+});

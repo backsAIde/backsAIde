@@ -6,6 +6,7 @@ import { VERSION } from './version.generated.js';
 import { applyUpdate, checkForUpdate, confirmUpdate } from './update/update.js';
 import { UPDATE_PUBLIC_KEY } from './update/updatekey.js';
 import { createUpdateControl } from './update/control.js';
+import { AutoUpdate } from './update/auto.js';
 import type { Server } from 'node:http';
 import { createHttpServer, setSelfTls } from './http.js';
 import { ensureSelfTls, lanAddresses, pinForPeople } from './selftls.js';
@@ -22,6 +23,11 @@ import { Service } from './service.js';
 import { loadSqlite, nodeTooOldMessage } from './storage/sqlite.js';
 import { uiHandler } from './ui.js';
 import { DEFAULT_AGENT_PORT, startAgentListener } from './ext/agentgate.js';
+
+/** 8.3.0: after this long from SIGTERM every connection is cut, even if the service is still writing. */
+const STOP_CUT_MS = 15_000;
+/** 8.3.0: the process ends at the latest after this long (exit code 1), before systemd kills it after 90 s. */
+const STOP_LIMIT_MS = 60_000;
 
 /**
  * Command line entry.
@@ -58,6 +64,12 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<void
     return;
   }
   if (cmd === 'update') return updateCommand(argv.slice(1), env);
+  if (cmd === 'export-cockpit') {
+    // 8.3.0: only for the admin command backsaide-systemteile, on a checked copy of this program.
+    const { exportCockpit } = await import('./update/cockpit-files.js');
+    process.exitCode = await exportCockpit(argv.slice(1));
+    return;
+  }
   if (cmd === 'rechner') {
     // 7.3: the Rechner-Agent on the person's own computer (Claude Code of the cockpit runs there).
     const { rechnerCommand, isPtyNoise } = await import('./rechner/agent.js');
@@ -266,7 +278,7 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
     // Once a day: a new address of this computer or the coming end makes a new certificate (same key), picked up by watchTls.
     setInterval(() => void ensureSelfTls(dataDir, env.BSA_SELF_TLS_NAMES ?? '').then((t) => setSelfTls({ ...t, lan: lanAddresses(env.BSA_SELF_TLS_NAMES ?? "") })).catch((e: unknown) => console.error(`own certificate not renewed: ${e instanceof Error ? e.message : String(e)}`)), 24 * 3600 * 1000).unref();
   }
-  const server: Server = createHttpServer(service, async (req, res, session, url) => (await mcp(req, res, session, url)) || (await download(req, res, session, url)) || (await legal(req, res, session, url)) || ui(req, res, session, url), tlsFiles ? loadTls(tlsFiles) : undefined, createUpdateControl({
+  const updater = createUpdateControl({
     current: VERSION,
     publicKeyPem: UPDATE_PUBLIC_KEY,
     programFile: env.BSA_PROGRAM_FILE ?? process.argv[1] ?? '',
@@ -276,7 +288,13 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
     restart: () => {
       if (env.BSA_RESTART_AFTER_UPDATE === '1') process.exit(0);
     },
-  }));
+    // 8.3.0: a failed update is an alert to the outside monitor (when the owner set one up).
+    onFailure: (signature) => void service.zustand.lebenszeichen.alarm('update', signature ? 'backsAIde: Update abgelehnt, Signatur oder Prüfsumme stimmt nicht' : 'backsAIde: Update fehlgeschlagen').catch(() => undefined),
+  });
+  // 8.3.0: the automatic update (owner's switch with consent, off by default; see update/auto.ts).
+  updater.auto = new AutoUpdate({ control: updater, file: join(dataDir, 'meta', 'auto-update.json'), busy: () => service.ext.terminal.serverSessions() > 0, backup: () => service.zustand.backupBeforeUpdate(), log: (m) => console.log(m) });
+  updater.auto.start();
+  const server: Server = createHttpServer(service, async (req, res, session, url) => (await mcp(req, res, session, url)) || (await download(req, res, session, url)) || (await legal(req, res, session, url)) || ui(req, res, session, url), tlsFiles ? loadTls(tlsFiles) : undefined, updater);
   if (tlsFiles) watchTls(server as HttpsServer, tlsFiles, (m) => console.error(m));
   // 7.5.0: daily backup by the server itself (written only between two writes, checked after writing, copied to the
   // second place), the self-monitoring every 10 minutes and the status address (zustand/center.ts).
@@ -298,7 +316,25 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   if (!first && !setup) console.log('The server stays locked until a client connects with a valid token.');
   // A started update counts as good after one healthy minute; otherwise the start wrapper goes back to the old program.
   setTimeout(() => void confirmUpdate(join(dataDir, 'meta')).catch(() => undefined), 60_000).unref();
-  const stop = (): void => void service.close().finally(() => server.close(() => process.exit(0)));
+  // 8.3.0: open live streams (/v2/events, heartbeat every 25 s) never end by themselves, so server.close() alone waited
+  // until systemd killed the process. Now: no new connections, idle ones go at once; the service writes everything;
+  // then every connection is cut and the process ends. Busy connections are cut after 15 s at the latest; the process
+  // waits for the service to finish writing, but ends after 60 s with exit code 1 (counted as an unclean stop). A
+  // second signal does not start a second shutdown.
+  let stopping = false;
+  const stop = (): void => {
+    if (stopping) return;
+    stopping = true;
+    setTimeout(() => server.closeAllConnections(), STOP_CUT_MS).unref();
+    setTimeout(() => process.exit(1), STOP_LIMIT_MS).unref();
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    server.closeIdleConnections();
+    void service.close().finally(async () => {
+      server.closeAllConnections();
+      await closed;
+      process.exit(0);
+    });
+  };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

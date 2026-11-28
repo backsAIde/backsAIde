@@ -4,6 +4,7 @@ import { Dialog } from '../common.js';
 import { TermLink } from '../ext/terminal.js';
 import { ACTIVITY_EVENT, endSession } from '../session-end.js';
 import { t } from '../i18n.js';
+import { branded } from './brand.js';
 
 /**
  * The browser's idle sign-out (7.2). After 5 minutes without typing, clicking or scrolling the page signs out; while a
@@ -134,7 +135,7 @@ export function IdleWarning({ left, onStay }: { left: number | null; onStay(): v
       <h2>{t('Gleich wirst du abgemeldet')}</h2>
       {/* 7.4.2 (UI review): a timer is not read out every second; the dialog itself announces the warning once. */}
       <p role="timer" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {t('Seit einer Weile gab es keine Eingabe. In')} <strong>{left === 1 ? t('{n} Sekunde', { n: left }) : t('{n} Sekunden', { n: left })}</strong> {t('meldet dich backsAIde zu deinem Schutz ab.')}
+        {t('Seit einer Weile gab es keine Eingabe. In')} <strong>{left === 1 ? t('{n} Sekunde', { n: left }) : t('{n} Sekunden', { n: left })}</strong> {branded(t('meldet dich backsAIde zu deinem Schutz ab.'))}
       </p>
       <p class="muted">{t('Laufende Terminals im Agenten-Cockpit bleiben danach noch 30 Minuten erhalten und kommen nach dem Anmelden zurück.')}</p>
       <div class="row">

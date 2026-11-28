@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Inhalt des backsAIde-Handbuchs 8.2.5 (Deutsch), Plattform-Teil.
+"""Inhalt des backsAIde-Handbuchs 8.3.0 (Deutsch), Plattform-Teil.
 Plattformen: PI (Raspberry Pi 4 über Windows-PC), LX (Linux-Server / Cloud), MAC (Mac als Server), MS (Windows-Server).
 Diese Datei enthält die Kapitel rund um Installation und Betrieb (Einleitung, Begriffe, Vorbereitung, Installation,
 Webserver, Heimnetz, Erste Anmeldung, Datensicherung, Updates, Entfernen, Hilfe, Rechtliches). Die Kapitel zur
@@ -7,8 +7,8 @@ Benutzung kommen aus kap_arbeiten.py (Arbeiten mit Notizen) und kap_team_claude.
 kapitel(pf) setzt alles zusammen. Grundlage ist docs/ANLEITUNG.md und das, was die Installer wirklich tun.
 inhalt_nas.py nutzt einige Kapitel und Bausteine von hier (Fassung LX) mit gezielten Ersetzungen."""
 
-VERSION = '8.2.5'
-STAND = '26.11.2026'
+VERSION = '8.3.0'
+STAND = '28.11.2026'
 COPYRIGHT = 'Copyright (C) 2026 Timo Kaepplinger, Hagenbach. Freie Software unter der AGPL-3.0-or-later.'
 
 PLATTFORMEN = {
@@ -230,6 +230,8 @@ def kap_vorbereitung(pf):
         s += feste_ip(pf)
         s += h2('Energieoptionen')
         s += p('Bei Windows 10 und 11 geht der Rechner sonst in den Energiesparmodus. Stelle unter <b>Einstellungen, System, Energie</b> den Ruhezustand auf <b>„Nie“</b>. Windows Server schläft standardmäßig nicht.')
+    if pf in ('LX', 'MAC', 'MS'):
+        s += skill_installieren(pf)
     s += h2('Zeit einplanen')
     s += p({'PI': 'Am PC etwa 15 Minuten, danach richtet sich der Pi 30 bis 60 Minuten selbst ein. Plane insgesamt gut eine Stunde ein.', 'LX': 'Etwa 20 bis 30 Minuten, mit eigenem Webserver etwas mehr.', 'MAC': 'Etwa 20 bis 30 Minuten.', 'MS': 'Etwa 20 bis 30 Minuten, mit IIS etwas mehr.'}[pf])
     return s
@@ -627,6 +629,7 @@ def kap_sicherung(pf):
     s += h2('Der Zustand deines Servers')
     s += p('Unter <b>Menü, Verwaltung, Reiter „Zustand“</b> prüft sich der Server alle 10 Minuten und bei jedem Start selbst: Sicherung (älter als 26 Stunden oder fehlgeschlagen: rot), zweiter Ort, Speicherplatz, Arbeitsspeicher, HTTPS-Zertifikat, Rechner-Agent, Fehlanmeldungen, Neustarts, der letzte Rücksicherungs-Test, die eigene Adresse (antwortet dort ein anderer backsAIde: rot), die Uhrzeit, der Datenträger' + (' und beim Raspberry Pi Temperatur und Stromversorgung (Unterspannung)' if pf == 'PI' else '') + '. Ist etwas gelb oder rot und braucht dein Eingreifen, siehst du als Admin oben einen Hinweis mit „Zustand ansehen“.')
     s += tipp('Für eine Überwachung von außen (zum Beispiel mit Uptime Kuma) erzeugst du unter Verwaltung, Zustand eine geheime <b>Statusadresse</b> („Statusadresse erzeugen“). Sie verrät nur den Gesamtzustand, keine Inhalte. Gib sie nicht in öffentliche Chats; „Neu erzeugen“ macht die alte sofort ungültig.')
+    s += lebenszeichen()
     s += h2('Auf einem neuen Server wiederherstellen')
     s += schritte('Den neuen Server ganz normal installieren (Kapitel 3).', 'Auf der Einrichtungsseite unten <b>„Stattdessen aus einer Sicherung wiederherstellen“</b> wählen.', 'Einrichtungscode, Sicherungsdatei (.bsa) und einen <b>bisherigen</b> Zugangsschlüssel eingeben (oder „Schlüsseldatei wählen“) und auf <b>„Wiederherstellen“</b> klicken.', 'Danach mit dem bisherigen Schlüssel und dem bisherigen Code aus der Authenticator-App anmelden. Notizen und Geräte-Schlüssel sind wieder da. Prüfe unter Menü, Schlüssel die Geräte: Die Sicherung bringt alle Schlüssel von damals zurück, auch solche, die du später gesperrt hast.')
     if pf == 'PI':
@@ -663,7 +666,9 @@ def kap_sicherung(pf):
 def kap_update(pf):
     s = h2('Programm-Update')
     s += p('Unter <b>Menü, Einstellungen, Reiter „Update“</b> klickst du auf <b>„Nach Update suchen“</b>. Nur dann fragt dein Server bei GitHub nach einer neueren Version. Gibt es eine, klickst du auf <b>„Jetzt installieren“</b> und bestätigst.')
-    s += ul('Installiert wird nur eine Datei mit gültiger <b>digitaler Signatur</b> des Rechteinhabers.', 'Der Server tauscht das Programm und startet neu. Deine Notizen bleiben unberührt. Danach ist er gesperrt, bis sich ein Admin anmeldet (wie nach jedem Neustart).', 'Startet das neue Programm dreimal nicht, kehrt der Dienst von selbst zur alten Version zurück.', 'Ohne Knopfdruck fragt der Server nie nach Updates.')
+    s += ul('Installiert wird nur eine Datei mit gültiger <b>digitaler Signatur</b> des Rechteinhabers.', 'Der Server tauscht das Programm und startet neu. Deine Notizen bleiben unberührt. Danach ist er gesperrt, bis sich ein Admin anmeldet (wie nach jedem Neustart).', 'Startet das neue Programm dreimal nicht, kehrt der Dienst von selbst zur alten Version zurück.', 'Ohne Knopfdruck fragt der Server nie nach Updates, außer du schaltest das automatische Update ein (unten).')
+    s += was_ist_neu()
+    s += auto_update(pf)
     s += h2('Signaturprüfung bei jedem Start')
     wo = {'PI': k('/usr/local/lib/backsaide2'), 'LX': k('/usr/local/lib/backsaide2'), 'MAC': k('/usr/local/lib/backsaide2'), 'MS': 'dem Ordner ' + k('C:\\ProgramData\\backsAIde2\\bin')}[pf]
     s += p('Vor <b>jedem Start</b> prüft ein eigenes Startprogramm des Dienstes Prüfsumme und Signatur des Programms. Das Startprogramm, die Prüfung und der öffentliche Schlüssel liegen in ' + wo + ', den nur der Administrator ändern kann. Ein verändertes Programm startet nie: Gibt es ein signiertes Vorgänger-Programm, nimmt der Dienst dieses, sonst bleibt er aus und meldet im Protokoll „no valid signature“.')
@@ -673,6 +678,8 @@ def kap_update(pf):
     if pf in ('LX', 'MAC', 'MS'):
         s += h2('Nach dem Update auf 8.2: einmal den Installer starten')
         s += p('Läuft backsAIde hinter deinem eigenen Webserver, kommt das Geheimnis zwischen Webserver und backsAIde (Kapitel 4) erst, wenn du den Installer der neuen Version noch einmal laufen lässt. Bis dahin läuft alles wie vorher, mit einer Warnung im Protokoll.')
+    if pf in ('PI', 'LX'):
+        s += systemteile(pf)
     s += h2('Rechner-Agent und Handy-App')
     s += ul('<b>Handy-App:</b> Meldet die App eine neue Version, öffne im Handy-Browser deine Adresse mit ' + k('/download') + ' und installiere die neue App über die alte. Deine Notizen bleiben erhalten.', '<b>Rechner-Agent</b> (für das Agenten-Cockpit auf deinem PC): neues Paket ' + k('backsAIde-Rechner-<Version>-windows.zip') + ' entpacken und ' + k('Installieren.vbs') + ' doppelklicken. Es ersetzt die alte Fassung, die Kopplung bleibt.')
     s += h2('Zertifikat')
@@ -821,6 +828,87 @@ def kap_zugriff_pi(pf):
 # ---------------------------------------------------------------- Zusammensetzen
 BENUTZER_MODULE = ('kap_arbeiten', 'kap_team_claude')
 
+# ---------------------------------------------------------------- 8.3.0: neue Bausteine (auch für das NAS-Handbuch)
+def neu_830(pf):
+    """Kurzer Überblick über 8.3 am Ende der Einleitung. pf 'NAS' lässt das Cockpit auf dem Server weg."""
+    s = h2('Neu in Version 8.3')
+    punkte = ['<b>„Was ist neu“:</b> Nach einem Update siehst du einmal, was sich geändert hat (Kapitel „Updates“).',
+              '<b>Automatisches Update</b> auf Wunsch, nachts und nur mit Einwilligung des Besitzers (Kapitel „Updates“).',
+              '<b>Lebenszeichen und Alarm:</b> Dein Server meldet sich bei einem Überwachungsdienst. Fällt er aus, bekommst du Bescheid (Kapitel „Datensicherung“).']
+    if pf in ('PI', 'LX'):
+        punkte += ['<b>Heimnetz für das Agenten-Cockpit:</b> Der Besitzer kann einzelnen Personen erlauben, dass Claude Geräte im Heimnetz erreicht (Kapitel „Agenten-Cockpit und Rechner-Agent“).',
+                   '<b>Systemteile des Cockpits</b> kommen mit dem Update. Eingespielt werden sie mit einem festen Befehl des Admins (Kapitel „Updates“).']
+    punkte += ['Ein Neustart des Servers dauert nur noch wenige Sekunden (vorher hing er manchmal bis zu 90 Sekunden).',
+               'Das „AI“ im Namen backsAIde ist in der Oberfläche überall farbig.']
+    s += ul(*punkte)
+    return s
+
+def was_ist_neu():
+    s = h2('„Was ist neu“ nach einem Update (seit 8.3)')
+    s += p('Nach einem Update zeigt backsAIde jeder Person beim nächsten Öffnen <b>einmal</b> ein Fenster <b>„Was ist neu“</b>. Oben steht, ob es ein <b>„Sicherheitsupdate“</b> ist, <b>„Neue Funktionen“</b> bringt oder beides. Hast du mehrere Versionen verpasst, stehen alle zusammen darin.')
+    s += ul('<b>„Verstanden“</b> schließt das Fenster. Für diese Version kommt es nicht wieder.',
+            'Später findest du die Hinweise unter <b>Menü, „Über backsAIde und Export“, „Was ist neu“</b>.',
+            'Der Server merkt sich nur, bis zu welcher Version du die Hinweise gesehen hast. Dabei geht nichts an Dritte.')
+    return s
+
+def auto_update(pf):
+    s = h2('Automatisches Update (seit 8.3)')
+    s += p('Auf Wunsch installiert dein Server Updates selbst. Ab Werk ist das <b>aus</b>. Einschalten kann es nur der <b>Besitzer des Servers</b>, im Browser.')
+    s += schritte('Öffne <b>Menü, Einstellungen, Reiter „Update“</b>, Abschnitt <b>„Automatisches Update“</b>.',
+                  'Lies den Text und setze das Häkchen <b>„Ich bin einverstanden, dass dieser Server einmal am Tag bei GitHub (USA) nach Updates fragt …“</b>. Das ist deine Einwilligung.',
+                  'Klicke auf <b>„Einschalten“</b>. Es erscheint „Automatisches Update eingeschaltet.“')
+    s += p('Danach gelten feste Regeln:')
+    s += ul('Der Server fragt <b>höchstens einmal am Tag</b> bei GitHub nach. GitHub sieht dabei die Adresse deines Servers, sonst nichts.',
+            'Installiert wird nur ein Update mit gültiger <b>Signatur</b>, das schon <b>mindestens 48 Stunden</b> veröffentlicht ist. So fällt ein fehlerhaftes Update vorher auf.',
+            'Nur <b>nachts zwischen 3 und 5 Uhr</b> (Uhrzeit des Servers) und nur, wenn gerade <b>kein Terminal im Agenten-Cockpit</b> läuft. Sonst versucht er es in der nächsten Runde.',
+            'Vorher macht der Server eine <b>frische Sicherung</b>. Klappt sie nicht, installiert er nichts.',
+            'Startet die neue Version nicht, kehrt der Server von selbst zur alten zurück.',
+            'Wie nach jedem Neustart ist der Server danach <b>gesperrt, bis sich ein Admin anmeldet</b>. Melde dich also am Morgen einmal an.')
+    s += p('<b>Ausschalten:</b> an derselben Stelle auf <b>„Ausschalten“</b> klicken. Damit ist auch deine Einwilligung widerrufen, und der gespeicherte Zeitpunkt wird gelöscht. Von Hand nach Updates suchen geht weiter wie oben.')
+    s += tipp('Steht dort „Auf diesem Server nicht möglich“, ist die Update-Funktion abgeschaltet, oder der Dienst startet den Server nach einem Update nicht von selbst neu. Dann installierst du Updates weiter von Hand.')
+    return s
+
+def systemteile(pf):
+    """8.3.0: Cockpit-Systemteile mit festem Admin-Befehl (nur Linux und Pi, dort gibt es das Cockpit auf dem Server)."""
+    s = h2('Neue Systemteile für das Agenten-Cockpit (seit 8.3)')
+    s += p('Das Agenten-Cockpit auf dem Server braucht ein paar <b>Systemteile</b>: einen Helfer, einen Starter und die Portregel. Sie stecken seit 8.3 signiert im Update. '
+           'Der Server spielt sie aber <b>nie selbst</b> ein. Das ist Absicht: Selbst wer den Signierschlüssel stehlen würde, bekäme so keine Administratorrechte auf deinem Server.')
+    s += p('Sind neue Systemteile da, zeigt die Verwaltung dem Admin einen Hinweis, und unter <b>Menü, Verwaltung, Reiter „Zustand“</b> steht bei <b>„Systemteile des Agenten-Cockpits“</b>: „neue Version bereit“. Dann:')
+    wo = 'Auf dem Pi (Terminal)' if pf == 'PI' else 'Auf dem Server'
+    s += schritte(('Öffne am Pi ein Terminal (per Remotedesktop oder SSH, siehe „Wartung am Pi“).' if pf == 'PI' else 'Verbinde dich per SSH mit dem Server.'),
+                  'Gib <b>genau diesen Befehl</b> ein:' + term('sudo backsaide-systemteile', wo),
+                  'Der Befehl prüft die Signatur an einer Kopie des Programms und spielt die Teile ein. Der Server läuft dabei weiter. Ein zweiter Aufruf meldet, dass alles schon auf dem Stand ist.')
+    s += achtung('Führe nur genau den Befehl ' + k('sudo backsaide-systemteile') + ' aus, so wie er hier im Handbuch steht. Zeigt dir eine Seite, eine Mail oder ein Chat einen anderen oder längeren Befehl (zum Beispiel mit einer Webadresse, ' + k('curl') + ' oder weiteren Zeichen dahinter), führe ihn <b>nicht</b> aus. Ein gefälschter Server oder eine fremde Seite könnte so versuchen, an Administratorrechte zu kommen.')
+    s += h3('Einmalig für Installationen von vor 8.3')
+    s += p('Steht im Zustand „den Installer von backsAIde einmal erneut ausführen“, fehlt der Befehl noch. Der einfachste Weg: den Installer der neuen Version noch einmal laufen lassen (deine Daten bleiben erhalten). '
+           'Ohne Neuinstallation legst du den Befehl einmal selbst an. Die Datei ' + k('backsaide-systemteile.sh') + ' liegt im Linux-Paket ' + k(f'backsAIde-{VERSION}-Lx.tar.gz') + ' im Ordner ' + k('files') + '. Im entpackten Paketordner:')
+    s += term(f'cd backsAIde-{VERSION}-Lx/files\nsudo install -o root -g root -m 0755 backsaide-systemteile.sh /usr/local/sbin/backsaide-systemteile\nsudo backsaide-systemteile', wo)
+    s += p('Bis dahin meldet der Heimnetz-Schalter „Systemteile älter als 8.3.0“.')
+    return s
+
+def lebenszeichen():
+    s = h2('Lebenszeichen und Alarm (seit 8.3)')
+    s += p('Dein Server kann sich <b>alle 5 Minuten</b> bei einem Überwachungsdienst melden, auch wenn er gesperrt ist. Bleibt die Meldung aus (Server aus, Stromausfall, Netz weg), schlägt der Dienst Alarm, zum Beispiel per Mail oder Nachricht aufs Handy. '
+           'Zusätzlich schickt der Server kurze Alarme bei vielen Fehlanmeldungen, bei kritischem Zustand, bei einem fehlgeschlagenen Update und nach einem unerwarteten Neustart, höchstens einen je Art und Stunde. '
+           'Die Meldungen enthalten <b>keine Namen, keine IP-Adressen und keine Inhalte</b>. Ab Werk ist das aus, einrichten kann es nur der <b>Besitzer des Servers</b>.')
+    s += p('Passende Dienste sind <b>Healthchecks</b> (healthchecks.io oder ein eigener Healthchecks-Server) und <b>Uptime Kuma</b>.')
+    s += schritte('Beim Dienst eine neue Prüfung anlegen. <b>Healthchecks:</b> neuen „Check“ mit 5 Minuten Abstand anlegen und seine Ping-Adresse kopieren. <b>Uptime Kuma:</b> neuen Monitor vom Typ „Push“ anlegen und die Push-Adresse kopieren.',
+                  'In backsAIde <b>Menü, Verwaltung, Reiter „Zustand“</b> öffnen, Abschnitt <b>„Lebenszeichen und Alarm“</b>.',
+                  'Bei <b>„Dienst“</b> Healthchecks oder Uptime Kuma (Push) wählen und die Adresse bei <b>„Ping-Adresse“</b> einfügen.',
+                  'Den Text der Einwilligung lesen, das Häkchen setzen und <b>„Speichern“</b> klicken.',
+                  '<b>„Test senden“</b> klicken. Es erscheint „Test gesendet, der Dienst hat ihn angenommen.“ Beim Dienst siehst du die erste Meldung. Ohne Test geht sie spätestens nach 5 Minuten raus.')
+    s += ul('Die Adresse muss mit ' + k('https://') + ' beginnen. ' + k('http://') + ' geht nur zu einem Gerät im eigenen Heimnetz.',
+            'Die Adresse liegt nur auf dem Server, nie im Browser, und wird nur gekürzt angezeigt.',
+            '<b>Ausschalten:</b> im selben Abschnitt auf <b>„Abschalten“</b> klicken. Die Adresse wird gelöscht, danach geht nichts mehr raus.')
+    s += tipp('Der Dienst sieht die Adresse deines Servers und die Uhrzeit jeder Meldung. Läuft dein eigener Uptime Kuma oder Healthchecks im Heimnetz, bleibt alles im Haus. Für einen Vereins- oder Firmenserver mit einem Konto bei healthchecks.io schließe mit dem Anbieter einen Vertrag zur Auftragsverarbeitung, soweit er einen anbietet.')
+    s += merke('Statusadresse und Lebenszeichen ergänzen sich: Bei der Statusadresse fragt dein Überwachungsprogramm nach, beim Lebenszeichen meldet sich der Server selbst. Nur das Lebenszeichen merkt auch, wenn der Server ganz weg ist.')
+    return s
+
+def skill_installieren(pf):
+    """8.2.3: Installations-Skill für Claude in den Paketen (Linux, Mac, Windows, NAS)."""
+    pfad = {'LX': 'agenten-cockpit/skills/backsaide-installieren'}.get(pf, 'skills/backsaide-installieren')
+    return tipp('Claude kann dir bei der Installation helfen. Im Paket liegt dafür der Skill ' + k(pfad) + '. Gib ihn Claude (zum Beispiel Claude Code am PC) und frag nach dem nächsten Schritt. Befehle mit ' + k('sudo') + ' oder als Administrator gibst du trotzdem selbst ein.')
+
 def benutzer_kapitel(pf):
     """Die Kapitel zur Benutzung aus kap_arbeiten.py und kap_team_claude.py (für alle Plattformen gleich).
     KAPITEL ist dort eine Liste von (Titel, Inhalt); der Inhalt ist HTML oder eine Funktion, die pf bekommt."""
@@ -843,7 +931,7 @@ def benutzer_kapitel(pf):
 def kapitel(pf):
     inst = {'PI': kap_installation_pi, 'LX': kap_installation_lx, 'MAC': kap_installation_mac, 'MS': kap_installation_ms}[pf]()
     liste = [
-        ('Einleitung', kap_einleitung(pf)),
+        ('Einleitung', kap_einleitung(pf) + neu_830(pf)),
         ('Begriffe einfach erklärt', kap_begriffe(pf)),
         ('Vorbereitung', kap_vorbereitung(pf)),
         ('Installation: ' + PLATTFORMEN[pf]['titel'], inst),

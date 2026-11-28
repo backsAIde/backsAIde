@@ -55,7 +55,7 @@ export interface ServiceOptions {
   /** 7.5.0: second backup place fixed by the environment (BSA_BACKUP_DIR2). */
   backupDir2?: string;
   /** 7.5.0: test clock and probes of the self-monitoring (zustand/center.ts). */
-  zustand?: Partial<Pick<ZustandOptions, 'now' | 'disk' | 'memory' | 'platform'>>;
+  zustand?: Partial<Pick<ZustandOptions, 'now' | 'disk' | 'memory' | 'platform' | 'lebenszeichen'>>;
   mfaNow?: () => number;
   emergencyNow?: Clock;
   /** Clock of the browser sessions (tests). */
@@ -885,6 +885,8 @@ export class Service {
     // Review 7.2 (finding 4): the person's terminals end first and the cockpit's last reading of their logs is waited
     // for, so nothing writes Vorgänge for them after they are gone (the store refuses that too).
     await this.extInst?.terminal.endUser(id);
+    // 8.3.0 (security review): the home network of the person's system user closes with the person.
+    await this.extInst?.terminal.syncHeimnetz(id, false).catch(() => undefined);
     // The person goes as a whole: their user key need not change for each key on the way (8.2.1).
     for (const d of this.users.devicesOf(id)) await this.keys.revoke(d.keyId, false).catch(() => undefined);
     const personal = this.vaults.personalOf(id);
@@ -949,6 +951,8 @@ export class Service {
       zweiFaktor: { eingeschaltet: mfa.enabled, pflicht: mfa.required, notfallCodesUebrig: mfa.backupLeft() },
       // 7.4.2: the person's settings of the idle sign-out (own choice, and the longer time asked for or granted).
       abmeldung: { automatisch: u.autoAbmeldung !== false, laengereZeit: u.langeAbmeldung ?? 'aus' },
+      // 8.3.0: whether the owner opened the home network for the person's cockpit sessions.
+      heimnetz: u.heimnetz === true,
       // 8.0.0 (review M2): the person's module switches and further MCP servers (names and addresses, never the keys).
       module: { ausgeschaltet: Object.entries(u.modules ?? {}).filter(([, on]) => on === false).map(([id]) => id) },
       weitereMcpServer: (u.mcpServers ?? []).map((s) => ({ name: s.name, adresse: s.url, mitSchluessel: s.token !== undefined })),

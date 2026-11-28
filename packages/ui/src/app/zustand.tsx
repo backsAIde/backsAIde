@@ -42,6 +42,8 @@ const CHECK_LABEL: Record<string, string> = {
   clock: 'Uhrzeit',
   pi: 'Raspberry Pi',
   writable: 'Datenträger beschreibbar',
+  // 8.3.0
+  systemteile: 'Systemteile des Agenten-Cockpits',
 };
 const STATE_LABEL: Record<State, string> = { off: 'aus', green: 'in Ordnung', yellow: 'Warnung', red: 'kritisch' };
 const STATE_COLOR: Record<State, string> = { off: '#8a8a8a', green: '#2e7d32', yellow: '#b26a00', red: '#c62828' };
@@ -60,6 +62,9 @@ export function takeAdminTab(): 'health' | 'backup' | null {
 const mb = (n: number): string => `${(n / 1024 ** 2).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB`;
 
 function checkValue(c: Check): string {
+  // 8.3.0: the server never installs the cockpit's root parts itself; the admin runs one fixed command.
+  if (c.name === 'systemteile' && c.why === 'update') return t('neue Version bereit: als Administrator auf dem Server „sudo backsaide-systemteile“ ausführen');
+  if (c.name === 'systemteile' && c.why === 'installer') return t('neue Version bereit: den Installer von backsAIde einmal erneut ausführen (er richtet den Befehl „sudo backsaide-systemteile“ ein)');
   if (c.why === 'no_target') return t('kein Sicherungsordner eingerichtet');
   if (c.why === 'pending') return t('erste Sicherung folgt in Kürze');
   if (c.why === 'unreachable') return t('Ordner nicht erreichbar');
@@ -114,6 +119,12 @@ function errText(e: unknown): string {
     target_invalid: 'Ungültiger Pfad.',
     forbidden: 'Dafür fehlt dir das Recht.',
     browser_only: 'Das geht nur im Browser.',
+    // 8.3.0: heartbeat
+    consent_required: 'Bitte zuerst das Einverständnis ankreuzen. Ohne Häkchen wird nichts gespeichert und nichts gesendet.',
+    invalid_url: 'Bitte die vollständige Adresse des Dienstes einfügen (beginnt mit https://).',
+    http_public: 'Ohne Verschlüsselung (http://) geht das nur zu einem Dienst im eigenen Heimnetz. Bitte eine https://-Adresse nehmen.',
+    invalid_kind: 'Bitte die Art des Dienstes wählen.',
+    not_set: 'Es ist noch kein Dienst eingerichtet.',
   };
   const m = msgs[e.code];
   return m ? t(m) : t('Das ging nicht ({s}).', { s: e.status });
@@ -307,6 +318,7 @@ export function ZustandPanel({ say }: { say: Say }) {
       )}
       <p class="muted tiny">{t('Ein Streifen je Tag, die schlechteste Stufe des Tages. Grau: aus oder keine Daten.')}</p>
       <StatusAddress say={say} />
+      <Lebenszeichen say={say} />
       <button onClick={load}>{t('Neu laden')}</button>
     </div>
   );
@@ -357,6 +369,81 @@ function StatusAddress({ say }: { say: Say }) {
   );
 }
 
+interface LzInfo { enabled: boolean; kind: 'healthchecks' | 'kuma' | null; url: string | null; consentAt: number | null; lastOk: number | null; lastError: { at: number; code: string } | null; lastAlarm: { at: number; kind: string } | null }
+
+/**
+ * 8.3.0: heartbeat and alerts to an outside monitoring service. The owner only (the server answers 403 to everybody
+ * else, then nothing is shown). The address goes straight to the server and is only kept there; the page shows it masked.
+ */
+function Lebenszeichen({ say }: { say: Say }) {
+  const [info, setInfo] = useState<LzInfo | null>(null);
+  const [kind, setKind] = useState<'healthchecks' | 'kuma'>('healthchecks');
+  const [url, setUrl] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [msg, setMsg] = useState('');
+  const load = useCallback(() => void api<LzInfo>('GET', '/v3/admin/zustand/lebenszeichen').then((x) => { setInfo(x); if (x.kind) setKind(x.kind); }).catch(() => setInfo(null)), []);
+  useEffect(load, [load]);
+  if (!info) return null;
+  const save = async (): Promise<void> => {
+    try {
+      setInfo(await api<LzInfo>('PUT', '/v3/admin/zustand/lebenszeichen', { kind, url, consent }));
+      setUrl('');
+      setMsg(t('Gespeichert. Das erste Lebenszeichen geht mit „Test senden“ oder spätestens in 5 Minuten raus.'));
+    } catch (e) {
+      setMsg(errText(e));
+    }
+  };
+  const test = async (): Promise<void> => {
+    try {
+      const r = await api<LzInfo & { ok: boolean; error: string | null }>('POST', '/v3/admin/zustand/lebenszeichen/test');
+      setInfo(r);
+      setMsg(r.ok ? t('Test gesendet, der Dienst hat ihn angenommen.') : t('Test fehlgeschlagen (Grund: {w}).', { w: r.error ?? '?' }));
+    } catch (e) {
+      setMsg(e instanceof ApiError && e.code === 'rate' ? t('Bitte kurz warten und dann noch einmal versuchen.') : errText(e));
+    }
+  };
+  const off = async (): Promise<void> => {
+    try {
+      setInfo(await api<LzInfo>('DELETE', '/v3/admin/zustand/lebenszeichen'));
+      setConsent(false);
+      setMsg(t('Ausgeschaltet. Es wird nichts mehr gesendet.'));
+    } catch (e) {
+      say(errText(e));
+    }
+  };
+  return (
+    <>
+      <h3>{t('Lebenszeichen und Alarm')}</h3>
+      <Hint more={t('Der Server meldet sich alle 5 Minuten bei deinem Überwachungsdienst, auch wenn er gesperrt ist. Bleibt die Meldung aus, schlägt der Dienst Alarm (Server aus, Stromausfall, Netz weg). Zusätzlich schickt der Server kurze Alarmmeldungen bei vielen Fehlanmeldungen, kritischem Zustand, einem fehlgeschlagenen Update und nach einem unerwarteten Neustart, höchstens eine je Art und Stunde. Die Meldungen enthalten keine Namen, keine IP-Adressen und keine Inhalte.')}>{t('Aus, bis du einen Dienst einrichtest.')}</Hint>
+      <p data-lebenszeichen={info.enabled ? 'on' : 'off'}>
+        {info.enabled ? t('Eingeschaltet: {k}, Adresse {u}.', { k: info.kind === 'kuma' ? 'Uptime Kuma' : 'Healthchecks', u: info.url ?? '' }) : t('Ausgeschaltet.')}
+      </p>
+      {info.enabled && (
+        <p class={info.lastError ? 'err' : 'muted'}>
+          {info.lastOk ? t('Zuletzt erfolgreich gesendet: {d}.', { d: fmtDate(info.lastOk) }) : t('Noch nichts erfolgreich gesendet.')}
+          {info.lastError ? ` ${t('Letzter Fehler am {d}: {w}.', { d: fmtDate(info.lastError.at), w: info.lastError.code })}` : ''}
+        </p>
+      )}
+      <div class="row">
+        <label>{t('Dienst')} <select name="lz-kind" value={kind} onChange={(e) => setKind(e.currentTarget.value === 'kuma' ? 'kuma' : 'healthchecks')}>
+          <option value="healthchecks">{t('Healthchecks (healthchecks.io oder eigener Healthchecks-Server)')}</option>
+          <option value="kuma">{t('Uptime Kuma (Push)')}</option>
+        </select></label>
+      </div>
+      <div class="row">
+        <label>{t('Ping-Adresse')} <input name="lz-url" type="url" autocomplete="off" spellcheck={false} value={url} placeholder={kind === 'kuma' ? 'https://kuma.example/api/push/…' : 'https://hc-ping.com/…'} onInput={(e) => setUrl(e.currentTarget.value)} /></label>
+      </div>
+      <p><label><input type="checkbox" name="lz-consent" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} /> {t('Ich bin einverstanden, dass dieser Server regelmäßig ein Lebenszeichen und bei Störungen kurze Alarmmeldungen an diese Adresse schickt. Der Dienst sieht dabei die Adresse des Servers; es gelten seine Datenschutzbedingungen. Ich kann das jederzeit mit „Abschalten“ widerrufen, dann wird nichts mehr gesendet.')}</label></p>
+      <div class="row">
+        <button disabled={!consent || !url.trim()} onClick={() => void save()}>{t('Speichern')}</button>
+        {info.enabled && <button onClick={() => void test()}>{t('Test senden')}</button>}
+        {info.enabled && <button onClick={() => void off()}>{t('Abschalten')}</button>}
+      </div>
+      {msg && <p role="status">{msg}</p>}
+    </>
+  );
+}
+
 /**
  * 7.5.1: the checks the admin banner names: red ones, and yellow ones that need something done. A first backup that is
  * only due ("pending") waits for the scheduler and is shown on the Zustand tab, not in a banner on every page.
@@ -367,7 +454,11 @@ export function zustandBannerChecks(r: Report): Check[] {
 
 /** The admin banner: what needs attention, in a few words. */
 export function zustandBannerText(r: Report): string {
-  const bad = zustandBannerChecks(r).map((c) => t(CHECK_LABEL[c.name] ?? c.name));
+  const checks = zustandBannerChecks(r);
+  // 8.3.0: only new cockpit parts: say the command right here.
+  const parts = checks.find((c) => c.name === 'systemteile');
+  if (parts && checks.length === 1) return parts.why === 'update' ? ts('Neue Systemteile des Agenten-Cockpits sind bereit. Zum Einspielen als Administrator auf dem Server ausführen: sudo backsaide-systemteile') : ts('Neue Systemteile des Agenten-Cockpits sind bereit. Zum Einspielen den Installer von backsAIde einmal erneut ausführen.');
+  const bad = checks.map((c) => t(CHECK_LABEL[c.name] ?? c.name));
   return r.overall === 'critical'
     ? ts('Dein Server meldet ein ernstes Problem: {list}. Bitte unter Verwaltung, Zustand nachsehen.', { list: bad.join(', ') })
     : ts('Dein Server meldet eine Warnung: {list}. Bitte unter Verwaltung, Zustand nachsehen.', { list: bad.join(', ') });

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { t } from '../i18n.js';
+import { branded } from '../app/brand.js';
 import { exportProblem, serverChoices } from './ExportDialog.js';
 import { serverExport, type ServerTarget } from './server.js';
 
@@ -26,7 +27,7 @@ export function UmzugSection({ vault }: { vault: { id: string; name: string } })
   return (
     <section class="umzug" data-umzug>
       <h3>{t('Umzug in anderes Programm')}</h3>
-      <p class="muted">{t('Alle Notizen von „{n}“, die du lesen darfst, als fertiges Paket für ein anderes Programm. backsAIde selbst speichert weiter in seinen eigenen Formaten; die Datei ist nicht verschlüsselt.', { n: vault.name })}</p>
+      <p class="muted">{branded(t('Alle Notizen von „{n}“, die du lesen darfst, als fertiges Paket für ein anderes Programm. backsAIde selbst speichert weiter in seinen eigenen Formaten; die Datei ist nicht verschlüsselt.', { n: vault.name }))}</p>
       <label>{t('Ziel')} <select data-umzug-target value={target} onChange={(e) => setTarget(e.currentTarget.value as ServerTarget)}>
         {choices.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </select></label>
