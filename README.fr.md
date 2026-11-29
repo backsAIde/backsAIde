@@ -4,7 +4,7 @@
 
 L'application et les manuels sont disponibles en allemand et en anglais.
 
-Ton propre serveur de notes : toutes tes notes au même endroit, chiffrées sur ton propre appareil, synchronisées avec
+Ton Second Brain privé, auto-hébergé : ton propre serveur de notes avec toutes tes notes au même endroit, chiffrées sur ton propre appareil, synchronisées avec
 le navigateur, l'application mobile et les assistants IA. Logiciel libre sous licence AGPL-3.0-or-later.
 
 ## Nouveau dans cette version

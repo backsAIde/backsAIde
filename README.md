@@ -2,7 +2,7 @@
 
 **Deutsch** · [English](README.en.md) · [Français](README.fr.md) · [Español](README.es.md)
 
-Dein eigener Notizserver: alle Notizen an einem Ort, verschlüsselt auf deinem eigenen Gerät, abgeglichen mit Browser,
+Dein privates Second Brain, selbst gehostet: ein eigener Notizserver mit allen Notizen an einem Ort, verschlüsselt auf deinem eigenen Gerät, abgeglichen mit Browser,
 Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 
 ## Neu in dieser Version

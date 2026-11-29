@@ -2,7 +2,7 @@
 
 [Deutsch](README.md) · **English** · [Français](README.fr.md) · [Español](README.es.md)
 
-Your own notes server: all your notes in one place, encrypted on your own device, kept in sync with the browser, the
+Your private Second Brain, self-hosted: your own notes server with all your notes in one place, encrypted on your own device, kept in sync with the browser, the
 phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 
 ## New in this version

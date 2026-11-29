@@ -4,7 +4,7 @@
 
 La aplicación y los manuales están disponibles en alemán y en inglés.
 
-Tu propio servidor de notas: todas tus notas en un solo lugar, cifradas en tu propio dispositivo, sincronizadas con el
+Tu Second Brain privado y autoalojado: tu propio servidor de notas con todas tus notas en un solo lugar, cifradas en tu propio dispositivo, sincronizadas con el
 navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la licencia AGPL-3.0-or-later.
 
 ## Novedades de esta versión
