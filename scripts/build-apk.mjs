@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
 import { signingPlan } from './apk-signing.mjs';
+import { editionOf } from './edition.mjs';
+import { legalFileFor } from './public-edition.mjs';
 
 // The signing key is checked first, so a build without the real key stops before anything is built.
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
@@ -65,7 +67,7 @@ if (!existsSync('packages/ui/dist-web/app.js')) throw new Error('Run "npm run bu
 rmSync(work, { recursive: true, force: true });
 for (const d of ['gen', 'classes', 'out', 'assets/web']) mkdirSync(join(work, d), { recursive: true });
 cpSync('packages/ui/dist-web', join(work, 'assets/web'), { recursive: true });
-for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) copyFileSync(f, join(work, 'assets', f));
+for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) writeFileSync(join(work, 'assets', f), legalFileFor(f, editionOf()));
 
 // The Gradle namespace replaces the package attribute; aapt2 still needs it.
 const manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ');

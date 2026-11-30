@@ -1,6 +1,7 @@
-import type { MailAccountView, MailPending, MailProvider, MailSecurity } from '@backsaide/core';
-import { useEffect, useState } from 'preact/hooks';
-import { api, ApiError } from '../api.js';
+import { MAIL_PART_BYTES, type MailAccountView, type MailPending, type MailProvider, type MailSecurity } from '@backsaide/core';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { api, ApiError, maxFileBytes, uploadFile, type FileInfo } from '../api.js';
+import { mb } from '../app/about.js';
 import { useConfirm, type Say } from '../common.js';
 import { locale, t } from '../i18n.js';
 import { branded } from '../app/brand.js';
@@ -33,7 +34,12 @@ interface Message {
   references: string[];
   attachments: { n: number; filename: string; contentType: string; size: number }[];
 }
-interface Draft { to: string; cc: string; bcc: string; subject: string; text: string; inReplyTo?: string; references?: string[] }
+/** 8.5.0: an attachment of a mail being written: from a vault (also a fresh upload) or from the mail being forwarded. */
+type Att = { kind: 'vault'; vault: string; hash: string; name: string; size: number } | { kind: 'mail'; folder: string; uid: number; n: number; name: string; size: number };
+interface Draft { to: string; cc: string; bcc: string; subject: string; text: string; inReplyTo?: string; references?: string[]; files?: Att[] }
+
+const attRef = (a: Att): Record<string, unknown> => (a.kind === 'vault' ? { vault: a.vault, hash: a.hash, name: a.name } : { mail: { folder: a.folder, uid: a.uid, n: a.n } });
+const sizeText = (n: number): string => (n >= 1024 * 1024 ? mb(n) : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** The server's German message, translated where known ("Posteingang (IMAP): …" in two parts). */
 const serverText = (s: string): string => {
@@ -127,19 +133,35 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
     const me = accounts.find((a) => a.id === acc)?.address.toLowerCase();
     const others = [...m.to, ...m.cc].map((a) => a.address).filter((a) => a.toLowerCase() !== me);
     setDraft(forward
-      ? { to: '', cc: '', bcc: '', subject: /^(wg|fwd?):/i.test(m.subject) ? m.subject : `WG: ${m.subject}`, text: `\n\n---------- ${t('Weitergeleitete Nachricht')} ----------\n${t('Von')}: ${addrText(m.from)}\n${t('Datum')}: ${new Date(m.date).toLocaleString(locale())}\n${t('Betreff')}: ${m.subject}\n\n${m.text}` }
+      ? { to: '', cc: '', bcc: '', subject: /^(wg|fwd?):/i.test(m.subject) ? m.subject : `WG: ${m.subject}`, text: `\n\n---------- ${t('Weitergeleitete Nachricht')} ----------\n${t('Von')}: ${addrText(m.from)}\n${t('Datum')}: ${new Date(m.date).toLocaleString(locale())}\n${t('Betreff')}: ${m.subject}\n\n${m.text}`, files: m.attachments.map((a): Att => ({ kind: 'mail', folder: m.folder, uid: m.uid, n: a.n, name: a.filename, size: a.size })) }
       : { to: (m.replyTo.length ? m.replyTo : m.from).map((a) => a.address).join(', '), cc: all ? others.join(', ') : '', bcc: '', subject: /^(re|aw):/i.test(m.subject) ? m.subject : `AW: ${m.subject}`, text: quote, ...(m.messageId ? { inReplyTo: m.messageId, references: [...m.references, m.messageId] } : {}) });
   };
 
-  const body = (d: Draft): Record<string, unknown> => ({ to: splitAddrs(d.to), cc: splitAddrs(d.cc), bcc: splitAddrs(d.bcc), subject: d.subject, text: d.text, ...(d.inReplyTo ? { inReplyTo: d.inReplyTo, references: d.references ?? [] } : {}) });
+  const body = (d: Draft): Record<string, unknown> => ({ to: splitAddrs(d.to), cc: splitAddrs(d.cc), bcc: splitAddrs(d.bcc), subject: d.subject, text: d.text, ...(d.inReplyTo ? { inReplyTo: d.inReplyTo, references: d.references ?? [] } : {}), ...(d.files?.length ? { attachments: d.files.map(attRef) } : {}) });
+  /**
+   * 8.5.0: sends; a file above the mail limit goes only as a download link, after the person agreed (the server asks with
+   * 413 needs_link). Answers the server's answer, or null when the person said no.
+   */
+  const postWithLinks = async (path: string, payload: Record<string, unknown>): Promise<{ mails?: number; links?: boolean } | null> => {
+    try {
+      return await api<{ mails?: number; links?: boolean }>('POST', path, payload);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'needs_link')) throw e;
+      const names = Array.isArray(e.body.files) ? (e.body.files as string[]).join(', ') : '';
+      if (!(await ask({ text: t('Zu groß für eine Mail: {f}. Diese Dateien gehen als Download-Link mit, 7 Tage gültig und jederzeit unter „Download-Links“ sperrbar. Wer den Link hat, kann die Datei laden. So senden?', { f: names }), okText: t('Mit Link senden') }))) return null;
+      return api<{ mails?: number; links?: boolean }>('POST', path, { ...payload, links: true });
+    }
+  };
+  const sentText = (r: { mails?: number; links?: boolean }): string => (r.mails && r.mails > 1 ? t('Gesendet, auf {n} Mails aufgeteilt.', { n: r.mails }) : r.links ? t('Gesendet, mit Download-Link.') : t('Gesendet.'));
   const send = async (d: Draft): Promise<void> => {
     const n = splitAddrs(d.to).length + splitAddrs(d.cc).length + splitAddrs(d.bcc).length;
     if (!(await ask({ text: `${t('Diese Mail jetzt senden?')} (${n} ${n === 1 ? t('Empfänger') : t('Empfänger')})`, okText: t('Senden') }))) return;
     setBusy(true);
     try {
-      await api('POST', `/v3/me/mail/${acc}/send`, { ...body(d), confirm: true });
+      const r = await postWithLinks(`/v3/me/mail/${acc}/send`, { ...body(d), confirm: true });
+      if (!r) return;
       setDraft(null);
-      say(t('Gesendet.'));
+      say(sentText(r));
     } catch (e) {
       say(failText(e));
     } finally {
@@ -182,8 +204,8 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
     if (!(await ask({ text: `${t('Diese von Claude vorbereitete Mail jetzt senden?')} ${t('Von')}: ${from} · ${n} ${t('Empfänger')}`, okText: t('Senden') }))) return;
     setBusy(true);
     try {
-      await api('POST', `/v3/me/mail/pending/${p.id}/send`, { confirm: true });
-      say(t('Gesendet.'));
+      const r = await postWithLinks(`/v3/me/mail/pending/${p.id}/send`, { confirm: true });
+      if (r) say(sentText(r));
     } catch (e) {
       say(failText(e));
     } finally {
@@ -207,7 +229,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
     setAcc(p.account);
     setShowPending(false);
     setMsg(null);
-    setDraft({ to: p.to.join(', '), cc: p.cc.join(', '), bcc: p.bcc.join(', '), subject: p.subject, text: p.text, ...(p.inReplyTo ? { inReplyTo: p.inReplyTo, references: p.references ?? [] } : {}) });
+    setDraft({ to: p.to.join(', '), cc: p.cc.join(', '), bcc: p.bcc.join(', '), subject: p.subject, text: p.text, ...(p.inReplyTo ? { inReplyTo: p.inReplyTo, references: p.references ?? [] } : {}), ...(p.attachments?.length ? { files: p.attachments.map((a): Att => ({ kind: 'vault', vault: a.vault, hash: a.hash, name: a.name || a.hash.slice(0, 8), size: 0 })) } : {}) });
     void loadPending();
   };
 
@@ -217,7 +239,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
     setMsg(null);
   };
 
-  if (manage) return <div class="mail pad">{askEl}<MailAccounts accounts={accounts} say={say} onChanged={() => void loadAccounts()} onDone={accounts.length ? () => setManage(false) : null} /></div>;
+  if (manage) return <div class="mail pad">{askEl}<MailAccounts accounts={accounts} say={say} onChanged={() => void loadAccounts()} onDone={accounts.length ? () => setManage(false) : null} /><MailLinks say={say} /></div>;
 
   return (
     <div class="mail">
@@ -264,7 +286,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
         )}
       </section>
       <section class="mail-read">
-        {draft ? <Compose draft={draft} busy={busy} onChange={setDraft} onSend={(d) => void send(d)} onDraft={(d) => void saveDraft(d)} onCancel={() => setDraft(null)} />
+        {draft ? <Compose vaultId={vaultId} say={say} draft={draft} busy={busy} onChange={setDraft} onSend={(d) => void send(d)} onDraft={(d) => void saveDraft(d)} onCancel={() => setDraft(null)} />
           : showPending && pending.length ? (
             <div class="mail-pending pad">
               <h2>{t('Von Claude vorbereitet')}</h2>
@@ -276,6 +298,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
                   <p><b>{t('Betreff')}:</b> {p.subject || t('(ohne Betreff)')}</p>
                   <p class="muted">{new Date(p.createdAt).toLocaleString(locale())}</p>
                   <pre class="mail-text">{p.text}</pre>
+                  {p.attachments?.length ? <p><b>{t('Anhänge')}:</b> {p.attachments.map((a) => a.name || a.hash.slice(0, 8)).join(', ')}</p> : null}
                   <div class="mail-actions">
                     <button class="primary" disabled={busy} onClick={() => void sendPending(p)}>{t('Senden')}</button>
                     <button disabled={busy} onClick={() => void editPending(p)}>{t('Bearbeiten')}</button>
@@ -314,10 +337,42 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
   );
 }
 
-function Compose({ draft, busy, onChange, onSend, onDraft, onCancel }: { draft: Draft; busy: boolean; onChange(d: Draft): void; onSend(d: Draft): void; onDraft(d: Draft): void; onCancel(): void }) {
+function Compose({ vaultId, say, draft, busy, onChange, onSend, onDraft, onCancel }: { vaultId: string; say: Say; draft: Draft; busy: boolean; onChange(d: Draft): void; onSend(d: Draft): void; onDraft(d: Draft): void; onCancel(): void }) {
   const field = (k: 'to' | 'cc' | 'bcc' | 'subject', label: string) => (
     <label class="mail-field"><span>{label}</span><input value={draft[k]} onInput={(e) => onChange({ ...draft, [k]: (e.target as HTMLInputElement).value })} /></label>
   );
+  // 8.5.0: attachments. A file from the device is stored as an attachment of the vault (encrypted, folder "Mail-Anhänge")
+  // and the mail names it; nothing stays in the browser.
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [picker, setPicker] = useState<FileInfo[] | null>(null);
+  const files = draft.files ?? [];
+  const total = files.reduce((n, f) => n + f.size, 0);
+  const add = (a: Att): void => onChange({ ...draft, files: [...files.filter((f) => !(f.kind === 'vault' && a.kind === 'vault' && f.hash === a.hash)), a] });
+  const pick = async (list: FileList | null): Promise<void> => {
+    if (!list?.length) return;
+    setUploading(true);
+    try {
+      let next = files;
+      for (const file of [...list]) {
+        const info = await uploadFile(vaultId, file, 'Mail-Anhänge');
+        next = [...next.filter((f) => !(f.kind === 'vault' && f.hash === info.hash)), { kind: 'vault', vault: vaultId, hash: info.hash, name: file.name || info.name, size: file.size }];
+      }
+      onChange({ ...draft, files: next });
+    } catch (e) {
+      say(e instanceof ApiError && e.status === 413 ? t('Die Datei ist zu groß (höchstens {s} je Datei).', { s: mb(await maxFileBytes().catch(() => 50 * 1024 * 1024)) }) : e instanceof ApiError && e.status === 403 ? t('In diesem Tresor darfst du keine Dateien ablegen. Wähle oben deinen eigenen Tresor.') : failText(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+  const openNotes = async (): Promise<void> => {
+    try {
+      setPicker((await api<{ files: FileInfo[] }>('GET', `/v3/vaults/${enc(vaultId)}/files`)).files);
+    } catch (e) {
+      say(failText(e));
+    }
+  };
+  const hint = files.some((f) => f.size > MAIL_PART_BYTES) ? t('Größer als 14 MB: geht nach Rückfrage als Download-Link mit.') : total > MAIL_PART_BYTES ? t('Mehr als 14 MB: die Anhänge gehen in mehreren Mails, jede Datei ganz.') : '';
   return (
     <form class="mail-compose" onSubmit={(e) => { e.preventDefault(); onSend(draft); }}>
       {field('to', t('An:').replace(':', ''))}
@@ -325,6 +380,24 @@ function Compose({ draft, busy, onChange, onSend, onDraft, onCancel }: { draft: 
       {field('bcc', t('Blindkopie'))}
       {field('subject', t('Betreff'))}
       <textarea rows={16} aria-label={t('Text')} value={draft.text} onInput={(e) => onChange({ ...draft, text: (e.target as HTMLTextAreaElement).value })} />
+      <div class="mail-files">
+        {files.map((f, i) => (
+          <span class="mail-file" key={`${f.name}-${i}`}>{f.name}{f.size ? ` (${sizeText(f.size)})` : ''} <button type="button" class="icon" aria-label={t('{f} entfernen', { f: f.name })} onClick={() => onChange({ ...draft, files: files.filter((_, j) => j !== i) })}>×</button></span>
+        ))}
+        <button type="button" disabled={uploading || busy} onClick={() => fileInput.current?.click()}>{uploading ? t('Lädt …') : t('Datei anhängen')}</button>
+        <input ref={fileInput} type="file" multiple hidden onChange={(e) => { const el = e.target as HTMLInputElement; void pick(el.files).then(() => { el.value = ''; }); }} />
+        <button type="button" disabled={busy} onClick={() => void openNotes()}>{t('Anhang aus Notizen')}</button>
+        {total > 0 && <span class="muted">{t('Zusammen {s}', { s: sizeText(total) })}</span>}
+        {hint && <span class="muted">{hint}</span>}
+      </div>
+      {picker && (
+        <div class="mail-picker" role="dialog" aria-label={t('Anhang aus Notizen')}>
+          {picker.length === 0 ? <p class="muted">{t('In diesem Tresor gibt es noch keine Anhänge.')}</p> : (
+            <ul>{picker.map((f) => <li key={f.hash}><button type="button" class="link" onClick={() => { add({ kind: 'vault', vault: vaultId, hash: f.hash, name: f.name, size: f.size }); setPicker(null); }}>{f.name}</button> <span class="muted">{sizeText(f.size)}</span></li>)}</ul>
+          )}
+          <button type="button" onClick={() => setPicker(null)}>{t('Schließen')}</button>
+        </div>
+      )}
       <div class="mail-actions">
         <button class="primary" type="submit" disabled={busy || !draft.to.trim() && !draft.cc.trim() && !draft.bcc.trim()}>{t('Senden')}</button>
         <button type="button" disabled={busy} onClick={() => onDraft(draft)}>{t('Als Entwurf speichern')}</button>
@@ -337,6 +410,29 @@ function Compose({ draft, busy, onChange, onSend, onDraft, onCancel }: { draft: 
 interface Form { id: string; label: string; address: string; sender: string; user: string; password: string; imapHost: string; imapPort: string; imapSec: MailSecurity; smtpHost: string; smtpPort: string; smtpSec: MailSecurity }
 
 const emptyForm: Form = { id: '', label: '', address: '', sender: '', user: '', password: '', imapHost: '', imapPort: '993', imapSec: 'tls', smtpHost: '', smtpPort: '465', smtpSec: 'tls' };
+
+/** 8.5.0: the person's download links (files too large for a mail): expiry, downloads, revoke at once. */
+interface LinkRow { id: string; name: string; size: number; expires: string; downloads: number }
+
+export function MailLinks({ say }: { say: Say }) {
+  const [links, setLinks] = useState<LinkRow[] | null>(null);
+  const load = (): void => void api<{ links: LinkRow[] }>('GET', '/v3/me/mail/links').then((r) => setLinks(r.links), () => setLinks([]));
+  useEffect(load, []);
+  const revoke = async (id: string): Promise<void> => {
+    await api('DELETE', `/v3/me/mail/links/${id}`).then(() => say(t('Link gesperrt. Er funktioniert ab sofort nicht mehr.')), (e) => say(failText(e)));
+    load();
+  };
+  if (!links) return null;
+  return (
+    <section class="mail-links">
+      <h3>{t('Download-Links')}</h3>
+      <p class="muted">{t('Dateien, die für eine Mail zu groß waren, gehen als Link mit. Wer den Link hat, kann die Datei bis zum Ablauf laden. Sperre einen Link, sobald er nicht mehr gebraucht wird.')}</p>
+      {links.length === 0 ? <p class="muted">{t('Keine gültigen Links.')}</p> : (
+        <ul>{links.map((l) => <li key={l.id}>{l.name} ({sizeText(l.size)}) · {t('gültig bis {d}', { d: new Date(l.expires).toLocaleDateString(locale()) })} · {t('{n} mal geladen', { n: l.downloads })} <button class="danger" onClick={() => void revoke(l.id)}>{t('Sperren')}</button></li>)}</ul>
+      )}
+    </section>
+  );
+}
 
 /** The person's mailboxes: add (provider settings filled in from the address), change, Claude's switch, remove. */
 export function MailAccounts({ accounts, say, onChanged, onDone }: { accounts: MailAccountView[]; say: Say; onChanged(): void; onDone: (() => void) | null }) {

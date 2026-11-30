@@ -1,4 +1,5 @@
 import { cleanMcpServers, type McpServerEntry } from '@backsaide/core';
+import { randomBytes } from 'node:crypto';
 /**
  * 7.3: the channel between the server and a person's own computer (the "Rechner-Agent").
  *
@@ -63,9 +64,187 @@ export function agentKnowsProjects(version: string): boolean {
   return Number.isFinite(a) && Number.isFinite(b) && ((a as number) > 7 || ((a as number) === 7 && (b as number) >= 6));
 }
 
+/** Whether a version (`a.b.c`, anything after it ignored) is at least `min`. */
+export function versionAtLeast(version: string, min: readonly [number, number, number]): boolean {
+  const v = version.split('.').slice(0, 3).map((x) => Number.parseInt(x, 10));
+  if (v.length < 2 || v.some((x) => !Number.isFinite(x))) return false;
+  for (let i = 0; i < 3; i++) {
+    const a = v[i] ?? 0;
+    const b = min[i] ?? 0;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+
+/** 8.4.0: agents from this version on know chat sessions (`open.chat`); an older one would start a terminal instead. */
+export function agentKnowsChat(version: string): boolean {
+  return versionAtLeast(version, [8, 4, 0]);
+}
+
+/** 8.4.0: the flag settings of a chat session: only an environment variable for the person's hooks. */
+export const CHAT_SETTINGS = JSON.stringify({ env: { BACKSAIDE_COCKPIT: 'chat' } });
+
+/**
+ * 8.4.0: the fixed arguments of a chat session (Claude Code in print mode with stream-json both ways). Questions about
+ * tool use come as `control_request` lines on stdout and are answered on stdin (`--permission-prompt-tool stdio`),
+ * always in the manual permission mode. Print mode has no trust dialog, so only the person's own user settings count
+ * and only the MCP servers backsAIde passes with `--mcp-config`. Set by the server and by the Rechner-Agent, never by
+ * a page.
+ */
+export const CLAUDE_CHAT_ARGS: readonly string[] = Object.freeze([
+  '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+  '--permission-prompt-tool', 'stdio', '--permission-mode', 'default', '--setting-sources', 'user', '--strict-mcp-config',
+  // The person's own messages come back as `user` lines, so they are in the replay after a reload (output, not input).
+  '--replay-user-messages',
+  // The person's own hooks (user settings) run in chat sessions too; BACKSAIDE_COCKPIT=chat in their environment lets a
+  // hook skip itself there (e.g. text-to-speech, docs/AGENTEN-ANLEITUNG.md). Through Claude's own settings, so the same
+  // on the server (where the Linux helper builds the environment from nothing) and on the Rechner-Agent.
+  '--settings', CHAT_SETTINGS,
+]);
+
+/** 8.4.0: a Claude session id to resume (`--resume`): a lowercase UUID, nothing else reaches the arguments. */
+export function resumeIdOk(x: unknown): x is string {
+  return typeof x === 'string' && LOG_UUID.test(x);
+}
+
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const CHAT_REQ_ID = /^[A-Za-z0-9._:-]{1,100}$/;
+
+/** One content block of a person's chat message: text, or an image as base64 (rebuilt, other fields dropped). */
+function chatBlock(b: unknown): Obj | null {
+  if (!isObj(b)) return null;
+  if (b.type === 'text' && typeof b.text === 'string') return { type: 'text', text: b.text };
+  const src = b.source;
+  if (b.type === 'image' && isObj(src) && src.type === 'base64' && typeof src.media_type === 'string' && IMAGE_TYPES.has(src.media_type) && typeof src.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(src.data)) {
+    return { type: 'image', source: { type: 'base64', media_type: src.media_type, data: src.data } };
+  }
+  return null;
+}
+
+/** 8.4.0: the permission modes a page may switch a chat to. Never bypassPermissions, auto or dontAsk. */
+export const CHAT_MODES: ReadonlySet<string> = new Set(['default', 'acceptEdits', 'plan']);
+/** 8.4.0: the effort levels (`EffortLevel` of the Agent SDK). */
+export const CHAT_EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+/** 8.4.0: model aliases of Claude Code (`--model`, `/model`) a page may switch a chat to. */
+export const CHAT_MODEL_ALIASES: ReadonlySet<string> = new Set(['default', 'opus', 'sonnet', 'haiku', 'opusplan', 'opus[1m]', 'sonnet[1m]']);
+/** A full Claude model id such as "claude-opus-5-5", "claude-sonnet-4-5-20250929" or "claude-opus-4-8[1m]". */
+const CHAT_MODEL_ID = /^claude-(opus|sonnet|haiku)-\d{1,2}(-\d{1,8}){0,3}(\[1m\])?$/;
+
+export function chatModelOk(x: unknown): x is string {
+  return typeof x === 'string' && x.length <= 60 && (CHAT_MODEL_ALIASES.has(x) || CHAT_MODEL_ID.test(x));
+}
+
+/**
+ * 8.4.0: the control requests a page may send to its chat, rebuilt from the allowed fields only. Shapes as the Agent SDK
+ * sends them (source: npm @anthropic-ai/claude-agent-sdk 0.3.332, sdk.d.ts `SDKControlInterruptRequest`,
+ * `SDKControlSetModelRequest` {subtype:'set_model', model?: string|null}, `SDKControlSetPermissionModeRequest`
+ * {subtype:'set_permission_mode', mode: PermissionMode}, `SDKControlApplyFlagSettingsRequest`
+ * {subtype:'apply_flag_settings', settings}; sdk.mjs writes `{type:"control_request",request_id,request:{subtype,…}}`;
+ * the effort goes as `applyFlagSettings({effortLevel})`, as the original of the chat surfaces does it too):
+ * - `interrupt` (stops the running turn);
+ * - `set_model` with a known alias or a Claude model id ('default' or null: back to the session's default);
+ * - `set_permission_mode` only to default, acceptEdits or plan (never bypassPermissions, auto, dontAsk);
+ * - `apply_flag_settings` with nothing but `effortLevel` (one of the levels, or null for the model's default): any other
+ *   setting (permission rules, hooks, model, agent …) could widen what Claude may do, so it never passes.
+ */
+function chatControl(r: Obj): Obj | null {
+  if (r.subtype === 'interrupt') return { subtype: 'interrupt' };
+  if (r.subtype === 'set_model') {
+    if (r.model === undefined || r.model === null) return { subtype: 'set_model', model: 'default' };
+    return chatModelOk(r.model) ? { subtype: 'set_model', model: r.model } : null;
+  }
+  if (r.subtype === 'set_permission_mode') return typeof r.mode === 'string' && CHAT_MODES.has(r.mode) ? { subtype: 'set_permission_mode', mode: r.mode } : null;
+  if (r.subtype === 'apply_flag_settings') {
+    const s = r.settings;
+    if (!isObj(s) || Object.keys(s).length !== 1 || !('effortLevel' in s)) return null;
+    const e = s.effortLevel;
+    if (e !== null && !(typeof e === 'string' && CHAT_EFFORTS.has(e))) return null;
+    return { subtype: 'apply_flag_settings', settings: { effortLevel: e } };
+  }
+  return null;
+}
+
+/** What one input line of a chat session became: the clean line to pass on (and the question it answers), or why not. */
+export type ChatLine = { ok: true; line: string; answers?: string } | { ok: false; why: string };
+
+/**
+ * 8.4.0: checks one input line of a chat session (one JSON object) and rebuilds it from the allowed fields only:
+ * - a message of the person (`type: user`, role user, text or text and image blocks);
+ * - the answer to a question about tool use that Claude asked and nobody answered yet (`open(request_id)` gives the
+ *   question's tool input, used when an allowing answer leaves `updatedInput` out); `updatedPermissions` never passes,
+ *   so a page cannot write lasting permission rules;
+ * - an interrupt of the running turn, a model, permission mode or effort change within narrow limits (see chatControl).
+ * Everything else (other control requests such as bypassPermissions, other settings, an `initialize` with hooks,
+ * unknown types) is refused. Checked by the server and again by the Rechner-Agent (which cannot know the open questions and passes
+ * an `open` that knows every id).
+ */
+export function chatLine(text: string, open: (requestId: string) => { input: unknown } | null): ChatLine {
+  if (text.length > MAX_TERM_INPUT) return { ok: false, why: 'too_large' };
+  let m: unknown;
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return { ok: false, why: 'not_json' };
+  }
+  if (!isObj(m)) return { ok: false, why: 'not_object' };
+  if (m.type === 'user') {
+    const msg = m.message;
+    if (!isObj(msg) || msg.role !== 'user') return { ok: false, why: 'bad_user' };
+    let content: string | Obj[];
+    if (typeof msg.content === 'string') content = msg.content;
+    else if (Array.isArray(msg.content) && msg.content.length > 0 && msg.content.length <= 100) {
+      const blocks = msg.content.map(chatBlock);
+      if (blocks.some((x) => x === null)) return { ok: false, why: 'bad_content' };
+      content = blocks as Obj[];
+    } else return { ok: false, why: 'bad_content' };
+    const sid = typeof m.session_id === 'string' && /^[A-Za-z0-9-]{0,100}$/.test(m.session_id) ? m.session_id : '';
+    return { ok: true, line: JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: sid }) };
+  }
+  if (m.type === 'control_response') {
+    const r = m.response;
+    if (!isObj(r) || r.subtype !== 'success' || typeof r.request_id !== 'string' || !CHAT_REQ_ID.test(r.request_id)) return { ok: false, why: 'bad_response' };
+    const asked = open(r.request_id);
+    if (!asked) return { ok: false, why: 'unknown_request' };
+    const a = r.response;
+    if (!isObj(a)) return { ok: false, why: 'bad_response' };
+    let answer: Obj;
+    if (a.behavior === 'allow') {
+      const input = a.updatedInput === undefined ? asked.input : a.updatedInput;
+      if (!isObj(input)) return { ok: false, why: 'bad_response' };
+      answer = { behavior: 'allow', updatedInput: input };
+    } else if (a.behavior === 'deny') {
+      answer = { behavior: 'deny', message: typeof a.message === 'string' ? a.message.slice(0, 2000) : 'Abgelehnt.', ...(a.interrupt === true ? { interrupt: true } : {}) };
+    } else return { ok: false, why: 'bad_response' };
+    return { ok: true, line: JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: r.request_id, response: answer } }), answers: r.request_id };
+  }
+  if (m.type === 'control_request') {
+    const request = isObj(m.request) ? chatControl(m.request) : null;
+    if (!request) return { ok: false, why: 'control_not_allowed' };
+    const id = typeof m.request_id === 'string' && CHAT_REQ_ID.test(m.request_id) ? m.request_id : `bsa-${randomBytes(8).toString('hex')}`;
+    return { ok: true, line: JSON.stringify({ type: 'control_request', request_id: id, request }) };
+  }
+  return { ok: false, why: 'type_not_allowed' };
+}
+
+/** 8.4.0: all lines of one input of a chat session (blank lines skipped): the clean lines, the answered questions, the refusals. */
+export function chatInput(text: string, open: (requestId: string) => { input: unknown } | null): { lines: string[]; answered: string[]; refused: string[] } {
+  const out = { lines: [] as string[], answered: [] as string[], refused: [] as string[] };
+  for (const raw of text.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    if (line.trim() === '') continue;
+    const r = chatLine(line, open);
+    if (!r.ok) out.refused.push(r.why);
+    else {
+      out.lines.push(r.line);
+      if (r.answers !== undefined) out.answered.push(r.answers);
+    }
+  }
+  return out;
+}
+
 /** Server → agent. */
 export type ToAgent =
-  | { t: 'open'; id: string; cols: number; rows: number; token: string; agent: string | null; project: string | null; remote?: string | null; mcp?: McpServerEntry[] }
+  | { t: 'open'; id: string; cols: number; rows: number; token: string; agent: string | null; project: string | null; remote?: string | null; mcp?: McpServerEntry[]; chat?: true; resume?: string }
   | { t: 'in'; id: string; d: string }
   | { t: 'resize'; id: string; c: number; r: number }
   | { t: 'kill'; id: string }
@@ -77,10 +256,12 @@ export type ToAgent =
 
 /** Agent → server. */
 export type FromAgent =
-  | { t: 'hello'; protocol: number; name: string; version: string; max: number; sessions: string[] }
+  | { t: 'hello'; protocol: number; name: string; version: string; /** 8.4.0: 'ja' from a J/A agent (older agents send nothing). */ edition?: 'ja'; max: number; sessions: string[] }
   | { t: 'opened'; id: string; pid: number }
   | { t: 'refused'; id: string; code: string }
   | { t: 'out'; id: string; d: string }
+  /** 8.4.0: error output of a chat session (kept apart from its JSON lines). */
+  | { t: 'err'; id: string; d: string }
   | { t: 'exit'; id: string; code: number | null }
   | { t: 'file'; req: string; path?: string; error?: string }
   | { t: 'logs'; req: string; files: { uuid: string; size: number; mtime: number }[] }
@@ -109,13 +290,15 @@ export function parseFromAgent(text: string): FromAgent | null {
   switch (m.t) {
     case 'hello':
       if (!int(m.protocol, 1, 1000) || !str(m.name, 200) || !str(m.version, 40) || !int(m.max, 1, 20) || !Array.isArray(m.sessions) || m.sessions.length > 50 || !m.sessions.every((x) => typeof x === 'string' && SESSION_ID.test(x))) return null;
-      return { t: 'hello', protocol: m.protocol, name: cleanName(m.name) || 'Rechner', version: m.version.replace(/[^0-9A-Za-z.+-]/g, ''), max: m.max, sessions: m.sessions as string[] };
+      return { t: 'hello', protocol: m.protocol, name: cleanName(m.name) || 'Rechner', version: m.version.replace(/[^0-9A-Za-z.+-]/g, ''), ...(m.edition === 'ja' ? { edition: 'ja' as const } : {}), max: m.max, sessions: m.sessions as string[] };
     case 'opened':
       return str(m.id, 32) && SESSION_ID.test(m.id) && int(m.pid, 0, 2 ** 31) ? { t: 'opened', id: m.id, pid: m.pid } : null;
     case 'refused':
       return str(m.id, 32) && SESSION_ID.test(m.id) && str(m.code, 40) && /^[a-z_]+$/.test(m.code) ? { t: 'refused', id: m.id, code: m.code } : null;
     case 'out':
       return str(m.id, 32) && SESSION_ID.test(m.id) && str(m.d, 1024 * 1024) ? { t: 'out', id: m.id, d: m.d } : null;
+    case 'err':
+      return str(m.id, 32) && SESSION_ID.test(m.id) && str(m.d, 1024 * 1024) ? { t: 'err', id: m.id, d: m.d } : null;
     case 'exit':
       return str(m.id, 32) && SESSION_ID.test(m.id) && (m.code === null || int(m.code, -(2 ** 31), 2 ** 31)) ? { t: 'exit', id: m.id, code: m.code } : null;
     case 'file':
@@ -157,8 +340,11 @@ export function parseToAgent(text: string): ToAgent | null {
       if (m.project !== undefined && m.project !== null && !projectNameOk(m.project)) return null;
       // 7.7.0: Remote Control (the session also in the Claude app); a bad name drops the whole frame.
       if (m.remote !== undefined && m.remote !== null && !remoteNameOk(m.remote)) return null;
+      // 8.4.0: a chat session, and the Claude session it resumes; anything odd drops the whole frame.
+      if (m.chat !== undefined && typeof m.chat !== 'boolean') return null;
+      if (m.resume !== undefined && m.resume !== null && (m.chat !== true || !resumeIdOk(m.resume))) return null;
       // 8.0.0: further MCP servers of the person (web addresses only; checked again, bad entries dropped).
-      return { t: 'open', id, cols: Math.min(400, Math.max(20, m.cols)), rows: Math.min(200, Math.max(5, m.rows)), token: m.token, agent: m.agent, project: projectNameOk(m.project) ? m.project : null, remote: remoteNameOk(m.remote) ? m.remote : null, mcp: cleanMcpServers(m.mcp) };
+      return { t: 'open', id, cols: Math.min(400, Math.max(20, m.cols)), rows: Math.min(200, Math.max(5, m.rows)), token: m.token, agent: m.agent, project: projectNameOk(m.project) ? m.project : null, remote: remoteNameOk(m.remote) ? m.remote : null, mcp: cleanMcpServers(m.mcp), ...(m.chat === true ? { chat: true as const } : {}), ...(resumeIdOk(m.resume) ? { resume: m.resume } : {}) };
     case 'in':
       return id && str(m.d, MAX_TERM_INPUT) ? { t: 'in', id, d: m.d } : null;
     case 'resize':

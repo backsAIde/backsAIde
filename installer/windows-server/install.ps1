@@ -14,6 +14,8 @@ Set-StrictMode -Version 2
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $F = Join-Path $Here 'files'
 $BaseUrl = if ($env:BSA_BASE_URL) { $env:BSA_BASE_URL } else { 'https://github.com/backsAIde/backsAIde/releases/latest/download' }
+# 8.4.0: the release files of the edition ("-JA" in the packages of backsAIde J/A, set by build-server-installers.mjs).
+$AssetSuffix = ''
 $InternalPort = 8484
 $Root = Join-Path $env:ProgramData 'backsAIde2'
 $Bin = Join-Path $Root 'bin'
@@ -183,8 +185,9 @@ try {
   foreach ($name in @('manifest.json', 'backsaide-server.cjs')) {
     if ($bundled) { Copy-Item -LiteralPath (Join-Path $F $name) -Destination "$tmp\$name"; continue }
     # BSA_BASE_URL may also be a folder on this computer or in the network (tests before a release); the signature check below stays the same.
-    if ($BaseUrl -match '^[A-Za-z]:\\' -or $BaseUrl.StartsWith('\\')) { Copy-Item -LiteralPath (Join-Path $BaseUrl $name) -Destination "$tmp\$name" }
-    else { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$name" -OutFile "$tmp\$name" }
+    $remote = $name -replace '\.(json|cjs)$', ($AssetSuffix + '.$1')
+    if ($BaseUrl -match '^[A-Za-z]:\\' -or $BaseUrl.StartsWith('\\')) { Copy-Item -LiteralPath (Join-Path $BaseUrl $remote) -Destination "$tmp\$name" }
+    else { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$remote" -OutFile "$tmp\$name" }
   }
 } catch { Die "Programm nicht ladbar ($BaseUrl): $($_.Exception.Message)" }
 $expected = if ($env:BSA_EXPECTED_VERSION) { $env:BSA_EXPECTED_VERSION } else { '' }

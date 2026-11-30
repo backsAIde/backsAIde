@@ -79,7 +79,7 @@ export function AutoSignOutSetting({ say }: { say: Say }) {
   return (
     <>
       <h3>{t('Automatische Abmeldung bei Untätigkeit')}</h3>
-      <Hint more={branded(t('Ist sie an, meldet backsAIde den Browser nach 5 Minuten ohne Eingabe ab (30 Minuten, solange im Agenten-Cockpit Claude Code verbunden ist); eine Minute vorher kommt eine Warnung. Ausschalten geht nur mit deinem Zugangsschlüssel und einem Code aus der Authenticator-App, einschalten jederzeit. Auch ohne automatische Abmeldung endet eine Browser-Anmeldung spätestens nach 30 Tagen, beim Abmelden, wenn der Server neu startet oder wenn der Schlüssel gesperrt wird. Die App auf dem Handy meldet nicht wegen Untätigkeit ab.'))}>
+      <Hint more={branded(t('Ist sie an, meldet backsAIde den Browser nach 10 Minuten ohne Eingabe ab (30 Minuten, solange im Agenten-Cockpit Claude Code verbunden ist); eine Minute vorher kommt eine Warnung. Ausschalten geht nur mit deinem Zugangsschlüssel und einem Code aus der Authenticator-App, einschalten jederzeit. Auch ohne automatische Abmeldung endet eine Browser-Anmeldung spätestens nach 30 Tagen, beim Abmelden, wenn der Server neu startet oder wenn der Schlüssel gesperrt wird. Die App auf dem Handy meldet nicht wegen Untätigkeit ab.'))}>
         {t('Schützt deine Notizen, wenn du vom Gerät weggehst.')}
       </Hint>
       <p role="status" data-auto-signout-state={st.an ? 'on' : 'off'}>
@@ -106,7 +106,7 @@ export function AutoSignOutSetting({ say }: { say: Say }) {
 }
 
 /**
- * 7.4.2: 30 minutes instead of 5 before the idle sign-out. The person asks the server owner; only an admin grants it
+ * 7.4.2: 30 minutes instead of 10 before the idle sign-out. The person asks the server owner; only an admin grants it
  * (Verwaltung, Benutzer). The person can withdraw the request or give the time back at any time. The server alone
  * decides and keeps the state; the page asks it and shows it.
  */
@@ -120,18 +120,18 @@ function LongIdle({ lang, onStatus, say }: { lang: 'aus' | 'beantragt' | 'frei';
   return (
     <>
       <h3>{t('Längere Zeit bis zur Abmeldung')}</h3>
-      <Hint more={branded(t('Statt nach 5 Minuten meldet backsAIde dich erst nach 30 Minuten ohne Eingabe ab. Das schaltet nur der Inhaber oder ein Admin dieses Servers frei; du stellst hier den Antrag. Die Änderung wirkt nach dem nächsten Neuladen der Seite.'))}>
-        {t('30 Minuten statt 5 Minuten, auf Antrag beim Serverinhaber.')}
+      <Hint more={branded(t('Statt nach 10 Minuten meldet backsAIde dich erst nach 30 Minuten ohne Eingabe ab. Das schaltet nur der Inhaber oder ein Admin dieses Servers frei; du stellst hier den Antrag. Die Änderung wirkt nach dem nächsten Neuladen der Seite.'))}>
+        {t('30 Minuten statt 10 Minuten, auf Antrag beim Serverinhaber.')}
       </Hint>
       <p role="status" data-long-idle-state={lang}>
-        {lang === 'aus' && t('Es gilt die normale Zeit (5 Minuten).')}
+        {lang === 'aus' && t('Es gilt die normale Zeit (10 Minuten).')}
         {lang === 'beantragt' && t('Beantragt. Der Serverinhaber entscheidet darüber.')}
         {lang === 'frei' && t('Freigeschaltet: Abmeldung erst nach 30 Minuten ohne Eingabe.')}
       </p>
       <div class="row">
         {lang === 'aus' && <button data-long-idle-ask onClick={() => send(true, t('Antrag gestellt. Der Serverinhaber sieht ihn in der Verwaltung.'))}>{t('Beim Serverinhaber beantragen')}</button>}
         {lang === 'beantragt' && <button data-long-idle-withdraw onClick={() => send(false, t('Antrag zurückgezogen.'))}>{t('Antrag zurückziehen')}</button>}
-        {lang === 'frei' && <button data-long-idle-giveback onClick={() => send(false, t('Wieder 5 Minuten.'))}>{t('Wieder 5 Minuten')}</button>}
+        {lang === 'frei' && <button data-long-idle-giveback onClick={() => send(false, t('Wieder 10 Minuten.'))}>{t('Wieder 10 Minuten')}</button>}
       </div>
     </>
   );

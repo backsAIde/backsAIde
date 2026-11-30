@@ -1,8 +1,11 @@
 import type { Handler } from './http.js';
 import { UI_ASSETS } from './ui-assets.generated.js';
 
-/** The one CSP of the web UI; scripts/build-ui.mjs writes the same string into the page's meta tag (test in http.test). */
-export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'";
+/**
+ * The one CSP of the web UI; scripts/build-ui.mjs writes the same string into the page's meta tag (test in http.test).
+ * 8.4.0: `font-src data:` for the font of the extension frames' face widget (srcdoc frames inherit this policy).
+ */
+export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'";
 
 /**
  * The page addresses the app itself handles (main.tsx, parseDirectLink in workspace/flows.ts). Everything else is a 404:

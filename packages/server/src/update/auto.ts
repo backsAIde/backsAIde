@@ -31,6 +31,10 @@ export interface AutoOptions {
   backup?: () => Promise<boolean>;
   /** Local hour window [from, to) (tests). */
   hours?: [number, number];
+  /** Waiting time after publishing (default 48 hours; BSA_AUTO_UPDATE_TEST shortens it on a test server). */
+  waitMs?: number;
+  /** Time between two rounds (default 15 minutes). */
+  roundMs?: number;
   log?: (m: string) => void;
 }
 
@@ -83,7 +87,7 @@ export class AutoUpdate {
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.tick().catch(() => undefined), ROUND_MS);
+    this.timer = setInterval(() => void this.tick().catch(() => undefined), this.o.roundMs ?? ROUND_MS);
     this.timer.unref();
   }
 
@@ -119,7 +123,7 @@ export class AutoUpdate {
     if (st.nodeTooOld) return 'node';
     const at = st.publishedAt ?? null;
     if (!at) return 'no_date';
-    if (this.now() - Date.parse(at) < AUTO_WAIT_MS) return 'waiting';
+    if (this.now() - Date.parse(at) < (this.o.waitMs ?? AUTO_WAIT_MS)) return 'waiting';
     if (this.o.backup && !(await this.o.backup())) return 'no_backup';
     try {
       const v = await this.o.control.apply();

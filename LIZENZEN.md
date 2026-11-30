@@ -642,6 +642,8 @@ Tabellen-Spezifikation von GitHub Flavored Markdown; kein Quelltext dieser Plugi
 Abfragesprache der Aufgaben-Codeblöcke ist eine eigene (deutsche) Syntax, nicht die des Tasks-Plugins. Wortzahl und
 Fußnoten-Ansicht sind eigene kleine Funktionen.
 
+
+
 ## E-Mail: ImapFlow, Nodemailer, Mailparser, sanitize-html (seit 8.1.0)
 
 In der Server-Datei enthalten (gebündelt), nur im Server, nicht in der Oberfläche oder der Android-App. Sie holen und
@@ -778,4 +780,4 @@ Der übrige Code von backsAIde ist selbst geschrieben. Seit 6.6 gehört dazu auc
 
 **Pinnwand (6.8):** Das eigene Format `.pinnwand` und die Ansicht sind eigener Code. Für Import und Export von Obsidians `.canvas`-Dateien dient nur die öffentliche Spezifikation JSON Canvas 1.0 (jsoncanvas.org, MIT) als Beschreibung; Code von Obsidian oder von Plugins ist nicht enthalten. Die Testdateien unter `packages/core/test/fixtures/canvas/` sind echte `.canvas`-Dateien aus MIT-lizenzierten Projekten; Herkunft, Urheber und MIT-Text stehen in `packages/core/test/fixtures/canvas/SOURCES.md`. Sie dienen nur den Tests und stecken nicht im Programm.
 
-**Kommandozentrale (7.6):** Die Übersicht im Agenten-Cockpit (Zählkacheln, Skills nach Bereich, Tagesaufgaben, Briefings, Projekte) und der Skill „council“ sind eigener Code und eigener Text. Als Vorlage für die Auswahl der Funktionen diente die Funktionsliste des Obsidian-Plugins „Agentic OS“ von Sebastian Kauffmann (MIT, https://github.com/sebaskauf/agentic-os); aus dem Plugin wurde weder Code noch Text, Gestaltung, Name oder Kursmaterial übernommen. Danke an Sebastian Kauffmann für die Anregung. Die Idee, eine Entscheidung von mehreren Rollen prüfen zu lassen, geht auf Andrej Karpathys „LLM Council“ zurück; Ideen als solche sind nicht geschützt, der Text des Skills ist eigen.
+**Kommandozentrale (7.6):** Die Übersicht im Agenten-Cockpit (Zählkacheln, Skills nach Bereich, Tagesaufgaben, Briefings, Projekte) und der Skill „council“ sind eigener Code und eigener Text. Als Vorlage für die Auswahl der Funktionen diente die Funktionsliste des Obsidian-Plugins „Agentic OS“ von Sebastian Kauffmann (MIT, https://github.com/sebaskauf/agentic-os); aus dem Plugin wurde für die Kommandozentrale weder Code noch Text, Gestaltung, Name oder Kursmaterial übernommen. Danke an Sebastian Kauffmann für die Anregung. Die Idee, eine Entscheidung von mehreren Rollen prüfen zu lassen, geht auf Andrej Karpathys „LLM Council“ zurück; Ideen als solche sind nicht geschützt, der Text des Skills ist eigen.

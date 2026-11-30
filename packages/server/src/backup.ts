@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, link, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { plainCopy } from './plaincopy.js';
 import { basename, dirname, join } from 'node:path';
 import { Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -18,7 +19,7 @@ import { snapshotSqlite, SQLITE_SIDE_FILE } from './storage/sqlite.js';
  */
 
 /** What a backup holds: everything that makes up the notes and the keys, nothing that belongs to this one machine (TLS, throttle, pairing codes). 7.5: community.sqlite (applications to join, still encrypted) too. */
-export const BACKUP_INCLUDE = ['keys.json', 'operator.public.json', 'operator.bin', 'license.bin', 'settings.bin', 'mfa.bin', 'v6.json', 'directory.bin', 'notes', 'files', 'skills', 'vaults', 'mfa', 'settings', 'keyrings', LANG_DIR, 'community.sqlite'] as const;
+export const BACKUP_INCLUDE = ['keys.json', 'operator.public.json', 'operator.bin', 'ausweis.bin', 'license.bin', 'settings.bin', 'mfa.bin', 'v6.json', 'directory.bin', 'notes', 'files', 'skills', 'vaults', 'mfa', 'settings', 'keyrings', LANG_DIR, 'community.sqlite'] as const;
 const TOP = new Set<string>(BACKUP_INCLUDE);
 /** Folders of stores (6.0 adds the vaults, the second factor and the settings of further users). */
 const STORE_DIRS = new Set(['notes', 'files', 'skills', 'vaults', 'mfa', 'settings', 'keyrings', LANG_DIR]);
@@ -289,7 +290,8 @@ async function collect(dataDir: string, rel: string, snapDir: string, out: Entry
   try {
     await link(src, dst);
   } catch {
-    await copyFile(src, dst);
+    // 8.3.1: not fs.copyFile (killed the hardened service, see plaincopy.ts).
+    await plainCopy(src, dst);
   }
   out.push({ rel, abs: dst, size: st.size, mtimeMs: st.mtimeMs });
 }

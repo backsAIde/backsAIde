@@ -199,3 +199,37 @@ test('7.4.4 frame mode keeps accessibility and input hints, but only their fixed
   const bad = sanitizeExtHtml('<p role="link" aria-live="assertive">x</p><input autocomplete="cc-number" spellcheck="javascript:x"><b aria-hidden="1">y</b>', document, 'frame');
   assert.doesNotMatch(bad, /role=|aria-live|autocomplete|spellcheck|aria-hidden/);
 });
+
+test('8.4.0: a text area with data-submit="enter" sends on Enter, Shift+Enter is a new line; the cleaner keeps only that value', async () => {
+  const kept = sanitizeExtHtml('<textarea id="m" data-action="m" data-submit="enter"></textarea><textarea id="n" data-submit="tab"></textarea><input id="o" data-submit="enter"><div data-filedrop="ab-c"></div><div data-filedrop="1bad"></div>', document, 'frame');
+  assert.match(kept, /<textarea id="m" data-action="m" data-submit="enter"><\/textarea>/);
+  assert.doesNotMatch(kept, /data-submit="tab"|<input[^>]*data-submit/);
+  assert.match(kept, /<div data-filedrop="ab-c"><\/div>/);
+  assert.doesNotMatch(kept, /1bad/);
+  const { page, frame, report } = await open(String.raw`(async () => {
+    await bsa.ready;
+    const seen = [];
+    bsa.ui.onEvent((e) => {
+      if (e.kind === 'click') seen.push(e.action + ':' + e.id + ':' + JSON.stringify(e.value ?? ''));
+      if (e.kind === 'click' && e.action === 'fertig') bsa.storage.set('report', { seen });
+    });
+    bsa.ui.render('<textarea id="msg" data-action="msg" data-submit="enter"></textarea><textarea id="plain" data-action="plain"></textarea><button data-action="fertig">f</button>');
+  })();`);
+  await frame.waitForSelector('#msg');
+  await frame.click('#msg');
+  await page.keyboard.type('Zeile 1');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('Zeile 2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await frame.click('#plain');
+  await page.keyboard.type('a');
+  await page.keyboard.press('Enter');
+  assert.equal(await frame.locator('#msg').inputValue(), 'Zeile 1\nZeile 2', 'Shift+Enter made a new line, Enter did not');
+  assert.equal(await frame.locator('#plain').inputValue(), 'a\n', 'a text area without the mark keeps Enter as a new line');
+  await frame.click('button[data-action="fertig"]');
+  const seen = (await report()).seen as string[];
+  const v = JSON.stringify('Zeile 1\nZeile 2');
+  assert.deepEqual(seen.filter((s) => /^(enter|escape):/.test(s)), [`enter:msg:${v}`, `escape:msg:${v}`], seen.join(' | '));
+  await page.close();
+});

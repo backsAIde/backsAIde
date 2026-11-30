@@ -49,7 +49,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     private volatile ExportFile pendingSave;
     private static final long GRACE_MS = 30_000;
     /** The web UI's policy (packages/server/src/ui.ts UI_CSP), sent with every bundled file (6.6). */
-    static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'";
+    static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'";
 
     private WebView web;
     private Bridge bridge;
@@ -61,7 +61,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     private volatile String pendingPair = "";
     private volatile long pendingAt;
     /** Fingerprint of a home network server from the last QR link (native side only; the web page never sets it). */
-    private volatile String linkServer = "", linkPin = "";
+    private volatile String linkServer = "", linkPin = "", linkAusweis = "";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -240,11 +240,11 @@ public class MainActivity extends Activity implements Bridge.Host {
      * up after a successful pairing or a wrong key, not after a network hiccup or a mistyped code.
      */
     @Override public synchronized String[] linkFor(String cleanedServer) {
-        boolean fresh = !linkPin.isEmpty() && System.currentTimeMillis() - pendingAt < 600_000 && Bridge.cleanServer(linkServer).equals(cleanedServer);
-        return fresh ? new String[]{linkServer, linkPin} : null;
+        boolean fresh = (!linkPin.isEmpty() || !linkAusweis.isEmpty()) && System.currentTimeMillis() - pendingAt < 600_000 && Bridge.cleanServer(linkServer).equals(cleanedServer);
+        return fresh ? new String[]{linkServer, linkPin, linkAusweis} : null;
     }
 
-    @Override public synchronized void forgetLink() { linkPin = ""; linkServer = ""; }
+    @Override public synchronized void forgetLink() { linkPin = ""; linkServer = ""; linkAusweis = ""; }
 
     @Override public boolean lockOn() { return prefs().getBoolean("on", true); }
 
@@ -430,12 +430,15 @@ public class MainActivity extends Activity implements Bridge.Host {
         String server = u.getQueryParameter("server");
         String code = u.getQueryParameter("code");
         String pin = u.getQueryParameter("pin");
+        String ausweis = u.getQueryParameter("ausweis");
         if (server == null || code == null || server.length() > 200 || !server.matches("https?://[A-Za-z0-9.\\-\\[\\]:]+") || !code.matches("[A-Za-z0-9]{4,20}")) return false;
         if (pin != null && !Pinning.valid(pin)) return false;
+        if (ausweis != null && !Ausweis.valid(ausweis)) return false;
         try {
             synchronized (this) {
                 linkServer = server;
                 linkPin = pin == null ? "" : pin;
+                linkAusweis = ausweis == null ? "" : ausweis;
                 // The pin goes to the page only for display, so the owner can compare it with the PC; the app uses its own copy.
                 pendingPair = new JSONObject().put("server", server).put("code", code).put("pin", linkPin).toString();
                 pendingAt = System.currentTimeMillis();

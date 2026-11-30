@@ -9,6 +9,7 @@
 #   backsaide-term run       <bsu-user> <program-name> [args...]     (program from /etc/backsaide/allowed-programs)
 #   backsaide-term run-pty   <bsu-user> <program-name> [args...]
 #   backsaide-term run-pty-in <bsu-user> <project> <program-name> [args...]  (7.6.0: started in ~/arbeit/<project>)
+#   backsaide-term run-in    <bsu-user> <project> <program-name> [args...]  (8.4.0: the same with pipes, no terminal)
 #   backsaide-term proj-ls   <bsu-user>                                   (7.6.0: the project folders in ~/arbeit)
 #   backsaide-term agent-ls  <bsu-user> <skills|commands|agents>
 #   backsaide-term agent-get <bsu-user> <skills|commands|agents> <name>
@@ -241,9 +242,10 @@ case "$mode" in
     # shellcheck disable=SC2046,SC2016
     exec /usr/bin/systemd-run $(props) "$flag" --wait "--unit=$unit" /bin/sh -c 'mkdir -p -m 0700 -- "$HOME/arbeit" && cd -- "$HOME/arbeit" && exec "$@"' sh "$prog" "$@"
     ;;
-  run-pty-in)
+  run-pty-in|run-in)
     # 7.6.0: Claude starts in the person's project folder ~/arbeit/<project> (made if missing). Runs as the person, so
     # nothing outside their own home is reachable; a link in place of ~/arbeit or of the project folder is refused.
+    # 8.4.0: run-in is the same with pipes instead of a terminal (Claude Code as a chat session, stream-json).
     [ "$#" -ge 2 ] || die 64 "usage"
     project_name "$1"
     proj=$1
@@ -251,8 +253,10 @@ case "$mode" in
     prog=$(program_path "$1")
     shift
     for a in "$@"; do [ "${#a}" -le 8000 ] || die 64 "argument too long"; done
+    flag=--pty
+    [ "$mode" = run-in ] && flag=--pipe
     # shellcheck disable=SC2046,SC2016
-    exec /usr/bin/systemd-run $(props) --pty --wait "--unit=$unit" /bin/sh -c 'w="$HOME/arbeit"; d="$w/$1"; mkdir -p -m 0700 -- "$w" && [ ! -L "$w" ] && { [ -d "$d" ] || mkdir -m 0700 -- "$d"; } && [ ! -L "$d" ] && [ -d "$d" ] && cd -- "$d" && shift && exec "$@"' sh "$proj" "$prog" "$@"
+    exec /usr/bin/systemd-run $(props) "$flag" --wait "--unit=$unit" /bin/sh -c 'w="$HOME/arbeit"; d="$w/$1"; mkdir -p -m 0700 -- "$w" && [ ! -L "$w" ] && { [ -d "$d" ] || mkdir -m 0700 -- "$d"; } && [ ! -L "$d" ] && [ -d "$d" ] && cd -- "$d" && shift && exec "$@"' sh "$proj" "$prog" "$@"
     ;;
   proj-ls)
     [ "$#" -eq 0 ] || die 64 "usage"

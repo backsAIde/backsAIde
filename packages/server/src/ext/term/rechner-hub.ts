@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { buildAuth, deviceGate, signIn } from '../../api/rest/router.js';
 import { HttpError } from '../../api/rest/util.js';
 import type { Service } from '../../service.js';
-import { agentKnowsProjects, parseFromAgent, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
+import { agentKnowsChat, agentKnowsProjects, parseFromAgent, resumeIdOk, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
 import { ExtError } from '../rights.js';
 import type { Pty } from './pty.js';
 import type { LogFile } from './vorgaenge-sync.js';
@@ -25,9 +25,14 @@ import type { LogFile } from './vorgaenge-sync.js';
  * - The agent decides what it starts; the server can only ask for Claude Code (see the protocol).
  */
 
+/** 8.5.0: how long a session waits for its agent after a lost connection. */
+export const RECHNER_GRACE_MS = 10 * 60_000;
+
 export interface RechnerInfo {
   name: string;
   version: string;
+  /** 8.4.0: 'ja' for a J/A agent. */
+  edition?: 'ja';
   since: string;
   max: number;
 }
@@ -51,8 +56,10 @@ interface Wait {
 }
 
 export interface HubOptions {
-  /** How long sessions wait for their agent to come back (default 2 minutes). */
+  /** How long sessions wait for their agent to come back (default 10 minutes since 8.5.0). */
   graceMs?: number;
+  /** 8.5.0: the clock of that wait (tests jump over minutes; the heartbeat keeps the real time). */
+  graceNow?: () => number;
   /** How long a start or a request may take (default 20 s). */
   replyMs?: number;
   sweepMs?: number;
@@ -79,6 +86,7 @@ class RemotePty implements Pty {
   lostAt: number | null = null;
   done = false;
   private data: ((d: string) => void)[] = [];
+  private errs: ((d: string) => void)[] = [];
   private exits: ((code: number | null) => void)[] = [];
 
   constructor(
@@ -108,12 +116,21 @@ class RemotePty implements Pty {
     this.data.push(cb);
   }
 
+  /** 8.4.0: error output of a chat session (the agent sends it apart). */
+  onErr(cb: (d: string) => void): void {
+    this.errs.push(cb);
+  }
+
   onExit(cb: (code: number | null) => void): void {
     this.exits.push(cb);
   }
 
   out(d: string): void {
     if (!this.done) for (const cb of this.data) cb(d);
+  }
+
+  err(d: string): void {
+    if (!this.done) for (const cb of this.errs) cb(d);
   }
 
   exit(code: number | null): void {
@@ -123,6 +140,7 @@ class RemotePty implements Pty {
     this.gone(this);
     for (const cb of this.exits) cb(code);
     this.data = [];
+    this.errs = [];
     this.exits = [];
   }
 }
@@ -135,6 +153,7 @@ export class RechnerHub {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: RECHNER_MAX_FRAME, perMessageDeflate: false, clientTracking: false });
   private readonly timer: NodeJS.Timeout;
   private readonly graceMs: number;
+  private readonly graceNow: () => number;
   private readonly replyMs: number;
   private readonly heartbeatMs: number;
 
@@ -143,7 +162,10 @@ export class RechnerHub {
     private readonly deps: HubDeps,
     opts: HubOptions = {},
   ) {
-    this.graceMs = opts.graceMs ?? 120_000;
+    // 8.5.0 (owner, 30.11.2026: a session died after a short network loss): 10 minutes instead of 2. The session keeps
+    // running on the computer meanwhile; the agent names it when it is back.
+    this.graceMs = opts.graceMs ?? RECHNER_GRACE_MS;
+    this.graceNow = opts.graceNow ?? Date.now;
     this.replyMs = opts.replyMs ?? 20_000;
     this.heartbeatMs = opts.heartbeatMs ?? 30_000;
     this.timer = setInterval(() => this.sweep(), opts.sweepMs ?? 5000);
@@ -167,8 +189,8 @@ export class RechnerHub {
   }
 
   /** 7.4: all connected agents for the admin overview (who, which computer, since when, how many sessions; never content). */
-  all(): { userId: string; keyId: string; name: string; version: string; since: string; max: number; running: number }[] {
-    const out: { userId: string; keyId: string; name: string; version: string; since: string; max: number; running: number }[] = [];
+  all(): { userId: string; keyId: string; name: string; version: string; edition?: 'ja'; since: string; max: number; running: number }[] {
+    const out: { userId: string; keyId: string; name: string; version: string; edition?: 'ja'; since: string; max: number; running: number }[] = [];
     for (const c of this.conns.values()) if (c.info) out.push({ userId: c.userId, keyId: c.keyId, ...c.info, running: this.running(c.userId, c.keyId) });
     return out;
   }
@@ -209,11 +231,17 @@ export class RechnerHub {
    * that agent's own "Für Claude" key for the notes. Rejects with ExtError `rechner_offline`, `rechner_full`,
    * `agent_not_found`, `claude_missing`, `pty_missing`, `rechner_refused` or `rechner_timeout`.
    */
-  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = []): Promise<Pty> {
+  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], o: { chat?: boolean; resume?: string | null } = {}): Promise<Pty> {
     const c = this.newest(userId);
     if (!c || !c.info) throw new ExtError('unavailable', 'rechner_offline');
     // 7.6.0: an older agent ignores the project and would start in the work folder; it is asked to update instead.
     if (project !== null && !agentKnowsProjects(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
+    // 8.4.0: an older agent drops `chat` and would start a terminal instead.
+    const chat = o.chat === true;
+    if (chat && !agentKnowsChat(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
+    const resume = chat && o.resume ? o.resume : null;
+    if (resume !== null && !resumeIdOk(resume)) throw new ExtError('bad_request', 'bad_request');
+    if (chat && remote !== null) throw new ExtError('bad_request', 'bad_request');
     if (this.running(userId, c.keyId) >= c.info.max) throw new ExtError('limit', 'rechner_full');
     const keyId = c.keyId;
     const pty = new RemotePty(id, userId, keyId, (m) => this.send(keyId, m), (p) => {
@@ -250,7 +278,7 @@ export class RechnerHub {
         },
         reject: fail,
       });
-      if (!this.send(keyId, { t: 'open', id, cols, rows, token: tok, agent, project, ...(remote !== null ? { remote } : {}), ...(mcp.length ? { mcp } : {}) })) {
+      if (!this.send(keyId, { t: 'open', id, cols, rows, token: tok, agent, project, ...(remote !== null ? { remote } : {}), ...(mcp.length ? { mcp } : {}), ...(chat ? { chat: true as const } : {}), ...(resume !== null ? { resume } : {}) })) {
         clearTimeout(timer);
         this.waits.delete(id);
         fail(new ExtError('unavailable', 'rechner_offline'));
@@ -363,7 +391,7 @@ export class RechnerHub {
       this.conns.delete(c.keyId);
       old.ws.close(4409, 'replaced by a newer connection of this computer');
     }
-    c.info = { name: m.name, version: m.version, max: m.max, since: new Date().toISOString() };
+    c.info = { name: m.name, version: m.version, ...(m.edition ? { edition: m.edition } : {}), max: m.max, since: new Date().toISOString() };
     c.at = Date.now();
     this.conns.set(c.keyId, c);
     const still = new Set(m.sessions);
@@ -382,11 +410,12 @@ export class RechnerHub {
   }
 
   private message(c: Conn, m: FromAgent): void {
-    if (m.t === 'out' || m.t === 'exit') {
+    if (m.t === 'out' || m.t === 'err' || m.t === 'exit') {
       const p = this.ptys.get(m.id);
       // Only sessions this agent runs: an agent can never write into another terminal.
       if (!p || p.keyId !== c.keyId) return;
       if (m.t === 'out') p.out(m.d);
+      else if (m.t === 'err') p.err(m.d);
       else p.exit(m.code);
       return;
     }
@@ -402,7 +431,7 @@ export class RechnerHub {
   private lost(c: Conn): void {
     if (this.conns.get(c.keyId) !== c) return;
     this.conns.delete(c.keyId);
-    const now = Date.now();
+    const now = this.graceNow();
     for (const p of this.ptys.values()) if (p.keyId === c.keyId && !p.done) p.lostAt ??= now;
     for (const [k, w] of [...this.waits]) {
       if (w.keyId !== c.keyId) continue;
@@ -417,7 +446,8 @@ export class RechnerHub {
   sweep(): void {
     const now = Date.now();
     this.heartbeat(now);
-    for (const p of [...this.ptys.values()]) if (p.lostAt !== null && now - p.lostAt > this.graceMs) p.exit(null);
+    const g = this.graceNow();
+    for (const p of [...this.ptys.values()]) if (p.lostAt !== null && g - p.lostAt > this.graceMs) p.exit(null);
     this.deps.sweepKeys?.();
     if (this.conns.size === 0) return;
     let keys: Set<string>;

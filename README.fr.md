@@ -10,6 +10,67 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>8.5.0</b> (30.11.2026) : identité du serveur, pièces jointes, réveil depuis la veille</summary>
+
+- **Identité du serveur :** avant tout envoi, l'app et l'agent Rechner vérifient que c'est bien ton serveur qui répond.
+  Si un autre répond à ton adresse (par exemple sur un Wi-Fi étranger), rien ne part. Claude reçoit un mot de contrôle.
+  Le serveur surveille aussi les journaux publics de certificats pour son adresse.
+- **E-mail avec pièces jointes :** depuis l'appareil ou les notes, conservées au transfert. Au-delà de 14 Mo, envoi en
+  plusieurs mails ; un seul fichier plus grand part comme lien de téléchargement après confirmation (7 jours, révocable).
+- **Réveil :** l'agent Rechner et l'app réveillent un serveur endormi sur le réseau domestique et préviennent s'il est
+  éteint ; en déplacement, un poste de réveil ou le routeur aide.
+- **Cockpit des agents :** une session sur le PC survit à une coupure de connexion jusqu'à 10 minutes.
+- Contient tous les changements de 8.4.0 à 8.4.2. Merci d'installer l'agent Rechner 8.5.0. Nouveaux manuels.
+  Détails dans `docs/versionen/8.5.0.md` (en allemand).
+
+</details>
+
+<details>
+<summary><b>8.4.2</b> (29.11.2026) : le Rechner-Agent se reconnecte après un redémarrage du serveur, message exact</summary>
+
+- Le Rechner-Agent reste actif quand le serveur redémarre (par exemple pour une mise à jour) et se reconnecte. Jusqu'ici
+  il pouvait s'arrêter sans prévenir.
+- Si le Rechner-Agent n'est pas connecté et que Claude n'est pas installé sur le serveur, le cockpit le dit exactement,
+  avec la marche à suivre (avant : un message erroné sur les notes).
+- Merci d'installer le Rechner-Agent 8.4.2. Détails dans `docs/versionen/8.4.2.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.1</b> (29.11.2026) : corrections après le premier test réel</summary>
+
+- Le navigateur ne vous déconnecte qu'après 10 minutes sans saisie (avant : 5).
+- Les propositions de départ de la configuration sont des cartes et non plus des ovales ; le texte ne touche plus le bord.
+- Rechner-Agent : l'appairage avec une empreinte fonctionne aussi avec un certificat Let's Encrypt.
+- Un message clair quand le code de l'application d'authentification est refusé.
+
+- Détails dans `docs/versionen/8.4.1.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.0</b> (29.11.2026) : cockpit des agents : un avis au lieu d’erreurs, limite de sessions</summary>
+
+
+
+- Sur les serveurs sans dossier d'agents, le cockpit affiche une remarque au lieu d'erreurs ; les démarrages
+  simultanés respectent la limite de sessions.
+- Pi et Linux : lancer une fois `sudo backsaide-systemteile`. Le chat sur le PC demande le Rechner-Agent 8.4.0.
+- Notes de confidentialité et de licences complétées (détails dans `docs/versionen/8.4.0.md`).
+
+</details>
+
+<details>
+<summary><b>8.3.1</b> (28.11.2026) : mise à jour depuis l'interface réparée sur Pi et Linux</summary>
+
+- Sur le Raspberry Pi et sous Linux, « Installer maintenant » s'arrêtait jusqu'ici sans message : les réglages de protection du service empêchaient la copie de l'ancien programme. Désormais, les mises à jour y sont vraiment installées.
+- Si le durcissement interdit un appel système, le serveur signale une erreur au lieu de s'arrêter sans message.
+- Les serveurs en 8.2.x ou 8.3.0 sur Pi ou Linux ont besoin une fois d'un petit réglage supplémentaire (commandes dans `docs/versionen/8.3.1.md`) ou de l'installateur.
+- Code à deux facteurs : le curseur est dans le champ du code dès qu'il est demandé, même après un code erroné.
+
+</details>
+
+<details>
 <summary><b>8.3.0</b> (28.11.2026) : réseau domestique pour le cockpit, mise à jour automatique, signal de vie, « Was ist neu »</summary>
 
 - Redémarrage sans blocage : le serveur s'arrête désormais en quelques secondes, même si un navigateur ou l'application
@@ -121,7 +182,7 @@ connus ; le code est entièrement un code propre.
 **Aucune télémétrie :** le programme n'envoie de lui-même aucune donnée au titulaire des droits ni à des tiers. Tes
 notes restent sur ton serveur.
 
-## Fonctions (état 8.3)
+## Fonctions (état 8.5)
 
 - **Plusieurs utilisateurs et coffres :** admins et membres, coffres personnels et partagés, rôles (propriétaire,
   éditeur, lecteur) et exceptions par dossier ou par note. Chaque coffre a sa propre clé ; les notes sont stockées
@@ -137,7 +198,7 @@ notes restent sur ton serveur.
   quotidiennes.
 - **Modules :** noyau plus 14 modules à activer et désactiver, par exemple e-mail, cockpit des agents, agent PC,
   skills, extensions. Désactiver ne supprime jamais de données.
-- **E-mail :** lire et répondre à tes propres boîtes mail, enregistrer comme note ; Claude seulement dans les boîtes
+- **E-mail :** lire et répondre à tes propres boîtes mail, envoyer des pièces jointes (gros fichiers en lien de téléchargement), enregistrer comme note ; Claude seulement dans les boîtes
   mail que tu partages.
 - **Connexion IA (MCP) :** avec ton autorisation, Claude ou un autre assistant lit et écrit des notes, utilise
   requêtes, tâches, skills et Vorgänge (journal de travail commun). Droits par coffre et par dossier. Ce que
@@ -150,6 +211,10 @@ notes restent sur ton serveur.
 - **Import et export :** import depuis Obsidian, Evernote, Notion, Joplin, Google Keep et d'autres programmes. Export
   en ZIP Markdown, Word et Excel, déménagement d'un coffre entier.
 - **Application Android :** même interface que dans le navigateur, copie hors ligne avec synchronisation ultérieure.
+- **Identité du serveur :** l'app et l'agent Rechner vérifient avant chaque envoi qu'ils parlent à ton serveur ; mot
+  de contrôle pour Claude ; alerte en cas de certificat étranger pour ton adresse.
+- **Réveil :** l'agent Rechner et l'app réveillent les serveurs endormis (PC, Mac, NAS) sur le réseau domestique, un
+  poste de réveil en déplacement.
 - **Exploitation :** HTTPS avec Let's Encrypt ou certificat de réseau domestique, sauvegarde quotidienne,
   restauration dans le navigateur, mises à jour signées, désinstalleurs pour toutes les plateformes, « Was ist neu »
   après chaque mise à jour. Facultatif et désactivé par défaut : mise à jour automatique ainsi que signal de vie et
@@ -202,6 +267,8 @@ autre nom ; cela ne limite pas les droits accordés par l'AGPL.
 Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
 Kuma et les autres noms cités ici sont des marques de leurs titulaires. Ils ne sont cités qu'à titre descriptif (par exemple comme source d'import) ;
 backsAIde n'a aucun lien avec eux.
+
+
 
 **Aucune garantie :** backsAIde est fourni gratuitement et sans garantie, dans la mesure permise par la loi (AGPL
 sections 15 et 16). La responsabilité légale pour faute intentionnelle et négligence grave, pour les atteintes à la

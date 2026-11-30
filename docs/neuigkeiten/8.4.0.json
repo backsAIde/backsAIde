@@ -1,0 +1,20 @@
+{
+  "version": "8.4.0",
+  "date": "2026-11-29",
+  "kind": [
+    "features",
+    "security"
+  ],
+  "de": [
+    "Agenten-Cockpit: Läuft Claude nur auf deinem Rechner und hat der Server keinen Agenten-Ordner, zeigt das Cockpit jetzt einen klaren Hinweis statt Fehlermeldungen bei Befehlen, Skills und Agenten.",
+    "Sicherheit: Viele gleichzeitige Starts können die Grenze der Cockpit-Sitzungen je Person und Server nicht mehr überschreiten.",
+    "Updates bleiben in ihrer Fassung: Ein Server bekommt immer die Fassung, die auf ihm läuft. Der Wechsel geht nur bewusst über eine Einstellung des Server-Admins.",
+    "Der Datenschutzhinweis und die Lizenzhinweise sind ergänzt. Du findest sie unter Menü → Über."
+  ],
+  "en": [
+    "Agent cockpit: when Claude runs only on your computer and the server has no agent folder, the cockpit now shows a clear note instead of errors for commands, skills and agents.",
+    "Security: many starts at the same time can no longer go beyond the limit of cockpit sessions per person and server.",
+    "Updates stay in their edition: a server always gets the edition it runs. Changing it is only possible on purpose, with a setting of the server admin.",
+    "The privacy notice and the licence notes have been extended. You find them under Menu → About."
+  ]
+}

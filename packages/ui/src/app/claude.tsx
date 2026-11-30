@@ -231,7 +231,8 @@ export function ClaudeConnectConfirm({ say }: { say: Say }) {
           <p class="muted">{t('Anmeldeseite geöffnet in: {b}', { b: info.browser || t('unbekannter Browser') })} · {t('Internetadresse: {a}', { a: info.address })} · {t('vor {s} Sekunden', { s: ago })}</p>
           {!info.sameNetwork && <p class="warn">{ts('Die Anmeldeseite wurde von einer anderen Internetadresse aus geöffnet als dieses Gerät. Bist du nicht selbst gerade an diesem anderen Gerät: Ablehnen.')}</p>}
           <form class="row" onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
-            <input aria-label={t('Code aus der Authenticator-App')} name="claude-totp" autocomplete="one-time-code" inputMode="numeric" pattern="[0-9 ]*" maxLength={7} placeholder="123456" value={totp} onInput={(e) => setTotp(e.currentTarget.value)} />
+            {/* 8.3.1: the cursor is in the code field at once (the warnings above stay to be read). */}
+            <input autoFocus aria-label={t('Code aus der Authenticator-App')} name="claude-totp" autocomplete="one-time-code" inputMode="numeric" pattern="[0-9 ]*" maxLength={7} placeholder="123456" value={totp} onInput={(e) => setTotp(e.currentTarget.value)} />
             <button class="primary" type="submit" disabled={busy || totp.replace(/\s+/g, '').length !== 6}>{t('Claude verbinden')}</button>
             <button class="danger" type="button" disabled={busy} onClick={() => void decide(false)}>{t('Ablehnen')}</button>
           </form>

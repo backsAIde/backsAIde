@@ -49,7 +49,35 @@ export interface MailPending {
   text: string;
   inReplyTo?: string;
   references?: string[];
+  /** 8.5.0: attachments of the person's vaults, sent with the person's rights when they click "Senden". */
+  attachments?: MailAttachmentRef[];
 }
+
+/** 8.5.0: an attachment of a vault, named for the mail. */
+export interface MailAttachmentRef {
+  vault: string;
+  hash: string;
+  name: string;
+}
+
+/** 8.5.0: checked attachment references (at most 30; anything else is dropped). */
+export function cleanAttachmentRefs(x: unknown): MailAttachmentRef[] {
+  if (!Array.isArray(x)) return [];
+  const out: MailAttachmentRef[] = [];
+  for (const a of x.slice(0, 30)) {
+    if (typeof a !== 'object' || a === null) continue;
+    const r = a as Record<string, unknown>;
+    if (typeof r.vault === 'string' && /^[0-9a-f]{16}$/.test(r.vault) && typeof r.hash === 'string' && /^[0-9a-f]{64}$/.test(r.hash)) out.push({ vault: r.vault, hash: r.hash, name: typeof r.name === 'string' ? r.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) : '' });
+  }
+  return out;
+}
+
+/**
+ * 8.5.0: attachments per mail, raw. Providers count the encoded mail (base64 adds a third): Outlook.com, iCloud, web.de and
+ * GMX free refuse at 20 MB, so 14 MB of files (about 19 MB encoded) pass everywhere. More goes in several mails, a
+ * larger single file as a download link.
+ */
+export const MAIL_PART_BYTES = 14 * 1024 * 1024;
 
 export const MAIL_PENDING_LIMIT = 20;
 /** Prepared mails are dropped after this long. */
@@ -93,6 +121,7 @@ export function cleanMailPending(raw: unknown, now = Date.now()): MailPending[] 
       text: r.text,
       ...(typeof r.inReplyTo === 'string' && MSGID.test(r.inReplyTo) ? { inReplyTo: r.inReplyTo } : {}),
       ...(refs.length ? { references: refs } : {}),
+      ...(cleanAttachmentRefs(r.attachments).length ? { attachments: cleanAttachmentRefs(r.attachments) } : {}),
     });
   }
   return out;

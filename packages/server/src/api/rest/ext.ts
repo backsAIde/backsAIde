@@ -2,6 +2,7 @@ import { ExtError } from '../../ext/rights.js';
 import { MAX_IMAGE_BYTES } from '../../ext/term/files.js';
 import type { Call, Route } from './router.js';
 import { HttpError, cookie, json, readBytes, readObject } from './util.js';
+import { wakeInfo } from '../../wake.js';
 
 /**
  * REST of the extension system (6.9). Owners of a vault switch extensions on and off there (and the restricted mode),
@@ -150,7 +151,11 @@ export function extRoutes(): Route[] {
         // 8.2 (security review 8.2, D3): a fresh code of the authenticator app for a session on the person's computer.
         if (b.code !== undefined && b.code !== null && (typeof b.code !== 'string' || b.code.length > 20)) throw new HttpError(400, 'bad_request');
         const code = typeof b.code === 'string' ? b.code : null;
-        json(c.res, 201, await c.service.ext.terminal.open(c.principal, sidOf(c), v, c.params[1] ?? '', program, cols, rows, { title, agent, project, app: b.app === true, code }));
+        // 8.4.0: Claude Code as a chat session (stream-json lines), optionally resuming one of the person's sessions.
+        if (b.chat !== undefined && typeof b.chat !== 'boolean') throw new HttpError(400, 'bad_request');
+        if (b.resume !== undefined && b.resume !== null && (typeof b.resume !== 'string' || b.resume.length > 36)) throw new HttpError(400, 'bad_request');
+        const resume = typeof b.resume === 'string' ? b.resume : null;
+        json(c.res, 201, await c.service.ext.terminal.open(c.principal, sidOf(c), v, c.params[1] ?? '', program, cols, rows, { title, agent, project, app: b.app === true, code, chat: b.chat === true, resume }));
       }),
     },
     // 7.6.0: the person's project folders where Claude runs for them now (their computer or the server).
@@ -163,7 +168,8 @@ export function extRoutes(): Route[] {
       method: 'GET', path: /^\/v3\/me\/rechner$/, module: 'cockpit', noClaude: true,
       run: (c) => {
         const term = c.service.ext.terminal;
-        json(c.res, 200, { rechner: term.rechner.info(c.auth.userId), claudeStarts: term.claudePlace(c.auth.userId), running: term.rechner.running(c.auth.userId) });
+        // 8.5.0: how the agent can wake this server when it sleeps (Wake-on-LAN, only in the home network).
+        json(c.res, 200, { rechner: term.rechner.info(c.auth.userId), claudeStarts: term.claudePlace(c.auth.userId), running: term.rechner.running(c.auth.userId), wake: wakeInfo() });
       },
     },
     // 7.3: a freshly paired device becomes a Rechner-Agent (only within ten minutes of its first call); from then on

@@ -1,3 +1,4 @@
+import { createFaces } from './frame-face.js';
 import { workerMain } from './frame-worker.js';
 import type { FromFrame, FromWorker, ToFrame, ToWorker, UiEvent } from './protocol.js';
 import { sanitizeExtNodes } from './sanitize.js';
@@ -39,13 +40,16 @@ try {
 } catch {
   /* already locked */
 }
-// Frames never belong here (the cleaner drops them); one that appears anyhow is removed with its subtree.
+// Frames never belong here (the cleaner drops them); one that appears anyhow is removed with its subtree. 8.4.0: the
+// only exception is the face widget's own frame, known by identity (made by frame-face.ts, never by markup).
+const ownFrames = new WeakSet<Element>();
 new MutationObserver((list) => {
   for (const m of list) {
     for (const n of m.addedNodes) {
       if (!(n instanceof Element)) continue;
-      if (/^(iframe|frame|object|embed|portal|fencedframe)$/i.test(n.tagName)) n.remove();
-      else for (const f of n.querySelectorAll('iframe, frame, object, embed, portal, fencedframe')) f.remove();
+      if (/^(iframe|frame|object|embed|portal|fencedframe)$/i.test(n.tagName)) {
+        if (!ownFrames.has(n)) n.remove();
+      } else for (const f of n.querySelectorAll('iframe, frame, object, embed, portal, fencedframe')) if (!ownFrames.has(f)) f.remove();
     }
   }
 }).observe(document, { childList: true, subtree: true });
@@ -55,6 +59,9 @@ const nonce = own?.nonce ?? '';
 const runtimeDir = own?.src ? new URL('.', own.src).href : '';
 const MAX_HTML = 512 * 1024;
 const RELAY = new Set(['rpc', 'response', 'register', 'height']);
+// 8.4.0 (N3): the face widget's document gets a nonce of its own (allowed by this frame's CSP), never this one.
+const faceNonce = own?.dataset.faceNonce ?? '';
+const faces = createFaces({ nonce: /^[A-Za-z0-9_-]{16,64}$/.test(faceNonce) ? faceNonce : '', runtimeDir, own: ownFrames });
 
 let port: MessagePort | null = null;
 let worker: Worker | null = null;
@@ -83,9 +90,10 @@ for (const ev of ['keydown', 'pointerdown', 'input', 'wheel', 'touchstart', 'pas
 const IMAGE_TYPE = /^image\/(png|jpeg|gif|webp)$/;
 const MAX_IMAGE = 10 * 1024 * 1024;
 const hasFiles = (d: DataTransfer | null): d is DataTransfer => d !== null && Array.from(d.types).includes('Files');
+// 8.4.0: a chat input box marked `data-filedrop="<name>"` takes images the same way (the worker learns the name).
 function widgetOf(t: EventTarget | null): string | null {
-  const el = t instanceof Element ? t.closest<HTMLElement>('[data-terminal]') : null;
-  const name = el?.dataset.terminal ?? '';
+  const el = t instanceof Element ? t.closest<HTMLElement>('[data-terminal], [data-filedrop]') : null;
+  const name = el?.dataset.terminal ?? el?.dataset.filedrop ?? '';
   return /^[A-Za-z0-9_-]{1,40}$/.test(name) ? name : null;
 }
 function handOver(widget: string, files: FileList): void {
@@ -149,6 +157,7 @@ function onWorker(m: FromWorker): void {
   if (m.type === 'ui.render') render(m.html, m.target);
   else if (m.type === 'ui.set') setProps(m);
   else if (m.type === 'ui.terminal') void terminal(m.name, m.op, m.data);
+  else if (m.type === 'ui.face') faces.update(m.id, m.state);
 }
 
 // ---- interface ----
@@ -180,8 +189,17 @@ function render(html: unknown, target?: unknown): void {
     const old = t.dataset.terminal ? keep.get(t.dataset.terminal) : undefined;
     if (old) t.replaceWith(old);
   }
+  // 8.4.0: so does a face box with the same id and face.
+  const faceKey = (el: HTMLElement): string => `${el.dataset.id ?? ''}|${el.dataset.face ?? ''}`;
+  const keepFace = new Map<string, HTMLElement>();
+  for (const f of into.querySelectorAll<HTMLElement>('[data-face]')) keepFace.set(faceKey(f), f);
+  for (const f of clean.querySelectorAll<HTMLElement>('[data-face]')) {
+    const old = keepFace.get(faceKey(f));
+    if (old) f.replaceWith(old);
+  }
   into.replaceChildren(...clean.childNodes);
   for (const t of into.querySelectorAll<HTMLElement>('[data-terminal]')) void mountTerminal(t);
+  for (const f of into.querySelectorAll<HTMLElement>('[data-face]')) faces.mount(f);
   measure();
 }
 
@@ -222,10 +240,16 @@ document.addEventListener('input', (e) => uiEvent('input', e));
 document.addEventListener('change', (e) => uiEvent('change', e));
 // 7.4.4 (UI review): Enter and Escape in a one-line field of the interface reach the worker as a click with the action
 // `enter` or `escape` (with the field's id and value), so a question row can be answered or left from the keyboard.
-document.addEventListener('keydown', (e) => {
-  if (!e.isTrusted || e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+// 8.4.0: so do they in a text area marked `data-submit="enter"` (a chat input); Shift+Enter stays a new line there.
+function submitsOnKey(e: KeyboardEvent): boolean {
+  if (!e.isTrusted || e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return false;
   const t = e.target;
-  if (!(t instanceof HTMLInputElement) || !t.dataset.action || !/^(text|search|number)$/.test(t.type)) return;
+  if (t instanceof HTMLTextAreaElement) return !!t.dataset.action && t.dataset.submit === 'enter';
+  return t instanceof HTMLInputElement && !!t.dataset.action && /^(text|search|number)$/.test(t.type);
+}
+document.addEventListener('keydown', (e) => {
+  if (!submitsOnKey(e)) return;
+  const t = e.target as HTMLInputElement | HTMLTextAreaElement;
   e.preventDefault();
   sendWorker({ type: 'ui.event', kind: 'click', action: e.key === 'Enter' ? 'enter' : 'escape', id: t.dataset.id ?? t.id, value: t.value.slice(0, 100_000) });
 });

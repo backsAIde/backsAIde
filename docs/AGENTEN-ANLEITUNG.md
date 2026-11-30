@@ -78,6 +78,9 @@ Kurzfassung, Details in [COCKPIT-EINRICHTEN.md](COCKPIT-EINRICHTEN.md):
 - **Sitzungen laufen weiter**, auch nach Neuladen oder einem kurzen Verbindungsabbruch, noch 30 Minuten. Bei einer
   Abmeldung wegen Untätigkeit gilt das ebenfalls. Wählst du selbst „Abmelden“, enden die Sitzungen.
 
+
+
+
 ## 4. Gleicher Stand mit Claude am PC
 
 Das Cockpit ist der Hauptarbeitsplatz. Arbeitest du zusätzlich mit Claude auf dem PC (Claude Desktop oder Claude
@@ -139,6 +142,9 @@ abgewiesen.
 - „Ohne Rückfrage“-Modi und „Lesen und schreiben“ nur bewusst nutzen. Ein Diktierfehler kann dann eine Notiz
   überschreiben. Die Versionen jeder Notiz helfen beim Zurückholen.
 - Nicht mehr gebrauchte Claude-Schlüssel unter Menü › Schlüssel › Geräte sperren.
+- **Tipp für Updates und Umbauten:** Lässt du Claude Software bauen, aktualisieren oder ändern, schreib diese Regel in
+  deine `CLAUDE.md`: „Greife bei Updates oder Änderungen einer Software nie bereits erstellte Notizen oder Dateien mit Einträgen von backsAIde, Obsidian oder anderen Second-Brain-Programmen an. Prüfe vor jedem Update die neue Software, ob sie Notizen, Ordner oder das Speicherformat verändert, damit diese Regel eingehalten wird.“
+  Das schützt deine Notizen in backsAIde genauso wie in Obsidian.
 
 ## 6. Wenn etwas nicht geht
 

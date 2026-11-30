@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -21,6 +22,8 @@ export interface Pty {
   resize(cols: number, rows: number): void;
   kill(): void;
   onData(cb: (data: string) => void): void;
+  /** 8.4.0: error output on its own (chat sessions: never mixed into the JSON lines). Without it, onData has both. */
+  onErr?(cb: (data: string) => void): void;
   onExit(cb: (code: number | null) => void): void;
 }
 
@@ -171,6 +174,49 @@ export function scriptLine(cmd: string, args: string[], cols: number, rows: numb
   const c = Math.max(20, Math.min(400, Math.round(cols) || 80));
   const r = Math.max(5, Math.min(200, Math.round(rows) || 24));
   return `/usr/bin/stty cols ${c} rows ${r} 2>/dev/null; exec ${[cmd, ...args].map(shQuote).join(' ')}`;
+}
+
+/**
+ * 8.4.0: a program with plain pipes and no terminal (chat sessions: Claude Code with stream-json): standard output and
+ * error output apart, decoded as UTF-8 across chunk borders. Ending it closes its input first (Claude Code then ends a
+ * waiting question cleanly), SIGTERM after 2 s, SIGKILL 2 s later. The exit is reported after all output was read.
+ */
+export function openPipe(cmd: string, args: string[], o: { env: Record<string, string>; cwd: string }): Pty {
+  const child = spawn(cmd, args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: false });
+  child.stdin.on('error', () => undefined);
+  const out = new StringDecoder('utf8');
+  const err = new StringDecoder('utf8');
+  let ended = false;
+  return {
+    pid: child.pid ?? -1,
+    backend: 'pipe',
+    write: (d) => {
+      if (child.stdin.writable) child.stdin.write(d);
+    },
+    resize: () => undefined,
+    kill: () => {
+      if (ended) return;
+      ended = true;
+      child.stdin.end();
+      setTimeout(() => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        child.kill('SIGTERM');
+        setTimeout(() => child.kill('SIGKILL'), 2000).unref();
+      }, 2000).unref();
+    },
+    onData: (cb) => void child.stdout.on('data', (b: Buffer) => cb(out.write(b))),
+    onErr: (cb) => void child.stderr.on('data', (b: Buffer) => cb(err.write(b))),
+    onExit: (cb) => {
+      let done = false;
+      const once = (code: number | null): void => {
+        if (done) return;
+        done = true;
+        cb(code);
+      };
+      child.on('close', (code) => once(code));
+      child.on('error', () => once(null));
+    },
+  };
 }
 
 export function openPty(cmd: string, args: string[], o: PtyOptions): Pty {

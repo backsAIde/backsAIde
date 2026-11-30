@@ -1,15 +1,20 @@
 // Exports the public source tree: git archive of HEAD into <outdir>, minus internal files, then a leak scan.
-// Usage: node scripts/export-public.mjs <outdir> [tree-ish, default HEAD]
+// Usage: node scripts/export-public.mjs <outdir> [tree-ish, default HEAD] --apk <signed standard APK of that version>
+// 8.4.2: the export is the source of the STANDARD edition only (scripts/public-edition.mjs), with its generated files
+// (UI bundle, release notes, legal texts, APK) rebuilt in the standard edition; J/A is not published.
 // Exit 1 when the leak scan finds private data (IP addresses of the home network, own domains, machine names,
 // personal drive paths, private keys, tokens). Dangling Markdown links to excluded files are listed, not fatal.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { toStandard } from './public-edition.mjs';
 
-const out = process.argv[2];
-const ref = process.argv[3] ?? 'HEAD';
-if (!out) {
-  console.error('Usage: node scripts/export-public.mjs <outdir> [tree-ish, default HEAD]');
+const args = process.argv.slice(2);
+const apkAt = args.indexOf('--apk');
+const apk = apkAt >= 0 ? args.splice(apkAt, 2)[1] : null;
+const [out, ref = 'HEAD'] = args;
+if (!out || !apk || !existsSync(apk)) {
+  console.error('Usage: node scripts/export-public.mjs <outdir> [tree-ish, default HEAD] --apk <signed standard APK>');
   process.exit(2);
 }
 const dest = resolve(out);
@@ -56,6 +61,32 @@ for (const p of removed) {
 console.log(`Exported ${ref} to ${dest}. Excluded:`);
 for (const [k, n] of removedGroups) console.log(`  - ${k}${n > 1 ? ` (${n} files)` : ''}`);
 
+// 2b. 8.4.2: the standard edition only, its generated files rebuilt from the exported tree itself.
+const std = toStandard(dest);
+console.log(`Standard edition: ${std.replaced.length} modules replaced, ${std.removed} J/A paths removed, stylesheets ${std.css.join(', ') || '-'}, documents ${std.docs.length}, release notes ${std.news.length}.`);
+const version = JSON.parse(readFileSync(join(dest, 'package.json'), 'utf8')).version;
+symlinkSync(resolve('node_modules'), join(dest, 'node_modules'), 'junction');
+mkdirSync(join(dest, 'dist'), { recursive: true });
+copyFileSync(apk, join(dest, 'dist', `backsAIde-${version}.apk`));
+const env = { ...process.env, BACKSAIDE_EDITION: 'standard' };
+try {
+  for (const s of ['embed-legal.mjs', 'embed-neuigkeiten.mjs', 'build-ui.mjs', 'embed-apk.mjs']) execFileSync(process.execPath, [join('scripts', s)], { cwd: dest, env, stdio: 'inherit' });
+} finally {
+  rmSync(join(dest, 'node_modules'), { force: true });
+  rmSync(join(dest, 'dist'), { recursive: true, force: true });
+}
+rmSync(join(dest, 'packages/ui/dist-web'), { recursive: true, force: true });
+rmSync(join(dest, 'packages/ui/bundle-size.json'), { force: true });
+if (!readFileSync(join(dest, 'packages/server/src/version.generated.ts'), 'utf8').includes('= "standard"')) throw new Error('version.generated.ts is not the standard edition');
+// The embedded page and extension files (base64) must hold nothing of the J/A surfaces.
+const JA_MARKS = ['.aos-', '.jv-', 'Kauffmann', 'Rhodenizer', 'ai-visualizer', 'Agentic OS'];
+for (const f of ['packages/server/src/ui-assets.generated.ts', 'packages/server/src/ext/bundled.generated.ts']) {
+  const t = readFileSync(join(dest, f), 'utf8');
+  const texts = [t, ...[...t.matchAll(/"([A-Za-z0-9+/=]{200,})"/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8'))];
+  const found = JA_MARKS.filter((w) => texts.some((x) => x.includes(w)));
+  if (found.length) throw new Error(`${f} still holds J/A parts: ${found.join(', ')}`);
+}
+
 // 3. Leak scan over every text file.
 /** Files whose test secrets are made up on purpose (fixtures and the redaction tests). */
 const FIXTURES = new Set([
@@ -68,7 +99,7 @@ const IPV64_EXAMPLES = new Set(['dein-name', 'your-name', 'meinpi', 'meinmac', '
 /** The example backup paths shown to Windows users ("E:\Sicherung"), in all spellings. */
 const DRIVE_EXAMPLE = /E:(?:\\\\|\\|\/)(?:Sicherung|Backup)\b/g;
 const RULES = [
-  { name: 'home network address', re: /192\.168\.179\./ },
+  { name: 'home network address', re: /192\.168\.179\b/ },
   { name: 'own domain', re: /\b([a-z0-9-]+)\.ipv64\.(?:de|net)\b/gi, allow: (m) => IPV64_EXAMPLES.has(m[1].toLowerCase()) },
   { name: 'own name', re: /ktegermany|seurfa|psycho(?!log)/i },
   { name: 'name with umlaut (write Kaepplinger)', re: /Käpplinger/ },
@@ -80,11 +111,14 @@ const RULES = [
   { name: 'GitHub token', re: /\bghp_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{20,}/, fixture: true },
   { name: 'Anthropic key', re: /\bsk-ant-[A-Za-z0-9_-]{16,}/, fixture: true },
   { name: 'AWS key', re: /\bAKIA[0-9A-Z]{16}\b/, fixture: true },
+  // 8.4.2: nothing of the unpublished J/A edition. Names alone are fine (the cockpit's history names its models since
+  // 7.1); what must not go out are the J/A modules, their markers and the stylesheet classes of the J/A surfaces.
+  { name: 'J/A edition', re: /bsa-edition:ja|bsa-public|aos-view|jarvis-view|vendor\/ai-visualizer|\.(?:aos|jv)-[a-z]/ , skip: new Set(['scripts/edition.mjs', 'scripts/embed-legal.mjs', 'docs/versionen/8.4.0.md']) },
 ];
 const hits = [];
 for (const f of walk(dest)) {
   const p = rel(f);
-  if (p === 'scripts/export-public.mjs') continue; // the patterns themselves
+  if (p === 'scripts/export-public.mjs' || p === 'scripts/public-edition.mjs') continue; // the patterns and the J/A list themselves
   const buf = readFileSync(f);
   if (buf.subarray(0, 8000).includes(0)) continue; // binary
   const lines = buf.toString('utf8').split(/\r?\n/);

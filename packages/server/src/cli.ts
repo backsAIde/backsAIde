@@ -3,13 +3,15 @@ import { cleanLeftovers } from './backup.js';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { VERSION } from './version.generated.js';
-import { applyUpdate, checkForUpdate, confirmUpdate } from './update/update.js';
+import { EDITION, VERSION_LABEL } from './edition.js';
+import { applyUpdate, checkForUpdate, confirmUpdate, RELEASE_REPO, updateEdition } from './update/update.js';
 import { UPDATE_PUBLIC_KEY } from './update/updatekey.js';
 import { createUpdateControl } from './update/control.js';
 import { AutoUpdate } from './update/auto.js';
 import type { Server } from 'node:http';
 import { createHttpServer, setSelfTls } from './http.js';
 import { ensureSelfTls, lanAddresses, pinForPeople } from './selftls.js';
+import { proxyCertFiles, proxyProbe } from './tlspins.js';
 import { isPin, pinnedRequest } from './pinfetch.js';
 import { extCommand } from './ext/cli.js';
 import type { Server as HttpsServer } from 'node:https';
@@ -104,12 +106,14 @@ async function updateCommand(args: string[], env: NodeJS.ProcessEnv): Promise<vo
   const programFile = env.BSA_PROGRAM_FILE ?? process.argv[1] ?? '';
   const stateDir = join(env.BSA_DATA ?? './data', 'meta');
   try {
-    const av = await checkForUpdate(VERSION);
+    // 8.4.0: updates stay in the installed edition unless the admin chose the other one (BSA_UPDATE_EDITION).
+    const target = updateEdition(env, EDITION);
+    const av = await checkForUpdate(VERSION, undefined, RELEASE_REPO, { installed: EDITION, target });
     if (!av) {
-      console.log(`Version ${VERSION} ist aktuell.`);
+      console.log(`Version ${VERSION_LABEL} ist aktuell.`);
       return;
     }
-    console.log(`Neue Version ${av.version} ist verfügbar (installiert: ${VERSION}).`);
+    console.log(`${av.sameVersion ? 'Wechsel auf die Fassung' : 'Neue Version'} ${av.version}${target === 'ja' ? ' J/A' : ''} ist verfügbar (installiert: ${VERSION_LABEL}).`);
     if (!args.includes('--apply')) {
       console.log('Zum Einspielen: update --apply');
       return;
@@ -278,13 +282,25 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
     // Once a day: a new address of this computer or the coming end makes a new certificate (same key), picked up by watchTls.
     setInterval(() => void ensureSelfTls(dataDir, env.BSA_SELF_TLS_NAMES ?? '').then((t) => setSelfTls({ ...t, lan: lanAddresses(env.BSA_SELF_TLS_NAMES ?? "") })).catch((e: unknown) => console.error(`own certificate not renewed: ${e instanceof Error ? e.message : String(e)}`)), 24 * 3600 * 1000).unref();
   }
+  // 8.5.0: the TLS keys this server answers with (own certificate, home network certificate, or a proxy's public
+  // certificate from BSA_TLS_CERT_PUBLIC); the Server-Ausweis signs only for these.
+  service.tlsPins.configure([...(tlsFiles ? [tlsFiles.cert] : []), ...proxyCertFiles(env)], [], tlsFiles ? null : proxyProbe(env));
+  // 8.3.1: BSA_AUTO_UPDATE_TEST=1 only for watching the automatic update on a test server: 5 minutes waiting time
+  // instead of 48 hours, any hour, a round every minute, the answer of GitHub kept two minutes. Never for normal servers.
+  const autoTest = env.BSA_AUTO_UPDATE_TEST === '1';
+  if (autoTest) console.warn('Automatic update in TEST mode (BSA_AUTO_UPDATE_TEST=1): 5 minutes waiting time, any hour. Not for normal operation.');
   const updater = createUpdateControl({
     current: VERSION,
+    // 8.4.0: the edition of this program; BSA_UPDATE_EDITION=standard|ja switches the edition updates come in.
+    edition: EDITION,
+    updateEdition: updateEdition(env, EDITION),
     publicKeyPem: UPDATE_PUBLIC_KEY,
     programFile: env.BSA_PROGRAM_FILE ?? process.argv[1] ?? '',
     stateDir: join(dataDir, 'meta'),
     enabled: env.BSA_UPDATE_CHECK !== 'off',
     restartsItself: env.BSA_RESTART_AFTER_UPDATE === '1',
+    // GitHub allows 60 unauthenticated queries an hour: every two minutes stays well below.
+    ...(autoTest ? { cacheMs: 120_000 } : {}),
     restart: () => {
       if (env.BSA_RESTART_AFTER_UPDATE === '1') process.exit(0);
     },
@@ -292,7 +308,7 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
     onFailure: (signature) => void service.zustand.lebenszeichen.alarm('update', signature ? 'backsAIde: Update abgelehnt, Signatur oder Prüfsumme stimmt nicht' : 'backsAIde: Update fehlgeschlagen').catch(() => undefined),
   });
   // 8.3.0: the automatic update (owner's switch with consent, off by default; see update/auto.ts).
-  updater.auto = new AutoUpdate({ control: updater, file: join(dataDir, 'meta', 'auto-update.json'), busy: () => service.ext.terminal.serverSessions() > 0, backup: () => service.zustand.backupBeforeUpdate(), log: (m) => console.log(m) });
+  updater.auto = new AutoUpdate({ control: updater, file: join(dataDir, 'meta', 'auto-update.json'), busy: () => service.ext.terminal.serverSessions() > 0, backup: () => service.zustand.backupBeforeUpdate(), log: (m) => console.log(m), ...(autoTest ? { waitMs: 5 * 60_000, hours: [0, 24] as [number, number], roundMs: 60_000 } : {}) });
   updater.auto.start();
   const server: Server = createHttpServer(service, async (req, res, session, url) => (await mcp(req, res, session, url)) || (await download(req, res, session, url)) || (await legal(req, res, session, url)) || ui(req, res, session, url), tlsFiles ? loadTls(tlsFiles) : undefined, updater);
   if (tlsFiles) watchTls(server as HttpsServer, tlsFiles, (m) => console.error(m));

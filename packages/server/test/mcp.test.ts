@@ -50,7 +50,7 @@ test('initialize and tool list', async () => {
   const l = await rpc('tools/list');
   const names = l.body.result.tools.map((t: { name: string }) => t.name);
   // The 5.x names stay (a connected Claude keeps working); 6.0 adds vaults and the index tools, 6.4 the query tool.
-  assert.deepEqual(names, ['license_status', 'list_vaults', 'list_notes', 'recent_notes', 'read_note', 'read_pinnwand', 'search_notes', 'query', 'write_note', 'append_note', 'backlinks', 'outgoing_links', 'tags', 'properties', 'tasks', 'base_query', 'list_attachments', 'read_attachment', 'skills_catalog', 'skill_get', 'skill_file', 'extension_commands', 'run_extension_command', 'vorgaenge_liste', 'vorgang_lesen', 'vorgang_melden']);
+  assert.deepEqual(names, ['license_status', 'server_ausweis', 'list_vaults', 'list_notes', 'recent_notes', 'read_note', 'read_pinnwand', 'search_notes', 'query', 'write_note', 'append_note', 'backlinks', 'outgoing_links', 'tags', 'properties', 'tasks', 'base_query', 'list_attachments', 'read_attachment', 'skills_catalog', 'skill_get', 'skill_file', 'extension_commands', 'run_extension_command', 'vorgaenge_liste', 'vorgang_lesen', 'vorgang_melden']);
   assert.equal(l.body.result.tools.find((t: { name: string }) => t.name === 'read_note').annotations.readOnlyHint, true);
 });
 

@@ -293,7 +293,7 @@ def kap_handy(pf):
         'QR-Code mit der Kamera des iPhones scannen und den Link öffnen. backsAIde öffnet sich in Safari und meldet sich an.',
         'Für ein Symbol wie bei einer App: in Safari auf <b>„Teilen“</b> (Quadrat mit Pfeil nach oben), dann <b>„Zum Home-Bildschirm“</b>.',
     )
-    s += p('Ein Browser bleibt höchstens 30 Tage angemeldet und meldet sich ab Werk nach 5 Minuten ohne Eingabe ab. Danach meldest du dich mit Zugangsschlüssel und Code aus der Authenticator-App wieder an, oder du verbindest das iPhone mit einem neuen QR-Code.')
+    s += p('Ein Browser bleibt höchstens 30 Tage angemeldet und meldet sich ab Werk nach 10 Minuten ohne Eingabe ab. Danach meldest du dich mit Zugangsschlüssel und Code aus der Authenticator-App wieder an, oder du verbindest das iPhone mit einem neuen QR-Code.')
     s += merke('Das Handy kann verloren gehen. Sperre seinen Schlüssel dann am PC unter Menü, Schlüssel, Reiter „Geräte“. Die Notizen liegen weiter sicher auf deinem Server.')
     return s
 

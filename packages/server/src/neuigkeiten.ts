@@ -9,6 +9,8 @@ export type NewsKind = 'features' | 'security';
 
 export interface NewsEntry {
   version: string;
+  /** 8.4.0: the version as people see it ("8.4.0 J/A" in the J/A edition; scripts/embed-neuigkeiten.mjs). */
+  label?: string;
   date: string;
   kind: readonly NewsKind[];
   de: readonly string[];
@@ -18,6 +20,7 @@ export interface NewsEntry {
 /** One entry in the language of the person. */
 export interface NewsItem {
   version: string;
+  label?: string;
   date: string;
   kind: readonly NewsKind[];
   items: readonly string[];
@@ -37,7 +40,7 @@ export { compareVersions };
 /** German for 'de', English for every other language (as the page does for installed language files). */
 export const newsLang = (lang: unknown): 'de' | 'en' => (lang === 'de' ? 'de' : 'en');
 
-const inLang = (e: NewsEntry, lang: 'de' | 'en'): NewsItem => ({ version: e.version, date: e.date, kind: e.kind, items: lang === 'de' ? e.de : e.en });
+const inLang = (e: NewsEntry, lang: 'de' | 'en'): NewsItem => ({ version: e.version, ...(e.label ? { label: e.label } : {}), date: e.date, kind: e.kind, items: lang === 'de' ? e.de : e.en });
 
 /** Every note up to the running version, newest first. */
 export function allNews(notes: readonly NewsEntry[], current: string, lang: 'de' | 'en'): NewsItem[] {

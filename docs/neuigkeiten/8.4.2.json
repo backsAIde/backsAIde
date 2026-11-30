@@ -1,0 +1,15 @@
+{
+  "version": "8.4.2",
+  "date": "2026-11-29",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Rechner-Agent: Startet der Server neu (zum Beispiel für ein Update), verbindet sich der Rechner-Agent danach wieder von selbst. Bisher konnte er sich dabei unbemerkt beenden, wenn gerade keine Claude-Sitzung lief.",
+    "Agenten-Cockpit: Ist der Rechner-Agent nicht verbunden und Claude auf dem Server nicht installiert, steht jetzt genau das da, mit dem nächsten Schritt. Bisher kam eine falsche Meldung über die Verbindung zu den Notizen."
+  ],
+  "en": [
+    "Rechner-Agent: when the server restarts (for example for an update), the Rechner-Agent connects again by itself. Until now it could end unnoticed when no Claude session was running.",
+    "Agent cockpit: when the Rechner-Agent is not connected and Claude is not installed on the server, it now says exactly that, with the next step. Until now a wrong message about the connection to the notes appeared."
+  ]
+}

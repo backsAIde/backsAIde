@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createHttpServer } from '../src/http.js';
 import { Service } from '../src/service.js';
 import { createUpdateControl } from '../src/update/control.js';
-import { IntegrityError, NodeTooOldError, UpdateError } from '../src/update/update.js';
+import { IntegrityError, NodeTooOldError } from '../src/update/update.js';
 import { Zustand } from '../src/zustand/center.js';
 import { ALARM_GAP, buildRequest, checkUrl, Lebenszeichen, LZ_FILE, maskUrl, type LzSend } from '../src/zustand/lebenszeichen.js';
 import { muBoot } from './support/mu-boot.js';

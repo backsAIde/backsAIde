@@ -3,6 +3,7 @@ import { api, nativeBridge } from '../api.js';
 import { Hint, useConfirm, when } from '../common.js';
 import { t, ts } from '../i18n.js';
 import { branded } from './brand.js';
+import { versionLabel } from '../version.js';
 
 /** Import of notes from other programs: first a dry run with the full report, then the real import on a second press. */
 export function ImportPanel(props: { say(t: string): void; vaultId?: string | null }) {
@@ -53,7 +54,7 @@ export function ImportPanel(props: { say(t: string): void; vaultId?: string | nu
 
 /** Program update of the server: nothing is asked or installed until the owner presses a button. */
 export function UpdatePanel(props: { say(t: string): void }) {
-  type St = { enabled: boolean; current: string; available: string | null; restartsItself: boolean; pending: string | null; error?: string; requiresNode?: string; nodeTooOld?: boolean; node?: string };
+  type St = { enabled: boolean; current: string; available: string | null; restartsItself: boolean; pending: string | null; error?: string; requiresNode?: string; nodeTooOld?: boolean; node?: string; edition?: string; updateEdition?: string; availableEdition?: string };
   const [st, setSt] = useState<St | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, askEl] = useConfirm();
@@ -65,13 +66,13 @@ export function UpdatePanel(props: { say(t: string): void }) {
       <div class="row"><button disabled={busy} onClick={async () => { setBusy(true); try { setSt(await api<St>('GET', '/v2/update')); } catch { props.say(t('Update-Abfrage nicht möglich.')); } setBusy(false); }}>{busy ? t('Suche …') : t('Nach Update suchen')}</button></div>
       {st && !st.enabled && <p class="muted">{t('Die Update-Funktion ist auf diesem Server abgeschaltet.')}</p>}
       {st?.enabled && st.error && <p class="err" role="alert">{t('Suche fehlgeschlagen: {e}', { e: st.error })}</p>}
-      {st?.enabled && !st.error && !st.available && <p class="muted">{t('Version {v} ist aktuell.', { v: st.current })}</p>}
+      {st?.enabled && !st.error && !st.available && <p class="muted">{t('Version {v} ist aktuell.', { v: versionLabel(st.current, st.edition) })}</p>}
       {st?.pending && <p class="muted">{t('Ein Update auf {v} wird gerade geprüft; startet es nicht sauber, kehrt der Server selbst zur alten Version zurück.', { v: st.pending })}</p>}
       {/* 7.5.0: the release needs a newer Node.js than the server runs on: a warning instead of the button. */}
       {st?.available && st.nodeTooOld && <p class="err" role="alert">{branded(ts('Version {v} braucht Node.js {r} oder neuer, dieser Server läuft mit Node.js {n}. Bitte zuerst Node.js aktualisieren (am einfachsten den Installer von backsAIde noch einmal ausführen), dann das Update installieren.', { v: st.available, r: st.requiresNode ?? '', n: st.node ?? '' }))}</p>}
       {st?.available && !st.nodeTooOld && !done && (
         <div class="card">
-          <p><strong>{t('Version {v} ist verfügbar', { v: st.available })}</strong> {t('(installiert: {c}).', { c: st.current })}</p>
+          <p><strong>{t('Version {v} ist verfügbar', { v: versionLabel(st.available, st.availableEdition) })}</strong> {t('(installiert: {c}).', { c: versionLabel(st.current, st.edition) })}</p>
           <button disabled={busy} onClick={async () => {
             if (!(await ask({ text: t('Version {v} jetzt installieren? Der Server ist danach etwa eine Minute nicht erreichbar.', { v: st.available ?? '' }), okText: t('Installieren') }))) return;
             setBusy(true);

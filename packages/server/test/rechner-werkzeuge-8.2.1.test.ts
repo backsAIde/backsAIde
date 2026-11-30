@@ -10,7 +10,7 @@ import { loadConfig, rechnerCommand, saveConfig, type AgentConfig } from '../src
  * happens only on this computer (the tray menu calls `rechner werkzeuge`), the secrets of the pairing stay as they are.
  */
 
-const cfg = (blocked: string[]): AgentConfig => ({ url: 'https://example.test', pin: null, name: 'PC', device: 'd'.repeat(32), workdir: tmpdir(), max: 3, blocked });
+const cfg = (blocked: string[]): AgentConfig => ({ url: 'https://example.test', pin: null, ausweis: null, name: 'PC', device: 'd'.repeat(32), workdir: tmpdir(), max: 3, blocked });
 
 test('werkzeuge: allow Bash, keep other blocked tools, block it again; secrets unchanged', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bsa-werkzeuge-'));

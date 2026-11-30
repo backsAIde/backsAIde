@@ -122,8 +122,11 @@ export function PairTab({ say }: { say(t: string): void }) {
   // Home network server: phones often cannot resolve names like backsaide.local, so the QR code uses the server's IP address.
   const [lanIp, setLanIp] = useState('');
   const [pin, setPin] = useState('');
+  // 8.5.0: the server's identity, handed to the Rechner-Agent and the app with the pairing so they can check it later.
+  const [ausweis, setAusweis] = useState('');
   useEffect(() => {
-    void api<{ pin?: string; lan?: string[] }>('GET', '/v2/health').then((h) => {
+    void api<{ pin?: string; lan?: string[]; ausweis?: string | null }>('GET', '/v2/health').then((h) => {
+      if (typeof h.ausweis === 'string' && /^[A-Za-z0-9_-]{43}$/.test(h.ausweis)) setAusweis(h.ausweis);
       if (typeof h.pin !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(h.pin)) return;
       setPin(h.pin);
       // The PC already uses an IP address the phone can reach too (not 127.x or ::1, which mean "this PC itself").
@@ -138,7 +141,7 @@ export function PairTab({ say }: { say(t: string): void }) {
   // Home network server and Android: the QR code is the app link itself, with the fingerprint seen by this PC. Code and pin
   // then never pass the phone's browser, where an attacker in the network could swap the certificate behind a clicked-away warning.
   // The plain app link: Android hands it from the camera straight to the app (tested); an intent:// link is refused from outside Chrome.
-  const appLink = pairCode && pin ? `backsaide://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(pairCode.code.replace(/[^A-Za-z0-9]/g, ''))}&pin=${pin}` : '';
+  const appLink = pairCode && pin ? `backsaide://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(pairCode.code.replace(/[^A-Za-z0-9]/g, ''))}&pin=${pin}${ausweis ? `&ausweis=${ausweis}` : ''}` : '';
   const link = !pairCode ? '' : pairCode.kind === 'android' && appLink ? appLink : `${origin}/koppeln#${pairCode.code}`;
   const qr = pairCode && pairCode.kind !== 'other' && !nativeBridge();
   return (
@@ -165,7 +168,7 @@ export function PairTab({ say }: { say(t: string): void }) {
           {pairCode.kind === 'android' && qr && !appLink && <p>{t('Scanne den Code mit der Kamera des Android-Handys und öffne den Link. Ist die App schon installiert, tippst du dort auf „In der App verbinden“. Sonst lädt das Handy zuerst die App; danach öffnest du den Link noch einmal.')}</p>}
           {pairCode.kind === 'android' && qr && appLink && <p>{branded(ts('Scanne den Code mit der Kamera des Android-Handys und öffne den Link: Die backsAIde-App öffnet sich und zeigt den Fingerabdruck. Er muss mit dem oben übereinstimmen, dann tippst du auf „Anmelden“. Die App muss dafür schon installiert sein: sonst zuerst auf dem Handy im Browser {url} öffnen, die Warnung bestätigen und die App laden.', { url: `${origin}/download` }))}</p>}
           {pairCode.kind === 'iphone' && qr && <p>{branded(t('Scanne den Code mit der Kamera des iPhones und öffne den Link. backsAIde öffnet sich in Safari und meldet sich an. Für ein Symbol auf dem Home-Bildschirm tippst du danach auf „Teilen“ und „Zum Home-Bildschirm“.'))}</p>}
-          {pairCode.kind === 'rechner' && <RechnerPairing origin={location.origin} code={pairCode.code} pin={pin} say={say} />}
+          {pairCode.kind === 'rechner' && <RechnerPairing origin={location.origin} code={pairCode.code} pin={pin} ausweis={ausweis} say={say} />}
           <p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pairCode.code}</code><CopyButton text={pairCode.code} what={t('Koppelcode')} /></p>
           {/* 7.4.4: without a QR code the link is shown to copy (it opens the sign-in with the code on the other device). */}
           {pairCode.kind === 'other' && <p><strong>{t('Oder diesen Link auf dem neuen Gerät öffnen:')}</strong> <code class="secret">{link}</code><CopyButton text={link} what={t('Koppel-Link')} /></p>}
@@ -184,13 +187,14 @@ export function PairTab({ say }: { say(t: string): void }) {
  * pairs. Review 7.4 (finding 1): no file in the Downloads folder (a web page could plant one); the clipboard holds
  * only what the server just handed out, and the page stores nothing.
  */
-export function rechnerPairText(origin: string, code: string, pin: string): string {
-  return `backsAIde-Rechner ${origin} ${code}${pin ? ` ${pin}` : ''}`;
+export function rechnerPairText(origin: string, code: string, pin: string, ausweis = ''): string {
+  // 8.5.0: "ausweis:<fingerprint>" as its own word, so it never mixes up with the home network pin.
+  return `backsAIde-Rechner ${origin} ${code}${pin ? ` ${pin}` : ''}${ausweis ? ` ausweis:${ausweis}` : ''}`;
 }
 
-function RechnerPairing({ origin, code, pin, say }: { origin: string; code: string; pin: string; say(t: string): void }) {
+function RechnerPairing({ origin, code, pin, ausweis, say }: { origin: string; code: string; pin: string; ausweis: string; say(t: string): void }) {
   const copy = (): void => {
-    void copyText(rechnerPairText(origin, code, pin)).then((ok) => say(ok ? t('Koppel-Text kopiert. Jetzt im Symbol „backsAIde Rechner“ auf „Koppeln …“ klicken.') : t('Kopieren ging nicht. Bitte Adresse und Code von Hand eintragen.')));
+    void copyText(rechnerPairText(origin, code, pin, ausweis)).then((ok) => say(ok ? t('Koppel-Text kopiert. Jetzt im Symbol „backsAIde Rechner“ auf „Koppeln …“ klicken.') : t('Kopieren ging nicht. Bitte Adresse und Code von Hand eintragen.')));
   };
   return (
     <>
@@ -263,7 +267,8 @@ export function MfaEnroll({ onDone, say }: { onDone(): void; say(t: string): voi
       <div><CopyButton text={begin.secret} what={t('Schlüssel für die Authenticator-App')} secret /></div>
       <p class="tiny"><a href={begin.uri}>{t('Auf diesem Handy direkt in der App öffnen')}</a></p>
       <label for="mfa-code"><strong>{t('2. Den 6-stelligen Code aus der App eingeben')}</strong></label>
-      <input id="mfa-code" type="text" inputMode="numeric" autocomplete="one-time-code" maxlength={8} value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
+      {/* 8.3.1: the cursor waits in the code field (QR code, key and copy button above need no tab). */}
+      <input autoFocus id="mfa-code" type="text" inputMode="numeric" autocomplete="one-time-code" maxlength={8} value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
       {err && <p class="err" role="alert">{err}</p>}
       <button class="primary" type="submit" disabled={busy}>{t('Bestätigen und einschalten')}</button>
     </form>

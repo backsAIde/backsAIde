@@ -396,7 +396,7 @@ in einer Sandbox ohne Dateien und ohne Internet. Eine Erweiterung darf nie mehr 
     `rm ~/arbeit/bilder/<Name>`). Fotos behalten ihre Standortdaten (EXIF); entferne sie vorher, wenn Claude sie nicht
     sehen soll.
   - **Abmeldung bei Untätigkeit:** Eine Minute vorher fragt backsAIde mit Countdown; „Angemeldet bleiben“ hält dich
-    angemeldet. Ist im Cockpit ein Claude-Terminal verbunden, wartet backsAIde 30 statt 5 Minuten. Wirst du wegen
+    angemeldet. Ist im Cockpit ein Claude-Terminal verbunden, wartet backsAIde 30 statt 10 Minuten. Wirst du wegen
     Untätigkeit abgemeldet, laufen deine Terminals noch 30 Minuten weiter und kommen nach dem Anmelden zurück. Wählst
     du selbst „Abmelden“, enden sie.
 - **Dialoge verschieben (seit 7.2):** Jedes Fenster im Browser (Einstellungen, Befehlsliste, Rückfragen) lässt sich an
@@ -603,6 +603,17 @@ der Android-App.
 5. **Antworten, Weiterleiten, Neue Mail:** Gesendet wird nur, wenn du auf „Senden“ klickst und die Rückfrage bestätigst.
    Die Mail landet danach im Ordner „Gesendet“ deines Anbieters. „Als Entwurf speichern“ legt sie in die Entwürfe.
    Höchstens 30 Mails je Stunde.
+   **Anhänge (seit 8.5):** Unter dem Text „Datei anhängen“ (Datei vom PC oder Handy) oder „Anhang aus Notizen“. Eine Datei
+   vom Gerät wird dabei als verschlüsselter Anhang in deinem Tresor abgelegt (Ordner „Mail-Anhänge“) und bleibt dort,
+   wie jeder Anhang in backsAIde. Beim Weiterleiten gehen die Anhänge der Original-Mail mit. Je Mail gehen höchstens
+   14 MB Anhänge (die Anbieter zählen die Mail nach dem Verpacken, das macht sie um ein Drittel größer; mehr lehnen
+   Outlook.com, iCloud, web.de und GMX ab). Sind es mehr, verteilt backsAIde die Dateien von selbst auf mehrere Mails
+   („Teil 1 von 3“), jede Datei bleibt ganz. **Eine einzelne Datei über 14 MB** geht nach einer Rückfrage als
+   Download-Link mit (bis 50 MB): Der Empfänger lädt sie mit einem Klick von deinem Server, 7 Tage lang. Wer den Link hat,
+   kann die Datei laden; sperre ihn darum, sobald er nicht mehr gebraucht wird: „Postfächer verwalten“ → „Download-Links“
+   → „Sperren“. Dafür muss dein Server unter einer https-Adresse aus dem Internet erreichbar sein (über http oder nur im
+   Heimnetz gibt es keine Links). Ein Link endet von selbst, wenn die Person keinen Zugriff mehr auf die Datei hat oder
+   aus backsAIde entfernt wird.
 6. **Als Notiz ablegen:** legt die geöffnete Mail als Notiz an (mit von, an, datum und betreff als Eigenschaften).
 7. **Claude und Mail:** Ab Werk liest Claude keine Mail. Unter „Postfächer verwalten“ kannst du je Postfach „Claude darf
    dieses Postfach nutzen“ einschalten. Dann kann Claude dort Mails auflisten, suchen, lesen, als gelesen oder
@@ -627,10 +638,92 @@ der Android-App.
 9. **Klappt die Anmeldung nicht?** Die Meldung sagt, ob Posteingang oder Postausgang streikt. „Anmeldung abgelehnt“:
    App-Passwort bzw. IMAP-Freigabe beim Anbieter prüfen (Schritt 2). „Server antwortet nicht“: Adresse und Port
    prüfen. Ein Postfach im eigenen Heimnetz (eigener Mail-Server) lässt backsAIde zum Schutz nicht zu.
+10. **Claude und Anhänge (seit 8.5):** Claude kann einer Mail Anhänge aus deinen Notizen beilegen (nur solche, die
+   seine Verbindung lesen darf). Eine Mail mit Anhängen wartet immer auf deinen Klick, auch wenn „ohne meine Bestätigung
+   senden“ an ist. Unter „Von Claude vorbereitet“ siehst du vorher jeden Anhang mit seinem echten Namen und seiner Größe
+   (Claude kann Dateien nicht umbenennen). Einen Download-Link für große Dateien legt Claude nie selbst an, das
+   entscheidest du beim Senden.
+
+## 5l. Server-Ausweis: Ist das wirklich mein Server? (seit 8.5)
+
+Jeder backsAIde-Server hat einen eigenen **Ausweis**: einen Schlüssel, der den Server nie verlässt. Er schützt davor,
+dass deine Geräte Schlüssel oder Notizen an einen fremden Server schicken, der unter deiner Adresse antwortet (etwa in
+einem fremden WLAN, oder wenn jemand deine Adresse umleitet).
+
+1. **App und Rechner-Agent prüfen von selbst.** Beim Koppeln bekommen sie den Ausweis mit (im QR-Code bzw. im
+   Koppel-Text). Danach prüfen sie ihn vor jedem Senden. Antwortet ein anderer Server, schicken sie nichts und zeigen:
+   „Das ist nicht dein backsAIde-Server … Es wurde nichts gesendet.“ Dann: Adresse prüfen, fremdes WLAN verlassen,
+   und den Ausweis vergleichen (Schritt 2). Eine Kopplung von vor 8.5 übernimmt den Ausweis beim ersten Kontakt.
+2. **Ausweis ansehen:** Menü → Über backsAIde und Export → „Server-Ausweis“. Die Zeichenfolge muss auf allen deinen
+   Geräten gleich sein.
+3. **Für Claude: Kontrollwort.** Claude im Chat kann den Ausweis nicht nachrechnen. Lege deshalb unter Über →
+   „Server-Ausweis“ ein **Kontrollwort** fest (6 bis 60 Zeichen, kein Passwort von dir), klicke „Festlegen“ und dann
+   „Kopieren“ beim Text für Claude. Diesen Text trägst du in die Anweisungen von Claude ein: auf claude.ai unter
+   Einstellungen → Profil („Was soll Claude über dich wissen“), in Claude Code in die CLAUDE.md. Claude fragt dann zu
+   Beginn jeder Sitzung den Server mit dem Werkzeug „server_ausweis“ und vergleicht. Ein fremder Server kennt das
+   Kontrollwort nicht. Das Wort wird nach dem Festlegen nie wieder angezeigt; zum Ändern ein neues festlegen.
+   **Wichtig:** Claude prüft nur, wenn die Regel in deinen eigenen Anweisungen steht (ein fremder Server würde Claude
+   sonst seine eigenen Anweisungen geben). Das Kontrollwort erkennt einen fremden Server, es verhindert nichts, wenn
+   Claude die Prüfung auslässt. Nur Claude-Verbindungen, die deinen ganzen persönlichen Tresor lesen dürfen, bekommen
+   es (eine Verbindung nur für einen Ordner oder das Cockpit nicht). Gegen jemanden, der die Verbindung mit einem
+   gültigen Zertifikat für deine Adresse an deinen Server weiterreicht, hilft das Wort nicht (er reicht es einfach mit
+   durch); davor warnt die Selbstüberwachung (Schritt 4).
+4. **Selbstüberwachung:** Der Server schaut zweimal am Tag in die öffentlichen Zertifikatslisten (crt.sh), ob jemand ein
+   Zertifikat für seine Adresse bekommen hat, das er nie selbst gezeigt hat. Dann wird Verwaltung → Zustand →
+   „Fremde Zertifikate“ rot, und der Alarm meldet es (falls eingerichtet). Hast du selbst gerade ein neues Zertifikat
+   geholt, verschwindet die Meldung, sobald es läuft. Zertifikate, die schon vor dem ersten Blick in die Listen
+   ausgestellt waren, gelten als bekannt. Nach außen geht dabei nur der Name deiner Adresse. Abschalten:
+   `BSA_CT_CHECK=0`.
+5. **Gebunden an die Verbindung:** Der Ausweis unterschreibt immer auch den TLS-Schlüssel, den dein Gerät gerade sieht.
+   Ein fremder Server, der die Frage an deinen echten Server weiterreicht, bekommt darum keine gültige Antwort. Ein
+   Zertifikat, für das keine Zertifizierungsstelle bürgt, nehmen App und Rechner-Agent nur mit dem Fingerabdruck aus
+   dem QR-Code bzw. Koppel-Text an (Heimnetz). Dazu
+   muss der Server sein öffentliches Zertifikat kennen. Mit eigenem Zertifikat, im Heimnetz und hinter nginx auf
+   demselben Rechner bzw. dem Proxy des NAS klappt das von selbst (der Server fragt den Proxy direkt). Sonst zeigt
+   Verwaltung → Zustand eine gelbe Warnung; dann setzt du `BSA_TLS_CERT_PUBLIC` auf die Zertifikatsdatei des Proxys
+   (zum Beispiel `/etc/letsencrypt/live/<Adresse>/fullchain.pem`, lesbar für backsAIde) oder `BSA_TLS_PROBE` auf
+   seine Adresse (`Rechner:Port`).
+6. **Wo der Ausweis liegt:** im Datenordner zweimal: `ausweis.bin` verschlüsselt (kommt in die Sicherung) und
+   `ausweis.key` unverschlüsselt, nur für den Dienst lesbar (wie der Schlüssel des Zertifikats), damit ein
+   gesperrter Server nach einem Neustart antworten kann. Nach einer Wiederherstellung aus der Sicherung wird
+   `ausweis.key` beim ersten Entsperren neu geschrieben. Wer den Datenordner kopiert, kann den Server nachahmen:
+   Datenordner und Sicherungen also gut schützen.
+7. **Grenze:** Im normalen Browser kann backsAIde sich nicht selbst prüfen: Eine gefälschte Seite würde einfach „alles
+   in Ordnung“ zeigen. Dort schützen nur das Zertifikat (Schloss im Browser) und die Selbstüberwachung. **Unterwegs
+   nimm darum die App.**
+
+## 5m. Aufwecken aus dem Standby (seit 8.5)
+
+Läuft dein Server auf einem PC, Mac oder NAS, der in den Standby geht, wecken ihn deine Geräte von selbst.
+
+1. **Im Heimnetz:** Antwortet der Server nicht, schicken der Rechner-Agent und die App ein Weckpaket (Wake-on-LAN) und
+   versuchen es weiter. Antwortet er nach 90 Sekunden immer noch nicht, kommt die Warnung „Dein Server antwortet nicht,
+   auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz.“ In der App bleiben deine Änderungen auf
+   dem Handy und gehen raus, sobald er wieder da ist. Ein Raspberry Pi schläft nie; dort ist das Aufwecken aus.
+   Weckpakete gehen nur in ein Netz, in dem dein Server schon einmal geantwortet hat, nie in ein fremdes WLAN (dort
+   würden sie die Netzwerkkarte deines Servers verraten).
+2. **Weckbar machen (Windows):** Verwaltung → Zustand zeigt bei „Aufwecken aus dem Standby“, ob eine Netzwerkkarte das
+   Wecken erlaubt. Wenn nicht: Geräte-Manager → Netzwerkadapter → Doppelklick auf die Karte → Reiter
+   „Energieverwaltung“: „Gerät kann den Computer aus dem Ruhezustand aktivieren“ und „Nur Magic Packet …“ anhaken;
+   Reiter „Erweitert“: „Wake on Magic Packet“ auf „Aktiviert“. Im BIOS „Wake on LAN“ einschalten. Über WLAN klappt das
+   Wecken bei vielen PCs nicht, über Kabel fast immer. Wer das nicht will: Standby für diesen PC ausschalten.
+3. **Unterwegs** erreicht ein Weckpaket dein Heimnetz nicht. Zwei Wege:
+   - **Router (einfach):** In der FRITZ!Box unter Heimnetz → Netzwerk → Gerät des Servers bearbeiten → „Diesen Computer
+     automatisch starten, sobald aus dem Internet darauf zugegriffen wird“ (nur zusammen mit einer Portfreigabe) oder
+     von unterwegs in der App „MyFRITZ!App“ das Gerät starten. Andere Router: Handbuch unter „Wake on LAN“.
+   - **Weckposten:** Hast du ein zweites backsAIde-Gerät, das immer läuft (zum Beispiel einen Pi), trägst du dort unter
+     Verwaltung → Zustand → „Dieser Server darf diese Rechner wecken“ die MAC-Adresse des schlafenden Servers ein (sie
+     steht auf dem schlafenden Server unter „Netzwerkkarten dieses Servers“). Auf dem schlafenden Server trägst du unter
+     „Weckposten für diesen Server“ die https-Adresse des Weckpostens ein. Die App lernt sie, solange der Server wach
+     ist, und bittet unterwegs den Weckposten.
+4. **Claude im Chat** kann einen schlafenden Server nicht wecken (Claude läuft bei Anthropic, nicht in deinem Heimnetz).
+   Nimm dafür den Router oder lass den Server nicht schlafen.
 
 ## 5c. Programm-Update (seit 2.7.0)
 
 Unter Menü, Einstellungen, Reiter „Update“ kannst du auf "Nach Update suchen" drücken. Der Server fragt dann bei GitHub (Repository backsAIde/backsAIde) nach einer neueren Version. Gefunden: "Jetzt installieren" (mit Bestätigung). Der Server prüft die Signatur, tauscht das Programm und startet neu. Läuft das neue Programm nicht, geht der Dienst nach drei Versuchen von selbst auf die alte Version zurück. Ohne Knopfdruck fragt der Server nie nach. Abschalten: Umgebungsvariable BSA_UPDATE_CHECK=off.
+
+**Tipp: Notizen bei Updates nie anfassen lassen (seit 8.4.2 im Handbuch):** Ein Update von backsAIde tauscht nur das Programm; deine Notizen, Anhänge und Tresore bleiben, wie sie sind. Lässt du Claude oder einen anderen KI-Helfer Software bauen, aktualisieren oder ändern, gib ihm diese Regel fest mit, zum Beispiel in deiner `CLAUDE.md`: „Greife bei Updates oder Änderungen einer Software nie bereits erstellte Notizen oder Dateien mit Einträgen von backsAIde, Obsidian oder anderen Second-Brain-Programmen an. Prüfe vor jedem Update die neue Software, ob sie Notizen, Ordner oder das Speicherformat verändert, damit diese Regel eingehalten wird.“ Das gilt genauso für Obsidian und andere Notiz-Programme. Vor einem Update hilft zusätzlich eine frische Sicherung (Abschnitt 7).
 
 **Signaturprüfung bei jedem Start (seit 5.0):** Neben dem Programm liegt seine signierte Beschreibung (`backsaide-server.cjs.manifest.json`). Vor jedem Start prüft das Startprogramm des Dienstes Prüfsumme und Signatur des Rechteinhabers. Das Startprogramm, die Prüfung und der öffentliche Schlüssel liegen in einem Ordner, den nur der Administrator ändern kann (Linux, Pi, Mac `/usr/local/lib/backsaide2`, Windows der Ordner `bin`, NAS der schreibgeschützte Ordner `system`). Ist das Programm verändert oder fehlt die Signatur, startet es nicht: Gibt es ein signiertes Vorgänger-Programm, nimmt der Dienst dieses, sonst bleibt er aus und meldet im Protokoll „no valid signature“. Abhilfe: backsAIde neu installieren, die Daten bleiben erhalten. Befehlszeile: node backsaide-server.cjs update --check oder update --apply.
 
@@ -647,7 +740,7 @@ Unter Menü, Einstellungen, Reiter „Update“ kannst du auf "Nach Update suche
 
 **Eine weitere Person einladen (seit 7.4.5 im Handbuch):** Ein Admin legt die Person im Browser an: Menü, Verwaltung, Reiter Benutzer, Name eingeben, „Anlegen und Koppelcode erzeugen“. Der Koppelcode gilt einmal und kurz (Uhrzeit steht dabei); ist er abgelaufen, gibt der Knopf „Koppelcode“ in der Liste einen neuen, solange die Person noch kein Gerät hat. Den Code nur dieser Person geben, am besten getrennt von der Anleitung (Telefon, SMS). Die Person öffnet die Adresse des Servers, tippt auf „Weiter“, dann „Weitere Möglichkeiten“ und „Mit Koppelcode anmelden“ (oder scannt den QR-Code). Danach richtet sie als Erstes ihre **eigene** Zwei-Faktor-Anmeldung ein (eigene Authenticator-App, eigener Schlüssel; Abschnitt 6b) und hebt ihre Notfall-Codes auf. Jede Person hat ihren persönlichen Tresor „Notizen“, den auch Admins nicht sehen; gemeinsame Notizen liegen in geteilten Tresoren, in die ein Admin sie einträgt. Nach einem Neustart des Servers kann nur ein Admin ihn wieder entsperren. Eine fertige Anleitung zum Weitergeben gibt es als PDF neben den Paketen (`backsAIde-Anleitung-neuer-Benutzer.pdf`).
 
-**Abmeldung im Browser nach 5 Minuten:** Wer im Browser 5 Minuten nichts tippt, klickt oder scrollt, wird abgemeldet und sieht „Du wurdest nach 5 Minuten ohne Eingabe abgemeldet“. Der Server prüft das selbst; automatische Hintergrund-Abrufe (Live-Aktualisierung) verlängern die Sitzung nicht. Die Android-App und Claude sind davon nicht betroffen.
+**Abmeldung im Browser nach 10 Minuten:** Wer im Browser 10 Minuten nichts tippt, klickt oder scrollt, wird abgemeldet und sieht „Du wurdest nach 10 Minuten ohne Eingabe abgemeldet“. Der Server prüft das selbst; automatische Hintergrund-Abrufe (Live-Aktualisierung) verlängern die Sitzung nicht. Die Android-App und Claude sind davon nicht betroffen.
 
 **Vernetzung (Graph):** Menü, Vernetzung zeigt alle Notizen als Punkte und ihre `[[Links]]` als Linien, farbig nach Ordner, wie die Graph-Ansicht von Obsidian. Titel sind ausgeblendet, bis du „Titel zeigen“ einschaltest; ein angetippter Punkt zeigt immer seinen Namen und „Öffnen“. „Nur Nachbarn“ zeigt den lokalen Graph einer Notiz. Ziehen verschiebt, Mausrad oder zwei Finger zoomen.
 
@@ -689,7 +782,7 @@ Server-ID und Geräteliste liegen in zwei verschlüsselten Kopien (`license.bin`
 
 ## 6c. Automatische Abmeldung (seit 7.2)
 
-- **Ab Werk an:** Nach 5 Minuten ohne Eingabe meldet der Browser dich ab (30 Minuten mit verbundenem Claude im
+- **Ab Werk an:** Nach 10 Minuten ohne Eingabe meldet der Browser dich ab (30 Minuten mit verbundenem Claude im
   Agenten-Cockpit), eine Minute vorher kommt eine Warnung mit „Angemeldet bleiben“.
 - **Ausschalten** unter Einstellungen › Sitzung, „Automatische Abmeldung bei Untätigkeit“. Dafür brauchst du die
   Zwei-Faktor-Anmeldung (oben): Du gibst einen deiner Zugangsschlüssel und einen frischen Code aus der
@@ -784,7 +877,7 @@ Wer nur bei echten Störungen benachrichtigt werden will, nimmt stattdessen den 
 
 - Claude-Konnektor mit Anmeldung (OAuth): am 10.11.2026 mit claude.ai echt verbunden (Pi des Besitzers). Android-App von Claude noch nicht geprüft.
 - Linux-Installer für Cloudserver (Abschnitt 1a): nur auf Syntax und Logik geprüft, noch nicht auf einem echten Server gelaufen.
-- Übergabedatei, Abmeldung nach 5 Minuten und Graph: automatisch getestet, im Browser gesichtet. Freie Software 7.0 (keine Sperren, Mitglieder-Höchstzahl, 30 Schlüssel je Mitglied): automatisch getestet, Android-App noch nicht auf einem echten Handy geprüft.
+- Übergabedatei, Abmeldung nach 5 Minuten (seit 8.4.1: 10 Minuten) und Graph: automatisch getestet, im Browser gesichtet. Freie Software 7.0 (keine Sperren, Mitglieder-Höchstzahl, 30 Schlüssel je Mitglied): automatisch getestet, Android-App noch nicht auf einem echten Handy geprüft.
 - Der Android-Hintergrunddienst und die App-Sperre sind nur auf dem Rechner geprüft (Sync-Motor gegen echten Server, Oberfläche im Browser mit nachgebildeter Brücke). Ein Test auf einem echten Handy steht aus. Hersteller mit scharfem Energiesparen können den Dienst bremsen.
 - Anhänge: Hochladen nur im Browser; die Android-Anzeige der Bilder ist nur auf dem Rechner (Java kompiliert, Browser-Test), nicht auf einem echten Handy geprüft.
 - Mac- und Windows-Server-Installer (4.0) und das eingebaute Let's-Encrypt-Modul: automatisch gegen einen nachgebauten ACME-Server getestet und die Skripte auf Syntax geprüft, aber noch nicht auf einem echten Mac, einem echten Windows-Server oder gegen das echte Let's Encrypt gelaufen.

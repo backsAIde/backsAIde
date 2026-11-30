@@ -6,6 +6,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { zipSync } from 'fflate';
+import { editionOf, editionSuffix } from './edition.mjs';
+import { legalFileFor } from './public-edition.mjs';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const program = readFileSync('dist/backsaide-server.cjs');
@@ -16,6 +18,10 @@ const manifestFile = process.argv[2];
 if (!manifestFile || !existsSync(manifestFile)) throw new Error('usage: node scripts/build-nas.mjs <manifest.json of the release>');
 const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
 if (manifest.version !== version || manifest.sha256 !== sha) throw new Error(`dist/backsaide-server.cjs is not the release build ${version} (sha ${sha})`);
+// 8.4.0: the edition (BACKSAIDE_EDITION) names the packages ("-JA") and must be the one the manifest signs.
+const edition = editionOf();
+const sfx = editionSuffix(edition);
+if ((manifest.edition ?? 'standard') !== edition) throw new Error(`the manifest is of edition ${manifest.edition ?? 'standard'}, not ${edition}`);
 
 const lf = (file) => {
   const b = readFileSync(file);
@@ -37,13 +43,13 @@ const guide = (file, keep) => {
 const variants = [
   {
     key: 'PROXY',
-    name: `backsAIde-${version}-NAS-Proxy-Synology-QNAP-UGREEN-Asustor-TerraMaster`,
+    name: `backsAIde-${version}${sfx}-NAS-Proxy-Synology-QNAP-UGREEN-Asustor-TerraMaster`,
     compose: 'installer/nas/compose.yaml',
     systems: 'Paket NAS-Proxy / package NAS-Proxy\nSynology (Container Manager), QNAP (Container Station), UGREEN (Docker), Asustor (Portainer), TerraMaster (Docker Manager)\n\nUnraid, TrueNAS, OpenMediaVault: Paket/package NAS-Direkt.\n',
   },
   {
     key: 'DIREKT',
-    name: `backsAIde-${version}-NAS-Direkt-Unraid-TrueNAS-OpenMediaVault`,
+    name: `backsAIde-${version}${sfx}-NAS-Direkt-Unraid-TrueNAS-OpenMediaVault`,
     compose: 'installer/nas/compose-eigenes-zertifikat.yaml',
     systems: 'Paket NAS-Direkt / package NAS-Direkt\nUnraid (Compose Manager), TrueNAS SCALE 24.10+ (Apps, Install via YAML), OpenMediaVault (openmediavault-compose)\n\nSynology, QNAP, UGREEN, Asustor, TerraMaster: Paket/package NAS-Proxy.\n',
   },
@@ -70,7 +76,7 @@ for (const v of variants) {
     [`${n}/sicherung/HIER-LIEGEN-DIE-SICHERUNGEN.txt`]: text('Hier legt backsAIde jeden Tag eine geprüfte Sicherung ab (ab Werk bleiben die neuesten 14, einstellbar im Browser unter Über backsAIde und Export). Nimm diesen Ordner in die Sicherung deines NAS auf und kopiere ab und zu eine Datei auf einen anderen Datenträger.\nbacksAIde puts a checked backup here every day (by default the newest 14 stay, set in the browser under About backsAIde and export). Include this folder in the backup of your NAS and now and then copy a file to another drive.\n'),
     [`${n}/daten/HIER-LIEGEN-DEINE-NOTIZEN.txt`]: text('In diesem Ordner speichert backsAIde deine verschlüsselten Notizen, Schlüssel und Einstellungen. Bitte regelmäßig sichern.\nThis folder holds your encrypted notes, keys and settings. Please back it up regularly.\n'),
   };
-  for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) entries[`${n}/${f}`] = readFileSync(f);
+  for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) entries[`${n}/${f}`] = legalFileFor(f, edition);
   // 8.2.3: the skill that guides a customer's Claude through install, update and uninstall.
   for (const f of ['SKILL.md', 'references/webserver.md', 'references/plattformen.md']) entries[`${n}/skills/backsaide-installieren/${f}`] = lf(`docs/skills/backsaide-installieren/${f}`);
   writeFileSync(`dist/${n}.zip`, zipSync(entries, { level: 9 }));

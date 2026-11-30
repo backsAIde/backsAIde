@@ -2,7 +2,7 @@ import type { ModuleId } from '@backsaide/core';
 import type { Service } from '../../service.js';
 import type { Principal } from '../../app/vaults.js';
 import { VaultError6 } from '../../app/vaults.js';
-import { VERSION } from '../../version.generated.js';
+import { VERSION_LABEL } from '../../edition.js';
 import { VaultError } from '../../vault/vault.js';
 import { isTextName } from '../../skills/skillmd.js';
 import { CanvasError, LICENSE_ID, QueryError, SOURCE_URL, assigneeKey, canvasOutline, importJsonCanvas, isJsonCanvasPath, isPinnwandPath, parsePinnwand, taskAssignees, toCsv, toMarkdown, type BaseResult } from '@backsaide/core';
@@ -132,7 +132,23 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: 'object', properties: {}, required: [] },
     readOnly: true,
     async run(service) {
-      return [`backsAIde server version: ${VERSION}`, `Server-ID: ${service.devices.serverId}`, `Licence: free software under the GNU ${LICENSE_ID}, no licence code needed, nothing is locked. Source code: ${SOURCE_URL}`].join('\n');
+      return [`backsAIde server version: ${VERSION_LABEL}`, `Server-ID: ${service.devices.serverId}`, `Licence: free software under the GNU ${LICENSE_ID}, no licence code needed, nothing is locked. Source code: ${SOURCE_URL}`].join('\n');
+    },
+  },
+  {
+    // 8.5.0: Claude checks at the start of a session that it talks to the person's own server, before it writes.
+    name: 'server_ausweis',
+    description: 'Identity check of this backsAIde server: its identity fingerprint and the Kontrollwort the person set in backsAIde. Call it at the start of a session before you write anything, and compare both with what the person told you in their own instructions. If either differs or the Kontrollwort is missing although the person gave you one, write nothing and warn the person: this may not be their server; they should lock this Claude key under Menu › Keys.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+    readOnly: true,
+    async run(service, _args, ctx) {
+      // Security review 8.5.0 (finding 9): a narrow Claude connection (one folder, the cockpit) does not get the word.
+      const word = service.vaults.can(ctx.who, service.personalVault(ctx.who.userId), '', 'read') ? await service.kontrollwort(ctx.who.userId) : null;
+      return [
+        `Server: ${service.operator.publicData()?.name ?? 'backsAIde'} · ${VERSION_LABEL}`,
+        `Ausweis-Fingerabdruck: ${service.ausweis.fingerprint ?? 'none'}`,
+        word ? `Kontrollwort: ${word}` : 'Kontrollwort: none set (the person can set one in backsAIde under Settings › About › Server-Ausweis).',
+      ].join('\n');
     },
   },
   {

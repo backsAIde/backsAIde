@@ -68,7 +68,9 @@ export type FromWorker =
   | Exclude<FromFrame, { type: 'ready' } | { type: 'link' } | { type: 'activity' } | { type: 'file' }>
   | { type: 'ui.render'; html: string; target?: string }
   | UiSet
-  | { type: 'ui.terminal'; name: string; op: 'write' | 'reset' | 'focus' | 'options'; data?: string };
+  | { type: 'ui.terminal'; name: string; op: 'write' | 'reset' | 'focus' | 'options'; data?: string }
+  /** 8.4.0: the state of the runtime's face widget `<div data-face data-id="id">` (checked by the runtime). */
+  | { type: 'ui.face'; id: string; state: unknown };
 
 export interface UiEvent {
   type: 'ui.event';

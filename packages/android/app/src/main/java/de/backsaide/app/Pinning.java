@@ -25,8 +25,12 @@ final class Pinning {
     static boolean valid(String pin) { return pin != null && pin.matches("[A-Za-z0-9_-]{43}"); }
 
     static String pinOf(X509Certificate c) throws Exception {
-        byte[] d = MessageDigest.getInstance("SHA-256").digest(c.getPublicKey().getEncoded());
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(d);
+        return pinOf(c.getPublicKey());
+    }
+
+    /** SHA-256 over the public key (SPKI), base64url: the TLS pin and, 8.5.0, the Server-Ausweis fingerprint. */
+    static String pinOf(java.security.PublicKey k) throws Exception {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(k.getEncoded()));
     }
 
     /** Accepts only a server certificate with this key. Chain, names and dates do not matter: the key is the identity. */
@@ -60,13 +64,92 @@ final class Pinning {
 
     /** Opens a connection; with a pin only HTTPS to exactly that key is possible. */
     static HttpURLConnection open(String url, String pin) throws IOException {
+        return open(url, pin, null, null);
+    }
+
+    /** 8.5.0: the server showed another TLS key than the one the identity check saw (renewal, or another server). */
+    static final class KeyChanged extends CertificateException {
+        KeyChanged() { super("server key changed"); }
+    }
+
+    /**
+     * 8.5.0: the normal system check, and the server's key must be {@code guard} (when given); the key seen is written to
+     * {@code seen[0]}. The check runs in the handshake, so a refused server gets nothing.
+     */
+    static final class GuardTrust implements X509TrustManager {
+        private final X509TrustManager system;
+        private final String guard;
+        private final String[] seen;
+        GuardTrust(X509TrustManager system, String guard, String[] seen) { this.system = system; this.guard = guard; this.seen = seen; }
+        @Override public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException { throw new CertificateException("no client certificates"); }
+        @Override public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            system.checkServerTrusted(chain, authType);
+            String key;
+            try { key = pinOf(chain[0]); } catch (Exception e) { throw new CertificateException(e); }
+            if (seen != null) seen[0] = key;
+            if (guard != null && !MessageDigest.isEqual(key.getBytes(java.nio.charset.StandardCharsets.US_ASCII), guard.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) throw new KeyChanged();
+        }
+        @Override public X509Certificate[] getAcceptedIssuers() { return system.getAcceptedIssuers(); }
+    }
+
+    private static X509TrustManager systemTrust;
+    private static String guardKey;
+    private static SSLSocketFactory guardFactory;
+
+    /** The system's trust store, loaded once (it reads every CA certificate). */
+    private static synchronized X509TrustManager systemTrust() throws IOException {
+        if (systemTrust != null) return systemTrust;
+        try {
+            javax.net.ssl.TrustManagerFactory f = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+            f.init((java.security.KeyStore) null);
+            for (TrustManager t : f.getTrustManagers()) if (t instanceof X509TrustManager) return systemTrust = (X509TrustManager) t;
+        } catch (Exception e) { throw new IOException(e); }
+        throw new IOException("no system trust");
+    }
+
+    private static SSLSocketFactory guardFactory(String guard, String[] seen) throws IOException {
+        try {
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(null, new TrustManager[]{new GuardTrust(systemTrust(), guard, seen)}, null);
+            return ctx.getSocketFactory();
+        } catch (Exception e) { throw new IOException(e); }
+    }
+
+    /**
+     * The factory for a guarded request, kept per TLS key: one factory lets the connection pool reuse the connection
+     * (and TLS sessions), instead of a full handshake for every request.
+     */
+    private static synchronized SSLSocketFactory guarded(String guard) throws IOException {
+        if (guard.equals(guardKey)) return guardFactory;
+        guardFactory = guardFactory(guard, null);
+        guardKey = guard;
+        return guardFactory;
+    }
+
+    /**
+     * Opens a connection. With a pin only HTTPS to exactly that key (home network). Without a pin the normal system check
+     * and, 8.5.0, with {@code guard} only a server with exactly that TLS key; {@code seen} gets the key the server showed
+     * (the identity check, never pooled).
+     */
+    static HttpURLConnection open(String url, String pin, String guard, String[] seen) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-        if (pin == null || pin.isEmpty()) return h;
+        if (pin == null || pin.isEmpty()) {
+            if ((guard == null && seen == null) || !(h instanceof HttpsURLConnection)) return h;
+            ((HttpsURLConnection) h).setSSLSocketFactory(seen != null ? guardFactory(guard, seen) : guarded(guard));
+            return h;
+        }
         if (!valid(pin) || !(h instanceof HttpsURLConnection)) throw new IOException("pinned connection needs https");
         HttpsURLConnection s = (HttpsURLConnection) h;
         s.setSSLSocketFactory(factory(pin));
         s.setHostnameVerifier((host, session) -> true); // the address in the home network may change; the key may not
+        if (seen != null) seen[0] = pin; // the handshake only succeeds with exactly this key
         return s;
+    }
+
+    /** 8.5.0: true when the failure was a changed TLS key (see {@link GuardTrust}). */
+    static boolean isKeyChanged(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) if (t instanceof KeyChanged) return true;
+        return false;
     }
 
     /** True when the failure was the certificate (server without public certificate, or a different key). */

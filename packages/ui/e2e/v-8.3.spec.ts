@@ -81,7 +81,7 @@ test('"Was ist neu" under Über shows the notes of this version with both badges
   await page.getByRole('button', { name: 'Was ist neu' }).click();
   const dialog = page.getByRole('dialog', { name: 'Was ist neu' });
   await expect(dialog).toContainText('8.3.0');
-  await expect(dialog.locator('.news-badge')).toHaveText(['Sicherheitsupdate', 'Neue Funktionen']);
+  await expect(dialog.locator('.news-entry').filter({ hasText: 'Version 8.3.0' }).locator('.news-badge')).toHaveText(['Sicherheitsupdate', 'Neue Funktionen']);
   await shot('was-ist-neu');
   expect(errors).toEqual([]);
 });

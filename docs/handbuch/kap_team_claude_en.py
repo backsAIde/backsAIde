@@ -310,6 +310,12 @@ def kap_mail(pf):
     s += ul("<b>Reading:</b> choose mailbox and folder, click a mail. Pictures from the internet are blocked, because they tell the sender that you opened the mail. “Open with pictures in a new window” shows them anyway.",
             "<b>Reply, Forward, New mail:</b> a mail is only sent when you click “Send” and confirm the question. “Save as draft” puts the mail into the drafts.",
             "<b>File as note:</b> turns the opened mail into a note, with sender, recipient, date and subject as properties.")
+    s += h2('Sending attachments')
+    s += p('Below the text of a new mail tap <b>"Attach file"</b> (a file from the PC or phone) or <b>"Attachment from notes"</b>. A file from the device is stored as an encrypted attachment in your vault, folder "Mail-Anhänge". When forwarding, the attachments of the original go with it by themselves.')
+    s += ul('<b>Up to 14 MB per mail.</b> Providers count the mail after packing, which makes it a third larger. Outlook.com, iCloud, web.de and GMX refuse more.',
+            '<b>More than 14 MB together:</b> backsAIde spreads the files over several mails ("part 1 of 3") by itself. Every file stays whole.',
+            '<b>A single file above 14 MB</b> (up to 50 MB) goes as a <b>download link</b> after asking you. The recipient loads it with one click from your server, for 7 days.')
+    s += achtung('Anybody with the link can load the file. Revoke it as soon as it is no longer needed: "Manage mailboxes", "Download links", "Revoke". Links need your server to be reachable from the internet.')
     s += h2('Claude and your mails')
     s += p("Out of the box Claude reads no mail. Under “Manage mailboxes” you switch on <b>“Claude may use this mailbox”</b> per mailbox. Then Claude can:")
     s += ul("list, search and read mails,",
@@ -411,8 +417,19 @@ def kap_sicherheit(pf):
                   "During the restart the server encrypts everything again and stays locked until it is done. With many attachments this takes several minutes. Pick a quiet time.",
                   "Afterwards sign in once with every admin device and create a new reserve key.",
                   "Make a <b>new backup</b> right away. Restore older backups only with a device or reserve key that already existed back then.")
+    s += h2('Server identity: is this really my server?')
+    s += p('Every backsAIde server has an <b>identity</b> of its own, a key that never leaves the server. The phone app and the Rechner agent get it when you pair them and check it <b>before every send</b>. If another server answers at your address, for example in a foreign Wi-Fi, they send nothing, neither key nor notes, and show a red warning.')
+    s += schritte('You see the identity under Menu, "About backsAIde and export", "Server identity". The characters are the same on all your devices.',
+                  'For Claude set a <b>check word</b> there (6 to 60 characters, not one of your passwords) and copy the text shown into Claude\'s instructions: on claude.ai under Settings, Profile; in Claude Code into CLAUDE.md.',
+                  'Claude then asks the server at the start of every session with the tool "server_ausweis" and compares. A foreign server does not know the check word.')
+    s += p('In addition the server looks in the public certificate logs twice a day. If somebody got a certificate for your address that your server never showed, Administration, Health, "Foreign certificates" turns red and the alarm reports it.')
+    s += wichtig('In a normal browser backsAIde cannot check itself: a fake page would simply show "all fine". On the way, use the app.')
+    s += h2('Waking from standby')
+    s += p('If your server runs on a PC, Mac or NAS that goes to sleep, the Rechner agent and the app wake it in the home network by themselves (Wake-on-LAN). If it still does not answer after 90 seconds, a warning says it is probably off or without network. In the app your changes wait on the phone. A Raspberry Pi never sleeps.')
+    s += ul('<b>Make it wakeable (Windows):</b> Administration, Health shows whether a network card may wake the PC. If not, switch on "Wake on Magic Packet" in Device Manager for the network card under Power Management and Advanced, and "Wake on LAN" in the BIOS. Over cable it nearly always works, over Wi-Fi often not.',
+            '<b>On the way</b> a wake packet does not reach your home network. Then the router helps (FRITZ!Box: "Start this computer automatically when it is accessed from the internet", or the MyFRITZ!App) or a <b>wake station</b>: a second backsAIde device that always runs, for example a Pi. Set up both under Administration, Health, "Wake from standby".')
     s += h2('Automatic sign-out')
-    s += p("After <b>5 minutes</b> without input the browser signs you out, or after 30 minutes with Claude connected in the agent cockpit. One minute before, a warning with “Stay signed in” appears. "
+    s += p("After <b>10 minutes</b> without input the browser signs you out, or after 30 minutes with Claude connected in the agent cockpit. One minute before, a warning with “Stay signed in” appears. "
            "Background requests do not extend the session. The app and Claude are not affected.")
     s += ul("<b>Switch it off</b> under Settings, Session, “Automatic sign-out when idle”, with one of your keys and a fresh authenticator code. Only on a device that only you use and that has a screen lock of its own.",
             "<b>Switching it on again</b> works at any time with one click.",

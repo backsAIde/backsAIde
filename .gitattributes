@@ -14,3 +14,6 @@ docs/skills/** text eol=lf
 installer/pi/** text eol=lf
 installer/pi/**/*.gz binary
 installer/pi/**/*.png binary
+
+# 8.4.0: foreign code kept byte for byte (scripts/build-faces.mjs checks SHA-256).
+packages/extensions/vendor/** -text

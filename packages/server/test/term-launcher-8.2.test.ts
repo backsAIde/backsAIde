@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { ChildFailed, helperExec, launchMode, runProgram, terminalCommand } from '../src/ext/term/launch.js';
-import { frame, launcherExec, launcherSpawn } from '../src/ext/term/launcher.js';
+import { frame, launcherExec, launcherPipe, launcherSpawn } from '../src/ext/term/launcher.js';
 import { emptyState } from '../src/ext/store.js';
 import { connect } from 'node:net';
 
@@ -25,6 +25,7 @@ writeFileSync(
 if (a[0] === 'agent-get') { process.stdout.write(JSON.stringify(a)); process.exit(0); }
 if (a[0] === 'file-put') { let n = 0; process.stdin.on('data', (b) => { n += b.length; }); process.stdin.on('end', () => { process.stdout.write(String(n)); process.exit(a[2] === 'full' ? 66 : 0); }); }
 else if (a[0] === 'run') { process.stdout.write('out:' + a.slice(1).join(',')); process.stderr.write('|err'); process.exit(3); }
+else if (a[0] === 'run-in') { process.stderr.write('E1'); process.stdin.on('data', (b) => process.stdout.write('in:' + b)); process.stdin.on('end', () => process.exit(0)); }
 else if (a[0] === 'proj-ls') { process.stdout.write('ready'); setInterval(() => {}, 1000); }
 else if (a[0] === 'agent-ls') { process.stdout.write('x'.repeat(4096)); process.exit(0); }
 else { process.exit(9); }
@@ -104,6 +105,45 @@ test('the launcher refuses anything but a helper mode, bad arguments and frames 
     c.onExit((_code, w) => ok(w));
   });
   assert.equal(size, 'bad_size');
+});
+
+test('8.4.0: run-in (chat in a project folder) has pipes: input stays open, stdout and stderr come apart', async () => {
+  const p = launcherPipe(SOCK, ['run-in', 'bsu-0123456789ab', 'projekt', 'claude', '-p']);
+  let out = '';
+  let err = '';
+  p.onData((d) => (out += d));
+  p.onErr?.((d) => (err += d));
+  const code = new Promise<number | null>((ok) => p.onExit(ok));
+  p.write('{"type":"user"}\n');
+  for (let i = 0; i < 100 && !out.includes('in:{"type":"user"}'); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(out, 'in:{"type":"user"}\n');
+  assert.equal(err, 'E1');
+  p.write('zwei\n');
+  for (let i = 0; i < 100 && !out.includes('zwei'); i++) await new Promise((r) => setTimeout(r, 50));
+  p.kill();
+  assert.equal(await code, 0, 'closing the input ends it cleanly');
+});
+
+test('8.4.0: a launcher from before 8.4.0 refuses run-in; the server sees the helper usage error 64', async () => {
+  const old = join(dir, 'old-launcher.cjs');
+  const src = readFileSync(LAUNCHER, 'utf8');
+  assert.ok(src.includes("'run-in', "));
+  writeFileSync(old, src.replace("'run-in', ", ''));
+  const sock = process.platform === 'win32' ? `\\\\.\\pipe\\bsa-launcher-old-${randomBytes(6).toString('hex')}` : join(dir, 'old.sock');
+  const o = spawn(process.execPath, [old, '--listen', sock, '--helper-json', JSON.stringify([process.execPath, FAKE])], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise<void>((ok) => o.stdout?.once('data', () => ok()));
+    const p = launcherPipe(sock, ['run-in', 'bsu-0123456789ab', 'projekt', 'claude']);
+    assert.equal(await new Promise<number | null>((ok) => p.onExit(ok)), 64);
+  } finally {
+    o.kill();
+  }
+});
+
+test('8.4.0: the Linux helper knows run-in, the same as run-pty-in but with pipes', () => {
+  const helper = readFileSync('deploy/linux/backsaide-term', 'utf8');
+  assert.match(helper, /^ {2}run-pty-in\|run-in\)$/m);
+  assert.match(helper, /\[ "\$mode" = run-in \] && flag=--pipe/);
 });
 
 test('an unreachable launcher fails the call (no fallback to anything else)', async () => {

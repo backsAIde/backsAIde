@@ -35,6 +35,8 @@ export interface LaunchOptions {
   platform?: NodeJS.Platform;
   /** Shell of the unisolated mode (tests use a small script). */
   shell?: { cmd: string; args: string[] };
+  /** Tests: arguments before a program's own in the unisolated mode (a fake Claude Code script for Node). */
+  programArgs?: string[];
   dataDir: string;
 }
 
@@ -115,22 +117,37 @@ function helperCommand(mode: { helper: string; socket: string | null }, args: st
 
 /**
  * The command of a terminal session (a shell, or an allowed program in a terminal). `args` are made by the server
- * itself (7.1: Claude Code's MCP configuration and agent), never taken from an extension.
+ * itself (7.1: Claude Code's MCP configuration and agent), never taken from an extension. 8.4.0: `pipe` (chat
+ * sessions) starts the program without a terminal: under Linux the helper's `run` (in ~/arbeit) or `run-in` (in the
+ * project folder; a helper from before 8.4.0 does not know it and refuses).
  */
-export async function terminalCommand(mode: LaunchMode, admin: Readonly<AdminExtState>, userId: string, program: string | null, o: LaunchOptions, args: readonly string[] = [], project: string | null = null): Promise<Command> {
+export async function terminalCommand(mode: LaunchMode, admin: Readonly<AdminExtState>, userId: string, program: string | null, o: LaunchOptions, args: readonly string[] = [], project: string | null = null, pipe = false): Promise<Command> {
   if (mode.kind === 'off') throw new ExtError('unavailable', mode.reason);
   // 7.6.0: a project only for a program (Claude Code); the helper and projectFolder check the name again.
   if (project !== null && (program === null || !projectNameOk(project))) throw new ExtError('bad_request', 'bad project');
+  if (pipe && program === null) throw new ExtError('bad_request', 'no program');
   if (mode.kind === 'linux') {
     const user = osUserFor(userId);
-    const run = project !== null ? ['run-pty-in', user, project, program as string, ...args] : ['run-pty', user, program as string, ...args];
+    const run = project !== null ? [pipe ? 'run-in' : 'run-pty-in', user, project, program as string, ...args] : [pipe ? 'run' : 'run-pty', user, program as string, ...args];
     return helperCommand(mode, program ? run : ['term', user]);
   }
   const home = await unisolatedHome(mode, userId);
   const env = minimalEnv(home, o.platform);
-  if (program) return { cmd: programPath(admin, program), args: [...args], env, cwd: project !== null ? await projectFolder(await workFolder(home), project) : await workFolder(home) };
+  if (program) return { cmd: programPath(admin, program), args: [...(o.programArgs ?? []), ...args], env, cwd: project !== null ? await projectFolder(await workFolder(home), project) : await workFolder(home) };
   const sh = o.shell ?? ((o.platform ?? process.platform) === 'win32' ? { cmd: process.env.ComSpec ?? 'cmd.exe', args: [] } : { cmd: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh', args: ['-l'] });
   return { cmd: sh.cmd, args: sh.args, env, cwd: home };
+}
+
+/**
+ * 8.4.2: can Claude Code start on this server at all? Under Linux the helper runs it from the system path (the
+ * cockpit installer asks for /usr/local/bin/claude), unisolated from the admin's program list. Without it the server
+ * must not try (linux7, 29.11.2026: with the Rechner-Agent away the start failed with a wrong text about the notes).
+ */
+export function claudeOnServer(mode: LaunchMode, admin: Readonly<AdminExtState>, exists: (p: string) => boolean = existsSync): boolean {
+  if (mode.kind === 'off') return false;
+  if (mode.kind === 'linux') return ['/usr/local/bin/claude', '/usr/bin/claude'].some(exists);
+  const p = Object.hasOwn(admin.programs, 'claude') ? admin.programs.claude : undefined;
+  return typeof p === 'string' && isAbsolute(p) && exists(p);
 }
 
 /** Where an allowed program lives (unisolated mode; under Linux the helper reads its own list). */

@@ -10,7 +10,8 @@ import { fmtDate, getLang, t } from '../i18n.js';
  */
 
 export type NewsKind = 'features' | 'security';
-export interface NewsItem { version: string; date: string; kind: NewsKind[]; items: string[] }
+/** 8.4.0: `label` is the version as people see it ("8.4.0 J/A" in the J/A edition). */
+export interface NewsItem { version: string; label?: string; date: string; kind: NewsKind[]; items: string[] }
 
 const lang = (): string => encodeURIComponent(getLang());
 
@@ -31,7 +32,7 @@ export function NewsList({ items }: { items: NewsItem[] }) {
       {items.map((e) => (
         <section key={e.version} class="news-entry">
           <h3>
-            {t('Version {v}', { v: e.version })} <span class="muted">· {fmtDate(`${e.date}T12:00:00`, { dateStyle: 'medium' })}</span>
+            {t('Version {v}', { v: e.label ?? e.version })} <span class="muted">· {fmtDate(`${e.date}T12:00:00`, { dateStyle: 'medium' })}</span>
           </h3>
           <p class="news-kinds">
             {e.kind.includes('security') && <span class="news-badge security">{t('Sicherheitsupdate')}</span>}

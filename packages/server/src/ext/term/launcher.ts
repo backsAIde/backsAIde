@@ -1,4 +1,5 @@
 import { connect, type Socket } from 'node:net';
+import { StringDecoder } from 'node:string_decoder';
 import type { Pty } from './pty.js';
 
 /**
@@ -131,6 +132,33 @@ export function launcherPty(socket: string, args: readonly string[], cols: numbe
       c.onErr((b) => cb(b.toString('utf8')));
     },
     onExit: (cb) => c.onExit((code) => cb(code)),
+  };
+}
+
+/**
+ * 8.4.0: a chat session through the launcher: plain pipes (no terminal), standard output and error output apart, UTF-8
+ * decoded across frame borders. Ending it closes the input first, then the launcher stops the helper after 2 s. A
+ * launcher that does not know the mode (`bad_mode`: installed before 8.4.0) counts as the helper's usage error (64).
+ */
+export function launcherPipe(socket: string, args: readonly string[]): Pty {
+  const c = launcherSpawn(socket, args, null);
+  const out = new StringDecoder('utf8');
+  const err = new StringDecoder('utf8');
+  let ended = false;
+  return {
+    pid: -1,
+    backend: 'launcher',
+    write: (d) => c.write(d),
+    resize: () => undefined,
+    kill: () => {
+      if (ended) return;
+      ended = true;
+      c.end();
+      setTimeout(() => c.stop(false), 2000).unref();
+    },
+    onData: (cb) => c.onOut((b) => cb(out.write(b))),
+    onErr: (cb) => c.onErr((b) => cb(err.write(b))),
+    onExit: (cb) => c.onExit((code, refused) => cb(refused === 'bad_mode' ? 64 : code)),
   };
 }
 

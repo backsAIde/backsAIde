@@ -1,7 +1,7 @@
 import { mcpServersConfig, type McpServerEntry } from '@backsaide/core';
 import { randomBytes } from 'node:crypto';
 import { constants, existsSync, statSync } from 'node:fs';
-import { lstat, mkdir, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { delimiter, join, resolve } from 'node:path';
@@ -10,11 +10,16 @@ import { WebSocket } from 'ws';
 import { execWithInput } from '../ext/term/launch.js';
 import { imageKind } from '../ext/term/files.js';
 import { projectFolder, projectList } from '../ext/term/projects.js';
-import { openPty, type Pty, type PtyOptions } from '../ext/term/pty.js';
+import { openPipe, openPty, type Pty, type PtyOptions } from '../ext/term/pty.js';
 import { STATUSLINE_JS, statusSettings } from '../ext/term/statusline.js';
 import { fetchCert, isPin, pinCheck } from '../pinfetch.js';
+import { verifyAusweis } from '../ausweis.js';
+import { spkiPin } from '../selftls.js';
+import { connect as tlsConnect } from 'node:tls';
+import { inHomeNet, localNets, macsOf, sendWake } from '../wake.js';
 import { VERSION } from '../version.generated.js';
-import { AGENT_NAME, LOG_UUID, parseToAgent, remoteNameOk, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
+import { EDITION, VERSION_LABEL } from '../edition.js';
+import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
 
 /**
  * 7.3: the Rechner-Agent on the person's own computer (`backsaide-server.cjs rechner …`). It connects itself to the
@@ -39,6 +44,18 @@ const MAX_OFFLINE_BUFFER = 256 * 1024;
 export interface AgentConfig {
   url: string;
   pin: string | null;
+  /**
+   * 8.5.0: fingerprint of the server's identity key (Server-Ausweis). Before the agent sends its key it lets the server
+   * sign a nonce; another server under the same name cannot. Null only for a pairing from before 8.5.0 (taken over at
+   * the first connection) or a server older than 8.5.0.
+   */
+  ausweis: string | null;
+  /** 8.5.0: MAC addresses to wake the server from standby (from the server itself; empty when it cannot sleep). */
+  wake?: string[];
+  /** 8.5.0: the networks this computer was in when the server answered (wake packets go only there). */
+  wakeNets?: string[];
+  /** 8.5.0: the server's identity was bound to its TLS key once; an unbound answer after that is not taken. */
+  bound?: boolean;
   name: string;
   device: string;
   workdir: string;
@@ -176,7 +193,7 @@ export async function loadConfig(dir: string): Promise<{ cfg: AgentConfig; secre
   }
   const j = JSON.parse(raw) as AgentConfig & { secrets: string };
   const secrets = JSON.parse(await unprotect(j.secrets)) as AgentSecrets;
-  return { cfg: { url: j.url, pin: j.pin, name: j.name, device: j.device, workdir: j.workdir, max: j.max, blocked: blockedOf(j) }, secrets };
+  return { cfg: { url: j.url, pin: j.pin, ausweis: typeof j.ausweis === 'string' && isPin(j.ausweis) ? j.ausweis : null, wake: macsOf(j.wake), bound: j.bound === true, wakeNets: Array.isArray(j.wakeNets) ? j.wakeNets.filter((n): n is string => typeof n === 'string' && /^\d{1,3}(\.\d{1,3}){2}$/.test(n)).slice(0, 16) : [], name: j.name, device: j.device, workdir: j.workdir, max: j.max, blocked: blockedOf(j) }, secrets };
 }
 
 /** 8.2: a pairing from before 8.2 has no list: Bash is blocked from now on. Only plain tool names count. */
@@ -196,11 +213,32 @@ export async function loadBlocked(dir: string): Promise<string[] | null> {
   }
 }
 
-async function saveBlocked(dir: string, blocked: string[]): Promise<void> {
-  const file = join(dir, 'rechner.json');
-  const j = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
-  await writeFile(file, `${JSON.stringify({ ...j, blocked }, null, 2)}\n`, { mode: 0o600 });
+/** Changes to rechner.json run one after the other, so two never read the file while the other writes it. */
+let patching: Promise<unknown> = Promise.resolve();
+
+/**
+ * Changes fields of rechner.json; `patch` answers null when nothing is to change. Written to a temporary file first and
+ * renamed, so a reader (the tray, `rechner status`) never sees half a file.
+ */
+function patchConfig(dir: string, patch: (j: Record<string, unknown>) => Record<string, unknown> | null): Promise<void> {
+  const run = patching.then(async () => {
+    const file = join(dir, 'rechner.json');
+    const j = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+    const p = patch(j);
+    if (!p) return;
+    await writeFile(`${file}.tmp`, `${JSON.stringify({ ...j, ...p }, null, 2)}\n`, { mode: 0o600 });
+    await rename(`${file}.tmp`, file);
+  });
+  patching = run.catch(() => undefined);
+  return run;
 }
+
+/** 8.5.0: stores the server's wake addresses (they change only with its network card). */
+const saveWake = (dir: string, wake: string[], wakeNets: string[]): Promise<void> => patchConfig(dir, (j) => (JSON.stringify([j.wake ?? [], j.wakeNets ?? []]) === JSON.stringify([wake, wakeNets]) ? null : { wake, wakeNets }));
+/** 8.5.0: stores the identity taken over at the first connection of a pairing from before 8.5.0. */
+const saveAusweis = (dir: string, ausweis: string): Promise<void> => patchConfig(dir, (j) => (typeof j.ausweis === 'string' ? null : { ausweis }));
+const saveBound = (dir: string): Promise<void> => patchConfig(dir, (j) => (j.bound === true ? null : { bound: true }));
+const saveBlocked = (dir: string, blocked: string[]): Promise<void> => patchConfig(dir, () => ({ blocked }));
 
 /** A server address the agent accepts: https, or http only on this computer (tests, a server on the same PC). */
 export function checkUrl(u: string): string {
@@ -230,6 +268,106 @@ export async function call(base: string, pin: string | null, method: string, pat
   });
 }
 
+/**
+ * 8.5.0: what the identity check found. With `ok`, `pin` is the TLS key every request with a secret must go to from now
+ * on (null: plain http on this computer, or a server that cannot bind its identity to its TLS key, see `bound`).
+ * `unreachable` and `bad_answer` are no verdict (try again later, nothing sent); `old_server` has no identity yet;
+ * `other_server` is a valid answer from another identity (or another TLS key than the home pin). Second review 8.5.0:
+ * `not_my_tls` (the server did not sign for the key we see: a relay, or a renewal it has not noticed yet),
+ * `untrusted_cert` (a certificate no authority vouches for, without a home pin) and `unbound_now` (unbound, although
+ * it was bound before) are no proof of another server either: nothing is sent, the agent tries again later.
+ */
+export type AusweisCheck = { verdict: 'ok'; fingerprint: string; pin: string | null; bound: boolean } | { verdict: 'other_server' | 'bad_answer' | 'unreachable' | 'old_server' | 'not_my_tls' | 'untrusted_cert' | 'unbound_now' };
+
+/** Stands in for the TLS key over plain http (tests and a server on this computer only). */
+const NO_TLS = '-'.repeat(43);
+
+/** Tests only: TLS keys treated as vouched for by an authority (stand-ins for a real one). */
+export const agentTrust: { pins: string[] } = { pins: [] };
+
+/**
+ * The TLS key the server shows (base64url SHA-256 over SPKI) and whether a certificate authority vouches for it under
+ * this name (chain and host name, as a normal connection checks). Only a handshake: nothing is sent.
+ */
+export function peekTls(base: string): Promise<{ pin: string; trusted: boolean }> {
+  const url = new URL(base);
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  return new Promise((resolve, reject) => {
+    const s = tlsConnect({ host, port: Number(url.port || 443), servername: /^[\d.:]+$/.test(host) ? undefined : host, rejectUnauthorized: false }, () => {
+      const x = s.getPeerX509Certificate();
+      s.destroy();
+      if (x) resolve({ pin: spkiPin(x), trusted: s.authorized || agentTrust.pins.includes(spkiPin(x)) });
+      else reject(new Error('no certificate'));
+    });
+    s.setTimeout(15_000, () => s.destroy(new Error('timeout')));
+    s.on('error', reject);
+  });
+}
+
+/**
+ * 8.5.0 (security review 8.5.0, finding 1): lets the server sign a fresh nonce together with the TLS key this computer
+ * sees, over a connection pinned to exactly that key. The real server signs only for a TLS key of its own, so another
+ * server under the same name that passes the question on gets nothing usable. With `expected` the answer must come from
+ * that identity; without (first contact) any correctly signed answer is taken. Sends nothing secret.
+ */
+export async function checkAusweis(base: string, pin: string | null, expected: string | null, wasBound = false): Promise<AusweisCheck> {
+  const nonce = randomBytes(24).toString('base64url');
+  const https = new URL(base).protocol === 'https:';
+  let tls: string;
+  let r: { status: number; text: string };
+  try {
+    if (!https) tls = NO_TLS;
+    else if (pin) tls = pin;
+    else {
+      // Second security review 8.5.0 (findings 1 and 2): a key no authority vouches for is never pinned (the app does
+      // the same): a relay or a stranger with a self-made certificate gets nothing, as before 8.5.0.
+      const seen = await peekTls(base);
+      if (!seen.trusted) return { verdict: 'untrusted_cert' };
+      tls = seen.pin;
+    }
+    r = await call(base, https ? tls : null, 'GET', `/v2/ausweis?nonce=${nonce}&tls=${tls}`, {});
+  } catch (e) {
+    // A pinned server with another TLS key is another server, not a network problem.
+    return /fingerprint/.test(e instanceof Error ? e.message : '') ? { verdict: 'other_server' } : { verdict: 'unreachable' };
+  }
+  if (r.status === 409) return { verdict: 'not_my_tls' };
+  if (r.status === 404) return { verdict: 'old_server' };
+  // Security review 8.5.0 (finding 8): a proxy's error or maintenance page is no verdict; only a valid other identity is.
+  if (r.status !== 200) return { verdict: r.status === 400 ? 'bad_answer' : 'unreachable' };
+  let answer: unknown;
+  try {
+    answer = JSON.parse(r.text);
+  } catch {
+    return { verdict: 'unreachable' };
+  }
+  const a = (typeof answer === 'object' && answer !== null ? answer : {}) as { fingerprint?: unknown; bound?: unknown };
+  const claimed = typeof a.fingerprint === 'string' ? a.fingerprint : '';
+  const v = verifyAusweis(answer, nonce, tls, expected ?? claimed);
+  if (v !== 'ok') return { verdict: v };
+  const bound = a.bound === true;
+  // Second review 8.5.0 (finding 3): once bound, an unbound answer is a downgrade (a relay to a server that lost its keys).
+  if (wasBound && !bound) return { verdict: 'unbound_now' };
+  // Bound: from now on only this TLS key. Not bound: as before 8.5.0 (normal certificate check), the home pin if any.
+  return { verdict: 'ok', fingerprint: expected ?? claimed, pin: https && bound ? tls : pin, bound };
+}
+
+/** 8.5.0: the words in the log line the tray watches for to say the server is probably off (rechner-tray.ps1). */
+export const SERVER_OFF_MARK = 'nicht nach dem Aufwecken';
+
+/** 8.5.0: the text for a failed identity check; nothing was sent in every case. */
+export const AUSWEIS_FAIL = 'Das ist nicht dein backsAIde-Server: Er kann den gespeicherten Server-Ausweis nicht vorweisen. Es wurde nichts gesendet. Prüfe die Adresse und dein Netz (fremdes WLAN?) und vergleiche den Ausweis in backsAIde unter Einstellungen › Über.';
+
+/** 8.5.0: a certificate without a home pin that no authority vouches for. */
+const UNTRUSTED = 'Der Server zeigt ein Zertifikat, für das keine Zertifizierungsstelle bürgt. Es wurde nichts gesendet. Im Heimnetz mit eigenem Zertifikat: den Koppel-Text aus backsAIde nehmen (er enthält den Fingerabdruck). Sonst: Adresse und Netz prüfen (fremdes WLAN?).';
+
+/** 8.5.0: what the agent writes when the identity check is unclear (it tries again; nothing was sent). */
+const AUSWEIS_WAIT: Record<string, string> = {
+  not_my_tls: 'Der Server hat seinen Ausweis nicht für das Zertifikat bestätigt, das dieser Rechner sieht (Zertifikat gerade erneuert, oder jemand leitet um). Es wurde nichts gesendet; neuer Versuch läuft …',
+  untrusted_cert: UNTRUSTED + ' Neuer Versuch läuft …',
+  unbound_now: 'Der Server bestätigt seinen Ausweis nicht mehr gebunden an sein Zertifikat (Proxy-Zertifikat nicht lesbar, oder jemand leitet um). Es wurde nichts gesendet; neuer Versuch läuft …',
+  old_server: 'Unter der Adresse antwortet ein Server ohne Server-Ausweis. Es wurde nichts gesendet; neuer Versuch läuft …',
+};
+
 /** Device headers as the server expects them from a paired device. */
 function deviceHeaders(cfg: AgentConfig, secrets: AgentSecrets): Record<string, string> {
   return {
@@ -244,23 +382,32 @@ function deviceHeaders(cfg: AgentConfig, secrets: AgentSecrets): Record<string, 
  * Pairing: trades the one-time code (made under Menü › Schlüssel › Gerät verbinden) for the computer's own device key,
  * fetches the device secret with a first call and saves everything. Answers the saved settings.
  */
-export async function pairRechner(o: { url: string; code: string; pin?: string | null; name?: string; workdir?: string; max?: number; dir: string; blocked?: string[] }): Promise<AgentConfig> {
+export async function pairRechner(o: { url: string; code: string; pin?: string | null; ausweis?: string | null; name?: string; workdir?: string; max?: number; dir: string; blocked?: string[] }): Promise<AgentConfig> {
   const url = checkUrl(o.url);
   const pin = o.pin ? o.pin.trim() : null;
   if (pin !== null && !isPin(pin)) throw new Error('Der Fingerabdruck (PIN) hat nicht die richtige Form (43 Zeichen).');
   const name = (o.name ?? hostname()).replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40) || 'PC';
-  const paired = await call(url, pin, 'POST', '/v2/pair', {}, JSON.stringify({ code: o.code.trim().slice(0, 40), label: `Rechner ${name}` }));
+  const given = o.ausweis ? o.ausweis.trim() : null;
+  if (given !== null && !isPin(given)) throw new Error('Der Server-Ausweis hat nicht die richtige Form (43 Zeichen).');
+  // 8.5.0: before the pairing code leaves this computer, the server proves who it is.
+  const id = await checkAusweis(url, pin, given);
+  if (id.verdict === 'unreachable' || id.verdict === 'bad_answer') throw new Error('Der Server ist nicht erreichbar oder antwortet nicht wie erwartet. Bitte gleich noch einmal versuchen.');
+  if (id.verdict === 'untrusted_cert') throw new Error(UNTRUSTED);
+  if (id.verdict !== 'ok' && !(id.verdict === 'old_server' && !given)) throw new Error(AUSWEIS_FAIL);
+  const ausweis = id.verdict === 'ok' ? id.fingerprint : null;
+  const sessionPin = id.verdict === 'ok' ? id.pin : pin;
+  const paired = await call(url, sessionPin, 'POST', '/v2/pair', {}, JSON.stringify({ code: o.code.trim().slice(0, 40), label: `Rechner ${name}` }));
   if (paired.status !== 201) throw new Error(paired.status === 429 ? 'Zu viele Versuche. Bitte etwas warten.' : 'Der Koppelcode wurde nicht angenommen (falsch, abgelaufen oder schon benutzt).');
   const token = (JSON.parse(paired.text) as { token?: unknown }).token;
   if (typeof token !== 'string') throw new Error('Der Server hat keinen Schlüssel geschickt.');
-  const cfg: AgentConfig = { url, pin, name, device: randomBytes(16).toString('hex'), workdir: resolve(o.workdir ?? join(homedir(), 'backsAIde-Arbeit')), max: Math.max(1, Math.min(10, o.max ?? 3)), blocked: o.blocked ?? [...DEFAULT_BLOCKED] };
+  const cfg: AgentConfig = { url, pin, ausweis, ...(id.verdict === 'ok' && id.bound ? { bound: true } : {}), name, device: randomBytes(16).toString('hex'), workdir: resolve(o.workdir ?? join(homedir(), 'backsAIde-Arbeit')), max: Math.max(1, Math.min(10, o.max ?? 3)), blocked: o.blocked ?? [...DEFAULT_BLOCKED] };
   // The first call with the new key approves this device past the second factor and gives it its device secret.
-  const first = await call(url, pin, 'GET', '/v3/me/rechner', deviceHeaders(cfg, { token, deviceSecret: null }));
+  const first = await call(url, sessionPin, 'GET', '/v3/me/rechner', deviceHeaders(cfg, { token, deviceSecret: null }));
   if (first.status !== 200) throw new Error(`Der Server hat den neuen Schlüssel nicht angenommen (HTTP ${first.status}).`);
   const issued = first.headers['x-device-secret'];
   const secrets: AgentSecrets = { token, deviceSecret: typeof issued === 'string' ? issued : null };
   // The key becomes the key of this Rechner-Agent: from now on it opens nothing but the Rechner channel.
-  const reg = await call(url, pin, 'POST', '/v3/me/rechner/register', deviceHeaders(cfg, secrets), '{}');
+  const reg = await call(url, sessionPin, 'POST', '/v3/me/rechner/register', deviceHeaders(cfg, secrets), '{}');
   if (reg.status !== 200) throw new Error(`Der Server hat den Rechner nicht angenommen (HTTP ${reg.status}).`);
   await mkdir(cfg.workdir, { recursive: true });
   await saveConfig(o.dir, cfg, secrets);
@@ -272,10 +419,17 @@ interface Running {
   /** Output while the server is not reachable (sent when it is back). */
   pending: string;
   exited: { code: number | null } | null;
+  /** 8.4.0: a chat session (its input lines are checked here too). */
+  chat?: boolean;
 }
+
+/** 8.4.0: output of a chat session goes in pieces of at most this many characters (the server's limit is 1 MiB). */
+const CHAT_PIECE = 256 * 1024;
 
 export interface AgentDeps {
   spawn?: (cmd: string, args: string[], o: PtyOptions) => Pty;
+  /** 8.4.0: how a chat session starts (plain pipes; tests). */
+  spawnPipe?: (cmd: string, args: string[], o: { env: Record<string, string>; cwd: string }) => Pty;
   claudePath?: string | null;
   claudeHome?: string;
   log?: (line: string) => void;
@@ -283,6 +437,11 @@ export interface AgentDeps {
   retryMs?: (attempt: number) => number;
   /** 7.6.0: ping the server this often (default 30 s); no answer until the next ping: connect again. */
   heartbeatMs?: number;
+  /** 8.5.0: how a magic packet goes out (tests), and how long after waking the server counts as off (default 90 s). */
+  wakeSend?: (macs: string[]) => Promise<number>;
+  /** 8.5.0: the networks this computer is in (tests). */
+  localNets?: () => string[];
+  wakeGiveUpMs?: number;
 }
 
 export class RechnerAgent {
@@ -296,6 +455,12 @@ export class RechnerAgent {
   /** 7.6.0: the ping timer of the current connection and whether the server answered since the last ping. */
   private beat: NodeJS.Timeout | null = null;
   private alive = true;
+  /** 8.5.0: when the first magic packet went out in this time away, the last one, and whether the warning was given. */
+  private wokeAt = 0;
+  private lastWake = 0;
+  private offWarned = false;
+  /** 8.5.0: the TLS key the last identity check saw; every request with the key goes only there. */
+  private pin: string | null = null;
   private readonly log: (line: string) => void;
   /** Settles when the agent stops for good (key revoked, replaced, stopped). */
   readonly done: Promise<string>;
@@ -307,7 +472,8 @@ export class RechnerAgent {
     private readonly dir: string,
     private readonly deps: AgentDeps = {},
   ) {
-    this.log = deps.log ?? ((l) => console.log(l));
+    // 8.5.0: with the time of day, so a lost connection can be matched with the server and the network afterwards.
+    this.log = deps.log ?? ((l) => console.log(`${new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' })} ${l}`));
     this.done = new Promise((r) => (this.finish = r));
   }
 
@@ -340,11 +506,35 @@ export class RechnerAgent {
     if (this.stopped) return;
     const url = new URL(RECHNER_PATH, this.cfg.url);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    // 8.5.0: the server shows its identity before the key goes out (every connection, also after a server restart).
+    const id = await checkAusweis(this.cfg.url, this.cfg.pin, this.cfg.ausweis, this.cfg.bound === true);
+    if (this.stopped) return;
+    // Security review 8.5.0 (finding 8, second review finding 4): only a valid other identity stops the agent; anything
+    // unclear (also a renewal the server has not noticed, or a 404 from somebody in between) is tried again.
+    if (id.verdict === 'unreachable' || id.verdict === 'bad_answer') return this.later();
+    if (id.verdict === 'other_server') return this.fatal(AUSWEIS_FAIL);
+    const wait = AUSWEIS_WAIT[id.verdict];
+    if (wait && (id.verdict !== 'old_server' || this.cfg.ausweis)) {
+      this.log(wait);
+      return this.later();
+    }
+    if (id.verdict === 'ok' && id.bound && !this.cfg.bound) {
+      this.cfg.bound = true;
+      await saveBound(this.dir).catch(() => undefined);
+    }
+    this.pin = id.verdict === 'ok' ? id.pin : this.cfg.pin;
+    if (id.verdict === 'ok' && !this.cfg.ausweis) {
+      // A pairing from before 8.5.0: the identity is taken over now and checked from the next connection on.
+      this.cfg.ausweis = id.fingerprint;
+      await saveAusweis(this.dir, id.fingerprint).catch(() => undefined);
+      this.log(`Server-Ausweis übernommen: ${id.fingerprint.slice(0, 16)} … (zum Vergleich in backsAIde unter Einstellungen › Über).`);
+    }
     let tls = {};
     try {
-      if (this.cfg.pin && url.protocol === 'wss:') tls = { ca: await fetchCert(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port || 443), this.cfg.pin), checkServerIdentity: pinCheck(this.cfg.pin) };
-    } catch (e) {
-      if (/fingerprint/.test(e instanceof Error ? e.message : '')) return this.fatal('Der Server hat nicht den gespeicherten Fingerabdruck. Es wurde nichts gesendet.');
+      if (this.pin && url.protocol === 'wss:') tls = { ca: await fetchCert(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port || 443), this.pin), checkServerIdentity: pinCheck(this.pin) };
+    } catch {
+      // Another TLS key than the check just saw (a renewal in between, or somebody else): nothing was sent; the next
+      // round checks the identity again.
       return this.later();
     }
     const ws = new WebSocket(url, { headers: deviceHeaders(this.cfg, this.secrets), maxPayload: RECHNER_MAX_FRAME, handshakeTimeout: 15_000, perMessageDeflate: false, ...tls });
@@ -383,7 +573,7 @@ export class RechnerAgent {
         }
       }, this.deps.heartbeatMs ?? 30_000);
       this.beat.unref?.();
-      this.send({ t: 'hello', protocol: RECHNER_PROTOCOL, name: this.cfg.name, version: VERSION, max: this.cfg.max, sessions: [...this.sessions.keys()] });
+      this.send({ t: 'hello', protocol: RECHNER_PROTOCOL, name: this.cfg.name, version: VERSION, ...(EDITION === 'ja' ? { edition: 'ja' as const } : {}), max: this.cfg.max, sessions: [...this.sessions.keys()] });
       // What happened while the server was away.
       for (const [id, s] of this.sessions) {
         if (s.pending) this.send({ t: 'out', id, d: s.pending });
@@ -394,6 +584,11 @@ export class RechnerAgent {
         }
       }
       this.log(`Verbunden mit ${this.cfg.url} als „${this.cfg.name}“. Claude-Sitzungen aus dem Cockpit laufen jetzt auf diesem Rechner.`);
+      if (this.wokeAt) this.log('Der Server ist wieder wach.');
+      this.wokeAt = 0;
+      this.lastWake = 0;
+      this.offWarned = false;
+      void this.learnWake();
     });
     ws.on('message', (data: Buffer, isBinary: boolean) => {
       if (isBinary) return;
@@ -414,16 +609,57 @@ export class RechnerAgent {
     ws.on('error', () => undefined);
   }
 
+  /** 8.5.0: asks the server (while it is awake) how to wake it later; kept with the pairing. */
+  private async learnWake(): Promise<void> {
+    try {
+      const r = await call(this.cfg.url, this.pin, 'GET', '/v3/me/rechner', deviceHeaders(this.cfg, this.secrets));
+      if (r.status !== 200) return;
+      const w = (JSON.parse(r.text) as { wake?: { macs?: unknown; standby?: unknown } }).wake;
+      const macs = w && w.standby !== false ? macsOf(w.macs) : [];
+      // The network the server answers in: wake packets go only here later (security review 8.5.0, finding 11).
+      const nets = [...new Set([...(this.cfg.wakeNets ?? []), ...(this.deps.localNets ?? localNets)()])].slice(-16);
+      this.cfg.wake = macs;
+      this.cfg.wakeNets = nets;
+      await saveWake(this.dir, macs, nets).catch(() => undefined);
+    } catch {
+      // the next connection asks again
+    }
+  }
+
+  /**
+   * 8.5.0: the server does not answer. Where it can sleep, a magic packet goes out (at most every 30 s); when it still
+   * does not answer after wakeGiveUpMs, one warning that it is probably off or without network (the tray shows it).
+   */
+  private wake(): void {
+    const macs = this.cfg.wake ?? [];
+    if (!macs.length || !inHomeNet(this.cfg.wakeNets ?? [], (this.deps.localNets ?? localNets)())) return;
+    const now = Date.now();
+    if (!this.wokeAt) {
+      this.wokeAt = now;
+      this.log('Server nicht erreichbar, ich versuche ihn aufzuwecken …');
+    }
+    if (now - this.lastWake >= 30_000) {
+      this.lastWake = now;
+      void (this.deps.wakeSend ?? sendWake)(macs).catch(() => 0);
+    }
+    if (!this.offWarned && now - this.wokeAt >= (this.deps.wakeGiveUpMs ?? 90_000)) {
+      this.offWarned = true;
+      this.log(`Server nicht erreichbar, auch ${SERVER_OFF_MARK}: vermutlich ganz aus oder ohne Netz. Der Agent versucht es weiter.`);
+    }
+  }
+
   private later(): void {
     if (this.stopped || this.retry) return;
+    this.wake();
     const wait = this.deps.retryMs ? this.deps.retryMs(this.attempt) : Math.min(60_000, 2000 * 2 ** Math.min(this.attempt, 5));
     this.attempt++;
     if (this.attempt === 1) this.log('Server nicht erreichbar, neuer Versuch läuft …');
+    // 8.4.2 (linux7, 29.11.2026): this timer keeps the agent alive while the server is away. It was unref'd, so an
+    // agent without running sessions ended silently after "neuer Versuch läuft" and never came back. stop() clears it.
     this.retry = setTimeout(() => {
       this.retry = null;
       void this.connect();
     }, wait);
-    this.retry.unref?.();
   }
 
   private fatal(why: string): void {
@@ -441,10 +677,17 @@ export class RechnerAgent {
   private async handle(m: ToAgent): Promise<void> {
     switch (m.t) {
       case 'open':
-        return this.open(m.id, m.cols, m.rows, m.token, m.agent, m.project, m.remote ?? null, m.mcp ?? []);
-      case 'in':
-        this.sessions.get(m.id)?.pty.write(m.d);
+        return this.open(m.id, m.cols, m.rows, m.token, m.agent, m.project, m.remote ?? null, m.mcp ?? [], m.chat === true, m.resume ?? null);
+      case 'in': {
+        const s = this.sessions.get(m.id);
+        if (!s) return;
+        if (!s.chat) return s.pty.write(m.d);
+        // 8.4.0: the same input check as the server's (it alone knows the open questions): this computer never takes a
+        // permission mode change or lasting permission rules, whatever the server sends.
+        const r = chatInput(m.d, () => ({ input: {} }));
+        if (r.lines.length) s.pty.write(`${r.lines.join('\n')}\n`);
         return;
+      }
       case 'resize':
         this.sessions.get(m.id)?.pty.resize(m.c, m.r);
         return;
@@ -476,7 +719,7 @@ export class RechnerAgent {
     }
   }
 
-  private async open(id: string, cols: number, rows: number, token: string, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = []): Promise<void> {
+  private async open(id: string, cols: number, rows: number, token: string, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], chat = false, resume: string | null = null): Promise<void> {
     const refuse = (code: string): void => {
       this.starting.delete(id);
       this.send({ t: 'refused', id, code });
@@ -495,7 +738,8 @@ export class RechnerAgent {
     let cwd = this.cfg.workdir;
     try {
       mcpFile = await this.writeMcp(token, mcp);
-      statusFile = await this.writeStatusline().catch(() => null);
+      // 8.4.0: print mode (chat) has no status line.
+      if (!chat) statusFile = await this.writeStatusline().catch(() => null);
       await mkdir(this.cfg.workdir, { recursive: true });
       if (project !== null) cwd = await projectFolder(this.cfg.workdir, project);
     } catch {
@@ -506,27 +750,45 @@ export class RechnerAgent {
     // at every session start, so a change with `rechner werkzeuge` counts without restarting the agent. If the file
     // cannot be read, the list this agent started with stays (never fewer blocks than before by a read error).
     const blocked = ((await loadBlocked(this.dir)) ?? (Array.isArray(this.cfg.blocked) ? this.cfg.blocked : DEFAULT_BLOCKED)).filter((x) => TOOL_NAME.test(x));
-    const args = ['--mcp-config', mcpFile, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : []), ...(agent ? ['--agent', agent] : []), ...(remote !== null && remoteNameOk(remote) ? ['--remote-control', remote] : []), ...(statusFile ? ['--settings', statusFile] : [])];
+    // 8.4.0: a chat session gets the fixed chat arguments (stream-json both ways, questions about tools on stdio, manual
+    // permission mode, only the user settings and backsAIde's MCP servers) and never the status line or Remote Control.
+    const resumeArgs = chat && resume !== null && resumeIdOk(resume) ? ['--resume', resume] : [];
+    const args = chat
+      ? [...CLAUDE_CHAT_ARGS, '--mcp-config', mcpFile, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : []), ...(agent ? ['--agent', agent] : []), ...resumeArgs]
+      : ['--mcp-config', mcpFile, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : []), ...(agent ? ['--agent', agent] : []), ...(remote !== null && remoteNameOk(remote) ? ['--remote-control', remote] : []), ...(statusFile ? ['--settings', statusFile] : [])];
     const env = childEnv(process.env, process.platform);
     const viaCmd = /\.cmd$/i.test(claude);
     const cmd = viaCmd ? (process.env.ComSpec ?? 'cmd.exe') : claude;
     const cmdArgs = viaCmd ? ['/d', '/c', claude, ...args] : args;
     let pty: Pty;
     try {
-      pty = (this.deps.spawn ?? openPty)(cmd, cmdArgs, { env, cwd, cols, rows });
+      pty = chat ? (this.deps.spawnPipe ?? openPipe)(cmd, cmdArgs, { env, cwd }) : (this.deps.spawn ?? openPty)(cmd, cmdArgs, { env, cwd, cols, rows });
     } catch {
       return refuse('claude_missing');
     }
-    // A Windows console program without a real terminal (node-pty missing) would not work in the cockpit.
-    if (!this.deps.spawn && process.platform === 'win32' && pty.backend !== 'node-pty') {
+    // A Windows console program without a real terminal (node-pty missing) would not work in the cockpit. 8.4.0: a chat
+    // session needs no terminal.
+    if (!chat && !this.deps.spawn && process.platform === 'win32' && pty.backend !== 'node-pty') {
       pty.kill();
       return refuse('pty_missing');
     }
-    const s: Running = { pty, pending: '', exited: null };
+    const s: Running = { pty, pending: '', exited: null, ...(chat ? { chat: true } : {}) };
     this.starting.delete(id);
     this.sessions.set(id, s);
     pty.onData((d) => {
+      if (chat) {
+        // In pieces (the server's limit per message); the server makes whole lines of them again.
+        for (let i = 0; i < d.length; i += CHAT_PIECE) {
+          const piece = d.slice(i, i + CHAT_PIECE);
+          if (!this.send({ t: 'out', id, d: piece })) s.pending = (s.pending + piece).slice(-MAX_OFFLINE_BUFFER);
+        }
+        return;
+      }
       if (!this.send({ t: 'out', id, d })) s.pending = (s.pending + d).slice(-MAX_OFFLINE_BUFFER);
+    });
+    // 8.4.0: error output of a chat session apart (lost while the server is away; it is only a hint).
+    pty.onErr?.((d) => {
+      for (let i = 0; i < d.length && i < 64 * 1024; i += CHAT_PIECE) this.send({ t: 'err', id, d: d.slice(i, i + CHAT_PIECE) });
     });
     pty.onExit((code) => {
       if (s.exited || !this.sessions.has(id)) return;
@@ -541,8 +803,10 @@ export class RechnerAgent {
   /** Claude Code's MCP configuration for the notes, in the agent's own folder (only this user reads it). */
   private async writeMcp(token: string, extra: McpServerEntry[] = []): Promise<string> {
     const file = join(this.dir, 'backsaide-mcp.json');
-    const server = this.cfg.pin
-      ? { command: process.execPath, args: [resolve(process.argv[1] ?? ''), 'mcp'], env: { BACKSAIDE_URL: this.cfg.url, BACKSAIDE_TOKEN: token, BACKSAIDE_PIN: this.cfg.pin } }
+    // 8.5.0 (security review, finding 1): with a bound identity the key goes only to the checked TLS key, also from Claude
+    // Code; the local bridge pins it (a renewed certificate takes effect with the next session).
+    const server = this.pin
+      ? { command: process.execPath, args: [resolve(process.argv[1] ?? ''), 'mcp'], env: { BACKSAIDE_URL: this.cfg.url, BACKSAIDE_TOKEN: token, BACKSAIDE_PIN: this.pin } }
       : { type: 'http', url: `${this.cfg.url}/mcp`, headers: { Authorization: `Bearer ${token}` } };
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     // 8.0.0: the person's further MCP servers beside backsAIde (backsAIde wins a name clash; names are checked anyway).
@@ -668,13 +932,13 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
     const url = args[1];
     const code = args[2];
     if (!url || !code || url.startsWith('--') || code.startsWith('--')) {
-      console.error('Aufruf: rechner koppeln <Server-Adresse> <Koppelcode> [--pin <Fingerabdruck>] [--name <Name>] [--ordner <Arbeitsordner>] [--max <Anzahl>] [--erlauben Bash] [--sperren <Werkzeug,...>]');
+      console.error('Aufruf: rechner koppeln <Server-Adresse> <Koppelcode> [--pin <Fingerabdruck>] [--ausweis <Server-Ausweis>] [--name <Name>] [--ordner <Arbeitsordner>] [--max <Anzahl>] [--erlauben Bash] [--sperren <Werkzeug,...>]');
       return 2;
     }
     try {
       const max = opt('max');
       const blocked = blockedTools(opt('erlauben'), opt('sperren'));
-      const cfg = await pairRechner({ url, code, pin: opt('pin') ?? null, ...(opt('name') ? { name: opt('name') as string } : {}), ...(opt('ordner') ? { workdir: opt('ordner') as string } : {}), ...(max ? { max: Number(max) } : {}), dir, blocked });
+      const cfg = await pairRechner({ url, code, pin: opt('pin') ?? null, ausweis: opt('ausweis') ?? null, ...(opt('name') ? { name: opt('name') as string } : {}), ...(opt('ordner') ? { workdir: opt('ordner') as string } : {}), ...(max ? { max: Number(max) } : {}), dir, blocked });
       console.log(`Gekoppelt: dieser Rechner heißt „${cfg.name}“, Arbeitsordner ${cfg.workdir}.`);
       console.log(`${blockedText(cfg.blocked)} Ändern: Symbol › „Claude darf Befehle ausführen (Bash)“ oder "rechner werkzeuge --erlauben Bash".`);
       console.log('Er steht jetzt in backsAIde unter Menü › Schlüssel › Geräte und kann dort jederzeit widerrufen werden.');
@@ -688,7 +952,10 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
   if (sub === 'trennen') {
     // The server revokes the computer's key and its notes key; the files here go in any case.
     const have = await loadConfig(dir).catch(() => null);
-    const r = have ? await call(have.cfg.url, have.cfg.pin, 'POST', '/v3/me/rechner/abmelden', deviceHeaders(have.cfg, have.secrets), '{}').catch(() => null) : null;
+    // 8.5.0: the key goes only to the server that shows the stored identity.
+    const id = have?.cfg.ausweis ? await checkAusweis(have.cfg.url, have.cfg.pin, have.cfg.ausweis, have.cfg.bound === true) : null;
+    const real = have && (!id || id.verdict === 'ok');
+    const r = have && real ? await call(have.cfg.url, id?.verdict === 'ok' ? id.pin : have.cfg.pin, 'POST', '/v3/me/rechner/abmelden', deviceHeaders(have.cfg, have.secrets), '{}').catch(() => null) : null;
     await rm(join(dir, 'rechner.json'), { force: true });
     await rm(join(dir, 'backsaide-mcp.json'), { force: true });
     console.log(r?.status === 200 ? 'Getrennt: Der Server hat die Schlüssel dieses Rechners widerrufen, die Kopplung hier ist gelöscht.' : 'Die Kopplung ist auf diesem Rechner gelöscht. Der Server war nicht erreichbar: bitte das Gerät in backsAIde unter Menü › Schlüssel › Geräte widerrufen.');
@@ -726,7 +993,12 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
     return 1;
   }
   if (sub === 'status') {
-    const r = await call(loaded.cfg.url, loaded.cfg.pin, 'GET', '/v3/me/rechner', deviceHeaders(loaded.cfg, loaded.secrets)).catch(() => null);
+    const id = loaded.cfg.ausweis ? await checkAusweis(loaded.cfg.url, loaded.cfg.pin, loaded.cfg.ausweis, loaded.cfg.bound === true) : null;
+    if (id && id.verdict !== 'ok' && id.verdict !== 'unreachable') {
+      console.error(AUSWEIS_FAIL);
+      return 1;
+    }
+    const r = await call(loaded.cfg.url, id?.verdict === 'ok' ? id.pin : loaded.cfg.pin, 'GET', '/v3/me/rechner', deviceHeaders(loaded.cfg, loaded.secrets)).catch(() => null);
     console.log(`Server: ${loaded.cfg.url}\nName: ${loaded.cfg.name}\nArbeitsordner: ${loaded.cfg.workdir}\nHöchstens ${loaded.cfg.max} Sitzungen\nFür Claude gesperrt: ${loaded.cfg.blocked.join(', ') || 'nichts'}\nClaude Code: ${findClaude() ?? 'NICHT GEFUNDEN'}`);
     console.log(r ? (r.status === 200 ? `Server antwortet: ${r.text}` : `Server antwortet mit HTTP ${r.status}`) : 'Server nicht erreichbar.');
     return 0;
@@ -740,7 +1012,7 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
   const quit = (): void => agent.stop('beendet');
   process.on('SIGINT', quit);
   process.on('SIGTERM', quit);
-  console.log(`backsAIde Rechner-Agent ${VERSION}. Beenden über das Symbol unten rechts (oder Strg+C); laufende Claude-Sitzungen enden dann.`);
+  console.log(`backsAIde Rechner-Agent ${VERSION_LABEL}. Beenden über das Symbol unten rechts (oder Strg+C); laufende Claude-Sitzungen enden dann.`);
   await agent.start();
   const why = await agent.done;
   return why === 'beendet' ? 0 : 1;

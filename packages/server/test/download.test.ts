@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadHandler } from '../src/download.js';
+import { EDITION } from '../src/edition.js';
 import { createHttpServer } from '../src/http.js';
 import { Service } from '../src/service.js';
 
@@ -43,7 +44,7 @@ test('the apk is served byte for byte as a download', async () => {
   const r = await fetch(`${base}/download/backsaide.apk`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'application/vnd.android.package-archive');
-  assert.ok((r.headers.get('content-disposition') ?? '').includes('backsAIde-9.9.9.apk'));
+  assert.ok((r.headers.get('content-disposition') ?? '').includes(`backsAIde-9.9.9${EDITION === 'ja' ? '-JA' : ''}.apk`));
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), APK_BYTES);
 });
 

@@ -34,7 +34,9 @@ const ARCHIVED_FILES = ['keys.json', 'license.bin', 'meta/license.copy', 'mfa.bi
 const ARCHIVED_DIRS = ['skills'];
 /** What 6.0 adds; removed on a failed migration and on a rollback. */
 // 7.5: community.sqlite (applications to join) with its SQLite side files.
-const V6_ITEMS = [LAYOUT_FILE, 'directory.bin', 'meta/directory.copy', 'vaults', 'mfa', 'settings', 'keyrings', 'community.sqlite', 'community.sqlite-wal', 'community.sqlite-shm'];
+const V6_ITEMS = [LAYOUT_FILE, 'directory.bin', 'meta/directory.copy', 'vaults', 'mfa', 'settings', 'keyrings', 'community.sqlite', 'community.sqlite-wal', 'community.sqlite-shm',
+  // 8.5.0: server identity, download links, Weckposten list and the certificate log watch (5.x knows none of them).
+  'ausweis.bin', 'ausweis.key', 'links.bin', 'wecken.json', 'ct-bekannt.json'];
 
 export type Layout = 'v6' | 'v5' | 'fresh';
 

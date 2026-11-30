@@ -295,6 +295,12 @@ def kap_mail(pf):
     s += ul('<b>Lesen:</b> Postfach und Ordner wählen, Mail anklicken. Bilder aus dem Internet sind blockiert, weil sie dem Absender verraten, dass du die Mail geöffnet hast. „Mit Bildern in neuem Fenster öffnen“ zeigt sie trotzdem.',
             '<b>Antworten, Weiterleiten, Neue Mail:</b> Gesendet wird nur, wenn du auf „Senden“ klickst und die Rückfrage bestätigst. „Als Entwurf speichern“ legt die Mail in die Entwürfe.',
             '<b>Als Notiz ablegen:</b> macht aus der geöffneten Mail eine Notiz, mit Absender, Empfänger, Datum und Betreff als Eigenschaften.')
+    s += h2('Anhänge senden')
+    s += p('Unter dem Text einer neuen Mail tippst du auf <b>„Datei anhängen“</b> (eine Datei vom PC oder Handy) oder <b>„Anhang aus Notizen“</b>. Eine Datei vom Gerät legt backsAIde dabei als verschlüsselten Anhang in deinem Tresor ab, im Ordner „Mail-Anhänge“. Beim Weiterleiten gehen die Anhänge der Original-Mail von selbst mit.')
+    s += ul('<b>Bis 14 MB je Mail.</b> Die Anbieter zählen die Mail nach dem Verpacken, dabei wird sie um ein Drittel größer. Mehr lehnen Outlook.com, iCloud, web.de und GMX ab.',
+            '<b>Mehr als 14 MB zusammen:</b> backsAIde verteilt die Dateien von selbst auf mehrere Mails („Teil 1 von 3“). Jede Datei bleibt ganz.',
+            '<b>Eine einzelne Datei über 14 MB</b> (bis 50 MB) geht nach einer Rückfrage als <b>Download-Link</b> mit. Der Empfänger lädt sie mit einem Klick von deinem Server, 7 Tage lang.')
+    s += achtung('Wer den Link hat, kann die Datei laden. Sperre ihn, sobald er nicht mehr gebraucht wird: „Postfächer verwalten“, „Download-Links“, „Sperren“. Für Links muss dein Server aus dem Internet erreichbar sein.')
     s += h2('Claude und deine Mails')
     s += p('Ab Werk liest Claude keine Mail. Unter „Postfächer verwalten“ schaltest du je Postfach <b>„Claude darf dieses Postfach nutzen“</b> ein. Dann kann Claude dort:')
     s += ul('Mails auflisten, suchen und lesen,',
@@ -396,8 +402,19 @@ def kap_sicherheit(pf):
                   'Beim Neustart verschlüsselt der Server alles neu und bleibt so lange gesperrt. Bei vielen Anhängen dauert das einige Minuten. Wähle eine ruhige Zeit.',
                   'Melde danach jedes Admin-Gerät einmal an und erzeuge einen neuen Reserveschlüssel.',
                   'Mach gleich eine <b>neue Datensicherung</b>. Ältere Sicherungen spielst du nur mit einem Gerät oder Reserveschlüssel zurück, das es damals schon gab.')
+    s += h2('Server-Ausweis: Ist das wirklich mein Server?')
+    s += p('Jeder backsAIde-Server hat einen eigenen <b>Ausweis</b>, einen Schlüssel, der den Server nie verlässt. Die Handy-App und der Rechner-Agent bekommen ihn beim Koppeln mit und prüfen ihn <b>vor jedem Senden</b>. Antwortet unter deiner Adresse ein anderer Server, etwa in einem fremden WLAN, schicken sie nichts, weder Schlüssel noch Notizen, und zeigen eine rote Warnung.')
+    s += schritte('Den Ausweis siehst du unter Menü, „Über backsAIde und Export“, „Server-Ausweis“. Die Zeichenfolge ist auf allen deinen Geräten gleich.',
+                  'Für Claude legst du dort ein <b>Kontrollwort</b> fest (6 bis 60 Zeichen, kein Passwort von dir) und kopierst den angezeigten Text in die Anweisungen von Claude: auf claude.ai unter Einstellungen, Profil; in Claude Code in die CLAUDE.md.',
+                  'Claude fragt dann zu Beginn jeder Sitzung den Server mit dem Werkzeug „server_ausweis“ und vergleicht. Ein fremder Server kennt das Kontrollwort nicht.')
+    s += p('Zusätzlich schaut der Server zweimal am Tag in die öffentlichen Zertifikatslisten. Hat jemand ein Zertifikat für deine Adresse bekommen, das dein Server nie gezeigt hat, wird Verwaltung, Zustand, „Fremde Zertifikate“ rot, und der Alarm meldet es.')
+    s += wichtig('Im normalen Browser kann sich backsAIde nicht selbst prüfen: Eine gefälschte Seite würde einfach „alles in Ordnung“ zeigen. Unterwegs nimm darum die App.')
+    s += h2('Aufwecken aus dem Standby')
+    s += p('Läuft dein Server auf einem PC, Mac oder NAS, der schlafen geht, wecken ihn der Rechner-Agent und die App im Heimnetz von selbst (Wake-on-LAN). Antwortet er nach 90 Sekunden immer noch nicht, kommt die Warnung, dass er vermutlich ganz aus oder ohne Netz ist. In der App warten deine Änderungen auf dem Handy. Ein Raspberry Pi schläft nie.')
+    s += ul('<b>Weckbar machen (Windows):</b> Verwaltung, Zustand zeigt, ob eine Netzwerkkarte das Wecken erlaubt. Sonst im Geräte-Manager bei der Netzwerkkarte unter Energieverwaltung und Erweitert „Wake on Magic Packet“ einschalten, dazu im BIOS „Wake on LAN“. Über Kabel klappt es fast immer, über WLAN oft nicht.',
+            '<b>Unterwegs</b> erreicht ein Weckpaket dein Heimnetz nicht. Dann hilft der Router (FRITZ!Box: „Diesen Computer automatisch starten, sobald aus dem Internet darauf zugegriffen wird“ oder die MyFRITZ!App) oder ein <b>Weckposten</b>: ein zweites backsAIde-Gerät, das immer läuft, zum Beispiel ein Pi. Beides richtest du unter Verwaltung, Zustand, „Aufwecken aus dem Standby“ ein.')
     s += h2('Automatische Abmeldung')
-    s += p('Nach <b>5 Minuten</b> ohne Eingabe meldet der Browser dich ab, mit verbundenem Claude im Agenten-Cockpit nach 30 Minuten. Eine Minute vorher kommt eine Warnung mit „Angemeldet bleiben“. '
+    s += p('Nach <b>10 Minuten</b> ohne Eingabe meldet der Browser dich ab, mit verbundenem Claude im Agenten-Cockpit nach 30 Minuten. Eine Minute vorher kommt eine Warnung mit „Angemeldet bleiben“. '
            'Hintergrund-Abrufe verlängern die Sitzung nicht. Die App und Claude sind nicht betroffen.')
     s += ul('<b>Ausschalten</b> unter Einstellungen, Sitzung, „Automatische Abmeldung bei Untätigkeit“, mit einem deiner Schlüssel und einem frischen Authenticator-Code. Nur auf einem Gerät, das nur du benutzt und das eine eigene Bildschirmsperre hat.',
             '<b>Wieder einschalten</b> geht jederzeit mit einem Klick.',

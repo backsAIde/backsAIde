@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Inhalt des backsAIde-Handbuchs 8.3.0 (Deutsch), Plattform-Teil.
+"""Inhalt des backsAIde-Handbuchs (Deutsch), Plattform-Teil.
 Plattformen: PI (Raspberry Pi 4 über Windows-PC), LX (Linux-Server / Cloud), MAC (Mac als Server), MS (Windows-Server).
 Diese Datei enthält die Kapitel rund um Installation und Betrieb (Einleitung, Begriffe, Vorbereitung, Installation,
 Webserver, Heimnetz, Erste Anmeldung, Datensicherung, Updates, Entfernen, Hilfe, Rechtliches). Die Kapitel zur
@@ -7,8 +7,10 @@ Benutzung kommen aus kap_arbeiten.py (Arbeiten mit Notizen) und kap_team_claude.
 kapitel(pf) setzt alles zusammen. Grundlage ist docs/ANLEITUNG.md und das, was die Installer wirklich tun.
 inhalt_nas.py nutzt einige Kapitel und Bausteine von hier (Fassung LX) mit gezielten Ersetzungen."""
 
-VERSION = '8.3.0'
-STAND = '28.11.2026'
+# The version comes from package.json, so the handbook never shows an old one.
+import json as _json, os as _os
+VERSION = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', 'package.json'), encoding='utf-8'))['version']
+STAND = '30.11.2026'
 COPYRIGHT = 'Copyright (C) 2026 Timo Kaepplinger, Hagenbach. Freie Software unter der AGPL-3.0-or-later.'
 
 PLATTFORMEN = {
@@ -569,7 +571,7 @@ def kap_erste_anmeldung(pf):
     s += h2('Startvorschlag wählen')
     s += p('Auf einem frisch eingerichteten Server fragt backsAIde dich als Admin, womit du anfangen willst: <b>„Nur Notizen“</b>, <b>„Mit KI-Agent“</b> (dazu Claude, Skills und Agenten-Cockpit), <b>„Team“</b> (dazu Chat und Claude) oder <b>„Selbst zusammenstellen“</b>. Das schaltet nur Module ein oder aus, es löscht nie Daten. Ändern kannst du es jederzeit unter <b>Menü, Verwaltung, Reiter „Module“</b>.')
     s += h2('Gut zu wissen')
-    s += ul('Jede Anmeldung im Browser braucht ab jetzt zusätzlich den Code aus der Authenticator-App.', 'Im Browser wirst du nach <b>5 Minuten ohne Eingabe</b> abgemeldet; eine Minute vorher kommt eine Warnung mit „Angemeldet bleiben“. Die Handy-App und Claude sind davon nicht betroffen.', 'Nach jedem <b>Neustart</b> des Servers ist er gesperrt, bis sich ein Admin mit einem gültigen Schlüssel anmeldet. Das ist Absicht: Der Schlüssel zu deinen Daten liegt nie auf der Platte.', 'Wie du das Handy verbindest und wie die Oberfläche funktioniert, steht in den nächsten Kapiteln.')
+    s += ul('Jede Anmeldung im Browser braucht ab jetzt zusätzlich den Code aus der Authenticator-App.', 'Im Browser wirst du nach <b>10 Minuten ohne Eingabe</b> abgemeldet; eine Minute vorher kommt eine Warnung mit „Angemeldet bleiben“. Die Handy-App und Claude sind davon nicht betroffen.', 'Nach jedem <b>Neustart</b> des Servers ist er gesperrt, bis sich ein Admin mit einem gültigen Schlüssel anmeldet. Das ist Absicht: Der Schlüssel zu deinen Daten liegt nie auf der Platte.', 'Wie du das Handy verbindest und wie die Oberfläche funktioniert, steht in den nächsten Kapiteln.')
     return s
 
 def kap_heimnetz(pf):
@@ -667,6 +669,7 @@ def kap_update(pf):
     s = h2('Programm-Update')
     s += p('Unter <b>Menü, Einstellungen, Reiter „Update“</b> klickst du auf <b>„Nach Update suchen“</b>. Nur dann fragt dein Server bei GitHub nach einer neueren Version. Gibt es eine, klickst du auf <b>„Jetzt installieren“</b> und bestätigst.')
     s += ul('Installiert wird nur eine Datei mit gültiger <b>digitaler Signatur</b> des Rechteinhabers.', 'Der Server tauscht das Programm und startet neu. Deine Notizen bleiben unberührt. Danach ist er gesperrt, bis sich ein Admin anmeldet (wie nach jedem Neustart).', 'Startet das neue Programm dreimal nicht, kehrt der Dienst von selbst zur alten Version zurück.', 'Ohne Knopfdruck fragt der Server nie nach Updates, außer du schaltest das automatische Update ein (unten).')
+    s += tipp('<b>Notizen bei Updates nie anfassen lassen.</b> Ein Update tauscht nur das Programm, deine Notizen bleiben, wie sie sind. Lässt du Claude oder einen anderen KI-Helfer Software bauen, aktualisieren oder ändern, gib ihm diese Regel fest mit, zum Beispiel in deiner ' + k('CLAUDE.md') + ': „Greife bei Updates oder Änderungen einer Software nie bereits erstellte Notizen oder Dateien mit Einträgen von backsAIde, Obsidian oder anderen Second-Brain-Programmen an. Prüfe vor jedem Update die neue Software, ob sie Notizen, Ordner oder das Speicherformat verändert, damit diese Regel eingehalten wird.“ Das gilt genauso für Obsidian und andere Notiz-Programme.')
     s += was_ist_neu()
     s += auto_update(pf)
     s += h2('Signaturprüfung bei jedem Start')
@@ -756,7 +759,7 @@ def hilfe_fragen(pf):
         ('Nach einem Neustart oder Stromausfall kommt niemand mehr hinein.', 'Nach jedem Neustart (auch nach einem Update) ist der Server gesperrt, bis sich ein <b>Admin</b> mit einem gültigen Schlüssel meldet. Das ist Absicht: Der Schlüssel zu den Daten liegt nie auf der Platte. Öffne als Admin die App oder melde dich im Browser an; danach kommen auch alle anderen wieder hinein. Mitglieder ohne Admin-Rechte können den Server nicht entsperren.'),
         ('„Der Schlüssel stimmt nicht.“', 'Achte auf Groß- und Kleinschreibung und auf Leerzeichen am Anfang oder Ende. Kopieren und Einfügen ist sicherer als Abtippen. Ab dem dritten Fehlversuch zeigt backsAIde, wie viele Versuche bleiben; ab dem fünften wartet deine Adresse zunehmend länger (bis 60 Minuten). Bereits angemeldete Geräte sind nicht betroffen.'),
         ('„Der Code stimmt nicht.“ (Zwei-Faktor)', 'Prüfe die Uhrzeit deines Handys (automatische Zeit einschalten) und nimm den aktuellen Code. Jeder Code gilt nur einmal. Handy weg: einen deiner Notfall-Codes eingeben.'),
-        ('Ich wurde im Browser abgemeldet.', 'Nach 5 Minuten ohne Eingabe meldet backsAIde den Browser ab. Einfach neu anmelden. Abschalten kannst du das unter Einstellungen, Sitzung (mit Zwei-Faktor, auf eigene Gefahr).'),
+        ('Ich wurde im Browser abgemeldet.', 'Nach 10 Minuten ohne Eingabe meldet backsAIde den Browser ab. Einfach neu anmelden. Abschalten kannst du das unter Einstellungen, Sitzung (mit Zwei-Faktor, auf eigene Gefahr).'),
         ('Ein neuer Schlüssel wird abgelehnt: „mehr geht für ein Mitglied nicht“.', 'Du hast schon 30 Geräte und Claude-Verbindungen. Sperre unter Menü, Schlüssel ein Gerät, das du nicht mehr brauchst (dort steht „zuletzt benutzt“), und versuche es noch einmal.'),
     ]
     if pf != 'PI':

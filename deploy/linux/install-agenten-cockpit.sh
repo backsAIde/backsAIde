@@ -82,8 +82,11 @@ for c in /usr/local/bin/claude /usr/bin/claude; do
   if [ -x "$c" ]; then claude=$c; break; fi
 done
 if [ -z "$claude" ]; then
-  echo "   Hinweis: Claude Code nicht gefunden (/usr/local/bin/claude). Erst installieren:"
-  echo "   als normaler Benutzer: curl -fsSL https://claude.ai/install.sh | bash, dann"
+  # 8.4.1: only a hint for Claude on this server; Claude on the person's PC (Rechner-Agent) needs nothing here.
+  echo "   Hinweis: Claude Code ist auf diesem Server nicht installiert (/usr/local/bin/claude)."
+  echo "   Das ist in Ordnung, wenn Claude auf deinem PC über den Rechner-Agenten läuft (dafür ist hier nichts nötig)."
+  echo "   Nur wenn Claude auf diesem Server selbst laufen soll: als normaler Benutzer"
+  echo "   curl -fsSL https://claude.ai/install.sh | bash, dann"
   echo '   sudo install -m 0755 "$(readlink -f ~/.local/bin/claude)" /usr/local/bin/claude und dieses Skript noch einmal starten.'
 fi
 list=/etc/backsaide/allowed-programs

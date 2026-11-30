@@ -8,8 +8,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { zipSync } from 'fflate';
+import { editionOf, editionSuffix } from './edition.mjs';
+import { legalFileFor } from './public-edition.mjs';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+// 8.4.0: the edition (BACKSAIDE_EDITION); it must be the one the program was built as. J/A packages are named
+// backsAIde-<version>-JA-..., sign the edition into the manifest and download the "-JA" release files.
+const edition = editionOf();
+const sfx = editionSuffix(edition);
 const pi = 'installer/pi/modules/backsaide2/files';
 const legal = ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md'];
 // 7.1 (review): files in the tarballs belong to root, not to the build machine's user (root unpacks and runs them).
@@ -26,9 +32,16 @@ const unixScripts = (work, list) => {
 const LATEST = 'https://github.com/backsAIde/backsAIde/releases/latest/download';
 const pinned = `https://github.com/backsAIde/backsAIde/releases/download/v${version}`;
 const pin = (file) => {
-  const t = readFileSync(file, 'utf8');
+  let t = readFileSync(file, 'utf8');
   if (!t.includes(LATEST)) throw new Error(`${file}: download address not found`);
-  writeFileSync(file, t.split(LATEST).join(pinned));
+  t = t.split(LATEST).join(pinned);
+  // 8.4.0: the release files of this edition.
+  if (sfx) {
+    const from = file.endsWith('.ps1') ? "$AssetSuffix = ''" : 'ASSET_SUFFIX=""';
+    if (!t.includes(from)) throw new Error(`${file}: edition suffix not found`);
+    t = t.replace(from, file.endsWith('.ps1') ? `$AssetSuffix = '${sfx}'` : `ASSET_SUFFIX="${sfx}"`);
+  }
+  writeFileSync(file, t);
 };
 // Offline program: before a release exists its download address is empty, so the packages carry the signed program when
 // it can be had: dist/manifest.json already signs dist/backsaide-server.cjs for this version, or BSA_RELEASE_KEY names the
@@ -39,16 +52,18 @@ const manifest = 'dist/manifest.json';
 const signedOk = () => {
   try {
     execFileSync(process.execPath, [join(pi, 'verify-release.cjs'), manifest, program, join(pi, 'update-public-key.pem'), version], { stdio: 'pipe' });
-    return true;
+    // 8.4.0: and signed as this edition (the server checks sig3 itself; here only that the field names it).
+    return JSON.parse(readFileSync(manifest, 'utf8')).edition === edition;
   } catch {
     return false;
   }
 };
-// The version the bundle was built as (dist/build-info.json, written by build-server.mjs), when the bundle is still that build.
+// The version (8.4.0: and edition) the bundle was built as (dist/build-info.json, written by build-server.mjs), when the
+// bundle is still that build.
 const builtVersion = () => {
   try {
     const info = JSON.parse(readFileSync('dist/build-info.json', 'utf8'));
-    return info.sha256 === createHash('sha256').update(readFileSync(program)).digest('hex') ? info.version : null;
+    return info.sha256 === createHash('sha256').update(readFileSync(program)).digest('hex') && (info.edition ?? 'standard') === edition ? info.version : null;
   } catch {
     return null;
   }
@@ -63,11 +78,11 @@ let bundled = false;
   if (!existsSync(program)) fail(`${program} is missing (npm run build:server)`);
   // Signing an older build under this version would be a wrong release (security review 7.4.5: the exact version the
   // bundle was built as, and the bundle unchanged since, not just the version string somewhere in it).
-  else if (builtVersion() !== version) fail(`${program} is not a build of version ${version} (npm run build:server)`);
+  else if (builtVersion() !== version) fail(`${program} is not a build of version ${version}, edition ${edition} (BACKSAIDE_EDITION=${edition} npm run build:ui and npm run build:server)`);
   else if (existsSync(manifest) && signedOk()) bundled = true;
-  else if (!key) fail(`no signed ${manifest} for ${version} and no BSA_RELEASE_KEY`);
+  else if (!key) fail(`no signed ${manifest} for ${version} (${edition}) and no BSA_RELEASE_KEY`);
   else {
-    execFileSync(process.execPath, ['scripts/sign-release.mjs', program, version, key, 'dist'], { stdio: 'inherit' });
+    execFileSync(process.execPath, ['scripts/sign-release.mjs', program, version, key, 'dist', '--edition', edition], { stdio: 'inherit' });
     if (!signedOk()) throw new Error(`${manifest} does not verify with update-public-key.pem: wrong key?`);
     bundled = true;
   }
@@ -94,13 +109,13 @@ const fresh = (name) => {
   const work = join('dist', name);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(join(work, 'files'), { recursive: true });
-  for (const f of legal) cpSync(f, join(work, f));
+  for (const f of legal) writeFileSync(join(work, f), legalFileFor(f, edition));
   return work;
 };
 
 // --- Linux ---
 {
-  const name = `backsAIde-${version}-Lx`;
+  const name = `backsAIde-${version}${sfx}-Lx`;
   const work = fresh(name);
   cpSync('installer/linux/install.sh', join(work, 'install.sh'));
   pin(join(work, 'install.sh'));
@@ -129,7 +144,7 @@ const fresh = (name) => {
 
 // --- Mac ---
 {
-  const name = `backsAIde-${version}-Mac`;
+  const name = `backsAIde-${version}${sfx}-Mac`;
   const work = fresh(name);
   cpSync('installer/mac/install.sh', join(work, 'install.sh'));
   pin(join(work, 'install.sh'));
@@ -147,7 +162,7 @@ const fresh = (name) => {
 
 // --- Windows server ---
 {
-  const name = `backsAIde-${version}-MS`;
+  const name = `backsAIde-${version}${sfx}-MS`;
   const work = fresh(name);
   cpSync('installer/windows-server/install.ps1', join(work, 'install.ps1'));
   pin(join(work, 'install.ps1'));

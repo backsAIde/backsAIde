@@ -282,6 +282,10 @@ export async function rekeyDataDir(dataDir: string, oldKey: Buffer, newKey: Buff
   // Device registry (still license.bin), both copies.
   for (const p of [at('license.bin'), at('meta', 'license.copy')]) await r.blob(p, Buffer.from('backsaide:license:v1'));
   await r.blob(at('operator.bin'), Buffer.from('backsaide:operator:v1'));
+  // 8.5.0: the sealed copy of the server identity.
+  await r.blob(at('ausweis.bin'), Buffer.from('backsaide:ausweis:v1'));
+  // 8.5.0: the download links of mails.
+  await r.blob(at('links.bin'), Buffer.from('backsaide:links:v1'));
   // Second factor: the owner's mfa.bin, everybody else's mfa/<user id>.bin (AAD names the file).
   await r.blob(at('mfa.bin'), Buffer.from('backsaide:mfa:v1'));
   for (const f of await list(at('mfa'))) if (f.endsWith('.bin')) await r.blob(at('mfa', f), Buffer.from(`backsaide:mfa:v1:mfa/${f}`));

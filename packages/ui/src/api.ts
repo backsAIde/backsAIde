@@ -13,6 +13,13 @@ export interface Note {
   deleted: boolean;
 }
 
+/** 8.5.0: status of the app when the server cannot show its Server-Ausweis (Ausweis.java), and the event for the warning. */
+export const OTHER_SERVER = 498;
+export const OTHER_SERVER_EVENT = 'bsa-other-server';
+/** 8.5.0: the app woke the server and it stayed away / it answers again. */
+export const SERVER_OFF_EVENT = 'bsa-server-off';
+export const SERVER_BACK_EVENT = 'bsa-server-back';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -69,7 +76,13 @@ export async function api<T = Record<string, unknown>>(method: string, path: str
     } catch {
       /* empty body */
     }
-    if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, typeof data.error === 'string' ? data.error : 'error', data);
+    // 8.5.0: the app refused the server (it could not show the stored Server-Ausweis); nothing was sent.
+    if (r.status === OTHER_SERVER) window.dispatchEvent(new Event(OTHER_SERVER_EVENT));
+    // 8.5.0: the app woke the server and it still does not answer (probably off); answered again once it is back.
+    if (r.status === 599 && data.off === true) window.dispatchEvent(new Event(SERVER_OFF_EVENT));
+    const ok = r.status >= 200 && r.status < 300;
+    if (ok) window.dispatchEvent(new Event(SERVER_BACK_EVENT));
+    else throw new ApiError(r.status, typeof data.error === 'string' ? data.error : 'error', data);
     return data as T;
   }
   const res = await fetch(path, {

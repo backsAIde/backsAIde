@@ -2,7 +2,7 @@ import type { ServerResponse } from 'node:http';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { Service } from './service.js';
 import type { Principal } from './app/vaults.js';
-import { VERSION } from './version.generated.js';
+import { VERSION_LABEL } from './edition.js';
 import { canReadFileIn } from './umzug/collect.js';
 import { claimPath, safePath } from './umzug/paths.js';
 import { attachmentNames } from './umzug/targets.js';
@@ -72,7 +72,7 @@ function readme(serverId: string, notes: number, files: number): string {
     '',
     `Erstellt: ${when}`,
     `Server-ID: ${serverId}`,
-    `Programmversion: ${VERSION}`,
+    `Programmversion: ${VERSION_LABEL}`,
     `Notizen: ${notes}, Anhänge: ${files}`,
     '',
     'Jede Notiz ist eine normale Markdown-Datei (.md) in ihrem Ordner. Anhänge liegen im Ordner „Anhänge“,',

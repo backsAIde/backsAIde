@@ -13,6 +13,8 @@ umask 022
 HERE="$(cd "$(dirname "$0")" && pwd)"
 F="$HERE/files"
 BASE_URL="${BSA_BASE_URL:-https://github.com/backsAIde/backsAIde/releases/latest/download}"
+# 8.4.0: the release files of the edition ("-JA" in the packages of backsAIde J/A, set by build-server-installers.mjs).
+ASSET_SUFFIX=""
 INTERNAL_PORT=8484
 PROG_DIR=/usr/local/backsaide2
 DATA=/usr/local/var/backsaide2
@@ -165,8 +167,8 @@ if [ -z "${BSA_BASE_URL:-}" ] && [ -f "$F/manifest.json" ] && [ -f "$F/backsaide
   say "Das Programm liegt dem Paket bei."
   cp "$F/manifest.json" "$F/backsaide-server.cjs" "$tmp/" || die "Programm aus dem Paket nicht lesbar."
 else
-  curl -fsSL --max-time 120 -o "$tmp/manifest.json" "$BASE_URL/manifest.json" || die "Programm-Verzeichnis nicht ladbar ($BASE_URL)."
-  curl -fsSL --max-time 300 -o "$tmp/backsaide-server.cjs" "$BASE_URL/backsaide-server.cjs" || die "Programm nicht ladbar."
+  curl -fsSL --max-time 120 -o "$tmp/manifest.json" "$BASE_URL/manifest${ASSET_SUFFIX}.json" || die "Programm-Verzeichnis nicht ladbar ($BASE_URL)."
+  curl -fsSL --max-time 300 -o "$tmp/backsaide-server.cjs" "$BASE_URL/backsaide-server${ASSET_SUFFIX}.cjs" || die "Programm nicht ladbar."
 fi
 VERSION="$("$NODE" "$F/verify-release.cjs" "$tmp/manifest.json" "$tmp/backsaide-server.cjs" "$F/update-public-key.pem" "${BSA_EXPECTED_VERSION:-}")" \
   || die "Signatur oder Prüfsumme des Programms stimmt nicht. Installation abgebrochen."

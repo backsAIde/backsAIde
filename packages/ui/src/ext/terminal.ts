@@ -49,6 +49,8 @@ export interface TermInfo {
   title: string | null;
   since: string;
   attached: boolean;
+  /** 8.4.0: a chat session (whole stream-json lines) instead of a terminal. */
+  chat?: boolean;
 }
 
 /** Why a link ended: the program ended (with its code), another window took it, or the server refused/lost it. */
@@ -70,7 +72,7 @@ export class TermLink {
   private constructor(readonly id: string, private readonly onData: (d: string) => void, private readonly onEnd: (e: TermEnd) => void, readonly program: string | null = null) {}
 
   /**
-   * 7.2: does this page hold a connected Claude Code terminal? The idle sign-out then waits 30 minutes instead of 5 (the
+   * 7.2: does this page hold a connected Claude Code terminal? The idle sign-out then waits 30 minutes instead of 10 (the
    * server gives such a browser session a longer limit only when it sees the same connection itself).
    */
   static claudeConnected(): boolean {
@@ -105,7 +107,7 @@ export class TermLink {
     return data.path;
   }
 
-  static async open(vaultId: string, extId: string, o: { program: string | null; cols: number; rows: number; title?: string | null; agent?: string | null; project?: string | null; app?: boolean }, onData: (d: string) => void, onEnd: (e: TermEnd) => void): Promise<TermLink> {
+  static async open(vaultId: string, extId: string, o: { program: string | null; cols: number; rows: number; title?: string | null; agent?: string | null; project?: string | null; app?: boolean; chat?: boolean; resume?: string | null }, onData: (d: string) => void, onEnd: (e: TermEnd) => void): Promise<TermLink> {
     const body = {
       ...(o.program ? { program: o.program } : {}),
       cols: o.cols,
@@ -114,6 +116,9 @@ export class TermLink {
       ...(o.agent ? { agent: o.agent } : {}),
       ...(o.project ? { project: o.project } : {}),
       ...(o.app ? { app: true } : {}),
+      // 8.4.0: Claude Code as a chat session (the server sends whole JSON lines), optionally resuming a session.
+      ...(o.chat ? { chat: true } : {}),
+      ...(o.chat && o.resume ? { resume: o.resume } : {}),
     };
     // 8.2: a session on the person's computer asks for a fresh authenticator code (see askCode).
     const r = await withFreshCode(askCode, (code) => api<{ id: string }>('POST', `/v3/vaults/${vaultId}/ext/${extId}/terminal`, code === undefined ? body : { ...body, code }));

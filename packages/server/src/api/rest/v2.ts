@@ -4,7 +4,11 @@ import { CryptoError } from '../../crypto/envelope.js';
 import { LEGAL_DOCS, legalText, type LegalDoc } from '../../legal.js';
 import { checkOperator } from '../../operator.js';
 import { isOwnProbe } from '../../zustand/probes.js';
-import { VERSION } from '../../version.generated.js';
+import { isNonce, isTlsPin } from '../../ausweis.js';
+import { isLinkToken } from '../../mail/links.js';
+import { SlidingLimit } from '../../throttle.js';
+import { disposition } from '../../umzug/stream.js';
+import { EDITION, VERSION } from '../../version.generated.js';
 import { streamExport } from '../../export.js';
 import { BackupError, RESTORE_MAX_BYTES, answerOffer, backupBusy, backupFileName, backupOffer, readConfig, readStatus, streamBackup, writeConfig } from '../../backup.js';
 import { clientAddress, isSecure } from '../../netinfo.js';
@@ -31,6 +35,14 @@ import { OPEN_SOURCE_NOTE, legacyLicense, legacyServerState } from './legacy-lic
  */
 
 const HEARTBEAT_MS = 25_000;
+/** 8.5.0: public mail link downloads and wake requests per sender and minute (256-bit links cannot be guessed; this protects a Pi). */
+const linkLimit = new SlidingLimit(20);
+const weckLimit = new SlidingLimit(20);
+/** 8.5.0 (security review, finding 12): every identity answer costs a signature. */
+const ausweisLimit = new SlidingLimit(60);
+/** 8.5.0 (security review, finding 4): link downloads at the same time (each holds the whole file in memory). */
+const LINK_PARALLEL = 2;
+let linkActive = 0;
 
 export interface V2Env {
   updater?: UpdateControl;
@@ -49,7 +61,71 @@ export function v2Routes(env: V2Env): Route[] {
       method: 'GET', path: '/v2/health', public: true,
       run: ({ res, service, url }) => {
         const t = env.selfTls();
-        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}) });
+        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint });
+      },
+    },
+    {
+      // 8.5.0: a file too large for a mail, shared by its owner with a link (mail/links.ts). No sign-in; only a download,
+      // never shown under this origin; nothing cached; the address does not travel on as a referrer.
+      method: 'GET', path: /^\/v2\/link\/([A-Za-z0-9_-]{43})$/, public: true,
+      run: async ({ res, service, req, params }) => {
+        if (!linkLimit.allow(clientAddress(req))) throw new HttpError(429, 'too_many_attempts');
+        const token = params[0] ?? '';
+        if (!isLinkToken(token)) throw new HttpError(404, 'not_found');
+        if (!service.links.ready) throw new HttpError(503, 'locked', { message: 'Der Server ist gerade gesperrt. Bitte später noch einmal versuchen.' });
+        if (linkActive >= LINK_PARALLEL) throw new HttpError(503, 'busy', { message: 'Gerade laufen schon Downloads. Bitte gleich noch einmal versuchen.' });
+        linkActive++;
+        res.on('close', () => linkActive--);
+        const r = await service.links.use(token);
+        if (!r) throw new HttpError(404, 'not_found', { message: 'Diesen Link gibt es nicht (mehr): abgelaufen oder vom Absender gesperrt.' });
+        const owner = { userId: r.userId, keyId: '', claude: false };
+        if (!service.users.user(r.userId) || !service.vaults.sees(owner, r.vault) || !service.vaults.canReadFile(owner, r.hash)) throw new HttpError(404, 'not_found', { message: 'Diesen Link gibt es nicht (mehr).' });
+        const f = await service.files.get(r.hash);
+        if (!f) throw new HttpError(404, 'not_found');
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': f.data.length,
+          'content-disposition': disposition(r.name),
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "default-src 'none'; sandbox",
+          'referrer-policy': 'no-referrer',
+          'cache-control': 'no-store',
+          'x-robots-tag': 'noindex, nofollow',
+        });
+        res.end(f.data);
+      },
+    },
+    {
+      // 8.5.0: Weckposten. Wakes a computer the admin listed (Verwaltung); the same answer whether listed or not.
+      method: 'POST', path: '/v2/wecken', public: true,
+      run: async ({ res, service, req }) => {
+        if (!weckLimit.allow(clientAddress(req))) throw new HttpError(429, 'too_many_attempts');
+        const b = await readJson(req).catch(() => ({}));
+        void service.weckposten.wake(isObj(b) ? b.mac : undefined).catch(() => undefined);
+        json(res, 202, { ok: true });
+      },
+    },
+    {
+      // 8.5.0: the server signs the caller's nonce with its identity key. Public and before any sign-in on purpose:
+      // clients ask this before they send a key, a pairing code or a device secret. The fingerprint in /v2/health
+      // alone proves nothing (anybody can copy it); only the signature does. Bound to the TLS key the client sees
+      // (`tls`), so another server cannot pass the question on to this one and use the answer.
+      method: 'GET', path: '/v2/ausweis', public: true,
+      run: async ({ res, service, url, req }) => {
+        if (!ausweisLimit.allow(clientAddress(req))) throw new HttpError(429, 'too_many_attempts');
+        const nonce = url.searchParams.get('nonce');
+        const tls = url.searchParams.get('tls');
+        if (!isNonce(nonce) || !isTlsPin(tls)) throw new HttpError(400, 'bad_nonce');
+        let own = await service.tlsPins.pins();
+        if (own.length && !own.includes(tls)) own = await service.tlsPins.refresh();
+        // Second review 8.5.0 (finding 3): keys named by the owner but none found: no identity rather than an unbound one.
+        if (!own.length && service.tlsPins.explicit) throw new HttpError(503, 'no_tls_known');
+        const a = service.ausweis.answer(nonce, tls, own);
+        // The TLS key the client sees is not this server's: the question was relayed by another server. Nothing is signed.
+        if (a === 'not_mine') throw new HttpError(409, 'not_my_tls');
+        if (!a) throw new HttpError(503, 'no_identity');
+        res.setHeader('cache-control', 'no-store');
+        json(res, 200, a);
       },
     },
     {

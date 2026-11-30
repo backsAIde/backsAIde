@@ -6,6 +6,7 @@ import { operatorFooter } from './legal.js';
 import { clientAddress, publicBase } from './netinfo.js';
 import type { OperatorView } from './operator.js';
 import { VERSION } from './version.generated.js';
+import { EDITION, VERSION_LABEL, versionLabel } from './edition.js';
 import { ROUTER_NAME, routerZip } from './skills/router.js';
 
 /**
@@ -59,7 +60,7 @@ export function downloadHandler(apk: ApkAsset = APK, now: () => number = Date.no
         ...HEADERS,
         'content-type': 'application/vnd.android.package-archive',
         'content-length': bytes.length,
-        'content-disposition': `attachment; filename="backsAIde-${apk.version}.apk"`,
+        'content-disposition': `attachment; filename="backsAIde-${apk.version}${EDITION === 'ja' ? '-JA' : ''}.apk"`,
       });
       res.end(req.method === 'HEAD' ? undefined : bytes);
       return true;
@@ -79,7 +80,7 @@ export function downloadHandler(apk: ApkAsset = APK, now: () => number = Date.no
 
 function page(apk: ApkAsset, size: number, sha256: string, operator: OperatorView | null, base: string | null): string {
   const android = apk
-    ? `<p><a class="btn" href="/download/backsaide.apk" download>Android-App laden (Version ${apk.version}, ${Math.round(size / 1024)} KB)</a></p>
+    ? `<p><a class="btn" href="/download/backsaide.apk" download>Android-App laden (Version ${versionLabel(apk.version, EDITION)}, ${Math.round(size / 1024)} KB)</a></p>
 <p class="small">SHA-256: <code>${sha256}</code></p>
 <ol>
 <li>Datei laden und öffnen. Android fragt einmalig, ob dieser Browser Apps installieren darf. Das bestätigst du.</li>
@@ -96,7 +97,7 @@ a{color:#6550b9}code{word-break:break-all;font-size:.8rem}.small{font-size:.85re
 @media (prefers-color-scheme:dark){body{background:#121113;color:#eeeef0}a{color:#a594f9}.small{color:#b5b2bc}}
 </style></head><body>
 <h1>backsAIde</h1>
-<p class="small">Server-Version ${VERSION}. Diese Seite zeigt nur die Apps, keine Notizen.</p>
+<p class="small">Server-Version ${VERSION_LABEL}. Diese Seite zeigt nur die Apps, keine Notizen.</p>
 <h2>Android</h2>
 ${android}
 <h2>Claude (Web, Desktop, Android)</h2>

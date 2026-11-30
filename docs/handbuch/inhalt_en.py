@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""English handbook for backsAIde 8.3.0, platform part (same structure as inhalt.py, which is the source of truth).
+"""English handbook for backsAIde, platform part (same structure as inhalt.py, which is the source of truth).
 Platforms: PI (Raspberry Pi 4 via a Windows PC), LX (Linux server / cloud), MAC (Mac as a server), MS (Windows server).
 The chapters on daily use come from kap_arbeiten_en.py and kap_team_claude_en.py; kapitel(pf) puts everything together.
 The program interface is English (button names here follow packages/ui/src/i18n-en.ts). The pages before sign-in
@@ -9,8 +9,10 @@ German wording is given with the English meaning in brackets. inhalt_nas.py reus
 from inhalt import (DATEN, DEFS, IIS_APPCMD, PROTOKOLL, SERVERBEFEHL, SICHERUNG, bild, checkliste, code, esc, faq, h2, h3, k, kasten,
                     p, pfeil, schritte, svg, term as _t, ul)
 
-VERSION = '8.3.0'
-STAND = '28 November 2026'
+# The version comes from package.json, so the handbook never shows an old one.
+import json as _json, os as _os
+VERSION = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', 'package.json'), encoding='utf-8'))['version']
+STAND = '30 November 2026'
 COPYRIGHT = 'Copyright (C) 2026 Timo Kaepplinger, Hagenbach (Germany). Free software under the AGPL-3.0-or-later.'
 
 PLATTFORMEN = {
@@ -526,7 +528,7 @@ def kap_erste_anmeldung(pf):
     s += h2('Choose a start suggestion')
     s += p('On a freshly set-up server backsAIde asks you as admin what you want to start with: <b>“Notes only”</b>, <b>“With AI agent”</b> (adds Claude, skills and the agent cockpit), <b>“Team”</b> (adds chat and Claude) or <b>“Choose yourself”</b>. This only switches modules on or off; it never deletes data. You can change it at any time under <b>Menu, Administration, tab “Modules”</b>.')
     s += h2('Good to know')
-    s += ul('From now on every sign-in in the browser also needs the code from the authenticator app.', 'In the browser you are signed out after <b>5 minutes without input</b>; one minute before, a warning with “Stay signed in” appears. The phone app and Claude are not affected.', 'After every <b>restart</b> of the server it is locked until an admin signs in with a valid key. This is on purpose: the key to your data is never stored on the disk.', 'How to connect the phone and how the interface works is in the next chapters.')
+    s += ul('From now on every sign-in in the browser also needs the code from the authenticator app.', 'In the browser you are signed out after <b>10 minutes without input</b>; one minute before, a warning with “Stay signed in” appears. The phone app and Claude are not affected.', 'After every <b>restart</b> of the server it is locked until an admin signs in with a valid key. This is on purpose: the key to your data is never stored on the disk.', 'How to connect the phone and how the interface works is in the next chapters.')
     return s
 
 def kap_heimnetz(pf):
@@ -624,6 +626,7 @@ def kap_update(pf):
     s = h2('Program update')
     s += p('Under <b>Menu, Settings, tab “Update”</b> click <b>“Check for updates”</b>. Only then does your server ask GitHub for a newer version. If there is one, click <b>“Install now”</b> and confirm.')
     s += ul('Only a file with a valid <b>digital signature</b> of the rights holder is installed.', 'The server swaps the program and restarts. Your notes stay untouched. Afterwards it is locked until an admin signs in (as after every restart).', 'If the new program fails to start three times, the service goes back to the old version by itself.', 'Without the push of a button the server never asks for updates, unless you switch on the automatic update (below).')
+    s += tipp('<b>Never let an update touch your notes.</b> An update only swaps the program; your notes stay as they are. When you let Claude or another AI helper build, update or change software, give it this rule for good, for example in your ' + k('CLAUDE.md') + ': “Never touch notes or files with entries that already exist in backsAIde, Obsidian or any other second-brain software when you update or change a program. Before every update, check the new software for changes to notes, folders or the storage format, so this rule is kept.” The same goes for Obsidian and other note apps.')
     s += was_ist_neu()
     s += auto_update(pf)
     s += h2('Signature check at every start')
@@ -713,7 +716,7 @@ def hilfe_fragen(pf):
         ('After a restart or power cut nobody gets in any more.', 'After every restart (also after an update) the server is locked until an <b>admin</b> signs in with a valid key. This is on purpose: the key to the data is never stored on the disk. Open the app as admin or sign in in the browser; afterwards everyone else gets in again too. Members without admin rights cannot unlock the server.'),
         ('“Der Schlüssel stimmt nicht.” (The key is wrong.)', 'Mind upper and lower case and spaces at the beginning or end. Copy and paste is safer than typing. From the third failed attempt on backsAIde shows how many attempts are left; from the fifth on your address has to wait longer and longer (up to 60 minutes). Devices that are already signed in are not affected.'),
         ('“The code is wrong.” (two-factor)', 'Check the time of your phone (switch on automatic time) and use the current code. Every code works only once. Phone gone: enter one of your backup codes.'),
-        ('I was signed out in the browser.', 'After 5 minutes without input backsAIde signs the browser out. Simply sign in again. You can switch this off under Settings, Session (with two-factor, at your own risk).'),
+        ('I was signed out in the browser.', 'After 10 minutes without input backsAIde signs the browser out. Simply sign in again. You can switch this off under Settings, Session (with two-factor, at your own risk).'),
         ('A new key is refused: “mehr geht für ein Mitglied nicht” (no more for one member).', 'You already have 30 devices and Claude connections. Revoke a device you no longer need under Menu, Keys (it shows “last used” there) and try again.'),
     ]
     if pf != 'PI':

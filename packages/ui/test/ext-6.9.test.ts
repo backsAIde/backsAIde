@@ -38,19 +38,20 @@ test('extension HTML: scripts, handlers, styles, links, frames, forms and images
 
 test('the frame document: only our runtime with a nonce, the extension only as a Worker, no network', () => {
   // Review 6.9c (R69C-4): no file of the extension is a script of the document; it runs in a Worker from a Blob.
-  const doc = frameDocument('wortzahl', undefined, 'light', 'Tm9uY2UxMjM0NTY3ODk');
+  const doc = frameDocument('wortzahl', undefined, 'light', 'Tm9uY2UxMjM0NTY3ODk', 'RmFjZU5vbmNlMTIzNDU2');
   const csp = /content="([^"]+)"/.exec(doc)?.[1]?.replace(/&#39;|&quot;/g, "'") ?? '';
   assert.match(csp, /default-src 'none'/);
   assert.match(csp, /connect-src 'none'/);
   assert.match(csp, /img-src data:/);
   assert.match(csp, /frame-src 'none'/);
   assert.match(csp, /form-action 'none'/);
-  assert.match(csp, /script-src 'nonce-Tm9uY2UxMjM0NTY3ODk'(;|$)/);
+  // 8.4.0: plus the face widget's own nonce (security review N3), handed to the runtime only.
+  assert.match(csp, /script-src 'nonce-Tm9uY2UxMjM0NTY3ODk' 'nonce-RmFjZU5vbmNlMTIzNDU2'(;|$)/);
   assert.match(csp, /worker-src blob:(;|$)/);
   assert.doesNotMatch(csp, /ext\/wortzahl\/[^;]*;[^;]*script/);
   assert.doesNotMatch(doc, /<script>/);
   assert.equal((doc.match(/<script /g) ?? []).length, 1);
-  assert.match(doc, /<script nonce="Tm9uY2UxMjM0NTY3ODk" src="[^"]*\/ext\/_runtime\/frame\.js">/);
+  assert.match(doc, /<script nonce="Tm9uY2UxMjM0NTY3ODk" data-face-nonce="RmFjZU5vbmNlMTIzNDU2" src="[^"]*\/ext\/_runtime\/frame\.js">/);
   assert.doesNotMatch(doc, /ui\.js/);
   // Every frame gets its own nonce; names never break out of their attribute.
   assert.notEqual(/nonce-([^']+)'/.exec(frameDocument('x', undefined, 'light'))?.[1], /nonce-([^']+)'/.exec(frameDocument('x', undefined, 'light'))?.[1]);

@@ -48,6 +48,10 @@ export const RPC_METHODS: Readonly<Record<string, MethodSpec>> = Object.freeze({
   'ui.notice': { side: 'page', need: { right: 'none' }, guest: false },
   // 7.1: a declared view of the extension in its own browser window.
   'ui.window': { side: 'page', need: { right: 'ui:view' }, guest: false },
+  // 8.4.0: the agent's mark next to the app's logo (the page allows it only for the built-in Agenten-Cockpit).
+  'ui.brand': { side: 'page', need: { right: 'ui:view' }, guest: false },
+  // 8.4.1: a J/A chat surface reads its answers aloud (only the built-in Agenten-Cockpit, J/A edition; the device's own voice).
+  'ui.speak': { side: 'page', need: { right: 'ui:view' }, guest: false },
   'ui.openNote': { side: 'page', need: { right: 'notes:read', path: true }, guest: false },
   'editor.reveal': { side: 'page', need: { right: 'ui:view' }, guest: false },
   'editor.active': { side: 'page', need: { right: 'notes:read', path: false }, guest: false },

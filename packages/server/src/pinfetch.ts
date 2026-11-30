@@ -1,26 +1,49 @@
 import { X509Certificate } from 'node:crypto';
 import { request } from 'node:https';
-import { connect } from 'node:tls';
+import { connect, rootCertificates, type DetailedPeerCertificate } from 'node:tls';
 import { spkiPin } from './selftls.js';
 
 /**
- * HTTPS to a home network server that trusts it only by the fingerprint of its key (no public certificate).
+ * HTTPS to a home network server that trusts it only by the fingerprint of its key (no public certificate needed).
  * Step 1: a handshake without sending anything fetches the certificate; its key must match the pin, otherwise nothing is sent.
- * Step 2: the real request trusts exactly that certificate (OpenSSL checks it in the handshake), the name is not checked
+ * Step 2: the real request trusts that certificate (OpenSSL checks it in the handshake), the name is not checked
  * because the pin already ties the connection to this one key. A renewed certificate (same key) is fetched again.
+ *
+ * 8.4.1 (linux7, 29.11.2026: "unable to get local issuer certificate"): a server with a certificate from a public CA
+ * (Let's Encrypt) is reached by its address with the pin too. Its leaf is no trust anchor of its own (OpenSSL takes only
+ * self-signed anchors), so the trust list also holds the chain the server sent and the public roots. That widens
+ * nothing: the pin check on the very connection still accepts exactly one key.
  */
 
-let known: { pin: string; pem: string } | null = null;
+let known: { pin: string; pem: string[] } | null = null;
 
-/** 7.3 also used by the Rechner-Agent: the certificate of the server whose key matches the pin (nothing sent). */
-export function fetchCert(host: string, port: number, pin: string): Promise<string> {
+/** The certificates the server sent, leaf first (each once). */
+function chainOf(leaf: DetailedPeerCertificate): X509Certificate[] {
+  const out: X509Certificate[] = [];
+  for (let c: DetailedPeerCertificate | undefined = leaf; c && out.length < 10; c = c.issuerCertificate) {
+    const x = new X509Certificate(c.raw);
+    if (out.some((o) => o.fingerprint256 === x.fingerprint256)) break;
+    out.push(x);
+  }
+  return out;
+}
+
+/**
+ * 7.3 also used by the Rechner-Agent: the trust list for the server whose key matches the pin (nothing sent): its
+ * certificate and chain; 8.4.1: the public roots too, but only when the chain does not end in a self-signed
+ * certificate (backsAIde's own certificate needs no roots, and parsing ~140 of them on every request costs time).
+ */
+export function fetchCert(host: string, port: number, pin: string): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const s = connect({ host, port, servername: /^[\d.:]+$/.test(host) ? undefined : host, rejectUnauthorized: false }, () => {
       const x = s.getPeerX509Certificate();
+      const chain = x ? chainOf(s.getPeerCertificate(true)) : [];
       s.destroy();
       if (!x) return reject(new Error('no certificate'));
       if (spkiPin(x) !== pin) return reject(new Error('fingerprint does not match: this is not your backsAIde server'));
-      resolve(x.toString());
+      const top = chain.at(-1);
+      const selfSigned = top !== undefined && top.subject === top.issuer && top.verify(top.publicKey);
+      resolve([...chain.map((c) => c.toString()), ...(selfSigned ? [] : rootCertificates)]);
     });
     s.setTimeout(15_000, () => s.destroy(new Error('timeout')));
     s.on('error', reject);
@@ -33,7 +56,7 @@ export const pinCheck =
   (_host: string, cert: { raw: Buffer }): Error | undefined =>
     spkiPin(new X509Certificate(cert.raw)) === pin ? undefined : new Error('fingerprint does not match: this is not your backsAIde server');
 
-function send(url: URL, pem: string, pin: string, method: string, headers: Record<string, string>, body?: string): Promise<{ status: number; text: string }> {
+function send(url: URL, pem: string[], pin: string, method: string, headers: Record<string, string>, body?: string): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     // The pin is checked again on the very connection that carries the key (no gap between check and use).
     const checkServerIdentity = pinCheck(pin);

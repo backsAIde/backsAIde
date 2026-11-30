@@ -3,7 +3,9 @@
 // the start check (cli.ts) instead of a syntax error, and the MCP bridge keeps running on the Node of Claude Desktop.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdirSync, copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { editionOf } from './edition.mjs';
+import { legalFileFor } from './public-edition.mjs';
 
 mkdirSync('dist', { recursive: true });
 // The sandbox worker of extensions (6.9, review 6.9c) as its own small script, put into the bundle as text: a worker
@@ -37,11 +39,14 @@ await build({
   // query.ts names its worker by import.meta.url only outside the bundle (in the bundle the file itself is the worker).
   logOverride: { 'empty-import-meta': 'silent' },
 });
-for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) copyFileSync(f, 'dist/' + f);
+for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) writeFileSync('dist/' + f, legalFileFor(f, editionOf()));
 // Security review 7.4.5: which version this bundle is (the one compiled into it) and its hash, so the installer script
 // signs only exactly this build under exactly this version.
-const built = /export const VERSION = "([^"]+)";/.exec(readFileSync('packages/server/src/version.generated.ts', 'utf8'))?.[1];
+const generated = readFileSync('packages/server/src/version.generated.ts', 'utf8');
+const built = /export const VERSION = "([^"]+)";/.exec(generated)?.[1];
+// 8.4.0: the edition compiled into it (build-ui.mjs from BACKSAIDE_EDITION), so packages and signature name the same one.
+const edition = /export const EDITION: [^=]+= "(standard|ja)";/.exec(generated)?.[1] ?? 'standard';
 if (!built) throw new Error('packages/server/src/version.generated.ts names no version (npm run build:ui)');
 const sha256 = createHash('sha256').update(readFileSync('dist/backsaide-server.cjs')).digest('hex');
-writeFileSync('dist/build-info.json', `${JSON.stringify({ version: built, sha256 }, null, 1)}\n`);
-console.log('Server bundle: dist/backsaide-server.cjs');
+writeFileSync('dist/build-info.json', `${JSON.stringify({ version: built, edition, sha256 }, null, 1)}\n`);
+console.log(`Server bundle: dist/backsaide-server.cjs (edition ${edition})`);

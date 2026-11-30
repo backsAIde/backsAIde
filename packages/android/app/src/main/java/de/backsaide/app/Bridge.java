@@ -167,7 +167,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
                 return r;
             }
             case "login":
-                return r.put("status", login(str(m, "server"), str(m, "token"), str(m, "code"), null, m.optBoolean("discard", false)));
+                return r.put("status", login(str(m, "server"), str(m, "token"), str(m, "code"), null, null, m.optBoolean("discard", false)));
             case "pair":
                 return r.put("status", pair(str(m, "server"), str(m, "code"), m.optBoolean("discard", false)));
             case "logout":
@@ -247,6 +247,36 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         return old != null && old.server.equals(cleanedServer) ? old.pin : "";
     }
 
+    /** 8.5.0: the identity of an earlier sign-in to the same server ("" when none is known). */
+    private String storedAusweis(String cleanedServer) {
+        Net.Cfg old = store.config();
+        return old != null && old.server.equals(cleanedServer) ? old.ausweis : "";
+    }
+
+    /**
+     * 8.5.0: the server shows its identity before the key leaves the phone. With {@code expected} ("" = first contact) it
+     * must be exactly that one. Answers the identity to keep, "" for a server before 8.5.0 (no identity yet), or null when
+     * the sign-in must stop: then {@code status[0]} says why (498 another server, 599 out of reach).
+     */
+    static String identify(String server, String pin, String expected, int[] status) {
+        return identify(server, pin, expected, status, new String[1]);
+    }
+
+    /** As above; {@code leaf[0]} gets the TLS key the check saw (the pairing code goes only there). */
+    static String identify(String server, String pin, String expected, int[] status, String[] leaf) {
+        Ausweis.Result r = Ausweis.check(server, pin, expected);
+        leaf[0] = r.leaf;
+        switch (r.verdict) {
+            case OK: return r.fingerprint;
+            case OLD_SERVER:
+                if (expected.isEmpty()) return "";
+                status[0] = Ausweis.OTHER_SERVER;
+                return null;
+            case UNREACHABLE: status[0] = Net.OFFLINE; return null;
+            default: status[0] = Ausweis.OTHER_SERVER; return null;
+        }
+    }
+
     /** Status of a sign-in that would delete changes not sent yet (the page asks the person, then signs in with discard). */
     static final int UNSENT = 470;
 
@@ -260,7 +290,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
      * id and its proof belong to the installation and stay (M1); the device secret stays for the same server (the server
      * accepts it only for the person it approved, so another person is asked for a code).
      */
-    private int login(String server, String token, String code, String pinFromLink, boolean discard) {
+    private int login(String server, String token, String code, String pinFromLink, String ausweisKnown, boolean discard) {
         String s = cleanServer(server);
         String t = token.trim();
         String pin = pinFromLink != null ? pinFromLink : storedPin(s);
@@ -268,7 +298,14 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         String[] id = store.installation();
         String keepSecret = old != null && old.server.equals(s) ? old.secret : "";
         final String[] got = {keepSecret};
-        Net.Cfg c = new Net.Cfg(s, t, id[0], pin, keepSecret, id[1]);
+        // 8.5.0: who answers here, before the key is sent (a pairing checked it already).
+        String ausweis = ausweisKnown;
+        if (ausweis == null) {
+            int[] why = {0};
+            ausweis = identify(s, pin, storedAusweis(s), why);
+            if (ausweis == null) return why[0];
+        }
+        Net.Cfg c = new Net.Cfg(s, t, id[0], pin, keepSecret, id[1], ausweis);
         if (!code.trim().isEmpty()) {
             int v = Net.verify(c, code, x -> got[0] = x);
             if (v != 200) return v == 401 ? 461 : v;
@@ -281,7 +318,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             id = store.freshInstallation();
             renewed = true;
             got[0] = "";
-            c = new Net.Cfg(s, t, id[0], pin, "", id[1]);
+            c = new Net.Cfg(s, t, id[0], pin, "", id[1], ausweis);
             status = Net.probe(c, x -> got[0] = x);
         }
         if (status != 200 && status != 402) return status;
@@ -308,9 +345,21 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         String s = cleanServer(server);
         String[] link = host.linkFor(s);
         String pin = link != null ? link[1] : storedPin(s);
+        // 8.5.0: the identity from the QR link (seen by the owner's PC), else the one of an earlier sign-in, else first
+        // contact. The pairing code leaves the phone only for a server that shows it.
+        String expected = link != null && link.length > 2 && !link[2].isEmpty() ? link[2] : storedAusweis(s);
+        int[] why = {0};
+        String[] leaf = new String[1];
+        String ausweis = identify(s, pin, expected, why, leaf);
+        if (ausweis == null) {
+            if (why[0] == Ausweis.OTHER_SERVER) host.forgetLink();
+            return why[0];
+        }
         String key;
         try {
-            HttpURLConnection h = Pinning.open(s + "/v2/pair", pin);
+            // Review 8.5.0 (finding 1): the code goes only to the TLS key the identity check saw.
+            boolean guard = (pin == null || pin.isEmpty()) && !ausweis.isEmpty() && Pinning.valid(leaf[0]);
+            HttpURLConnection h = Pinning.open(s + "/v2/pair", pin, guard ? leaf[0] : null, null);
             h.setConnectTimeout(10_000);
             h.setReadTimeout(30_000);
             h.setRequestMethod("POST");
@@ -335,6 +384,6 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         }
         if (key.isEmpty()) return Net.OFFLINE;
         host.forgetLink();
-        return login(s, key, "", pin, discard);
+        return login(s, key, "", pin, ausweis, discard);
     }
 }

@@ -2,6 +2,8 @@ import { bsa, type UiEvent } from '../_types/frame.js';
 import { SKILL_PACK } from './skills.js';
 import { TASKS_NOTE, TASKS_START, projectName, projectOk, projectsHtml, projectsWhere, briefDates, briefsHtml, countsHtml, parseTasks, skillDescription, skillMatrixHtml, standText, taskLine, tasksHtml, toggleTask, parseUsage, usageHtml, type SkillInfo, type Usage } from './zentrale.js';
 import { CLOSE_ASK, COCKPIT_HTML, KEYS, VORGANG_PROMPT, briefPath, briefPrompt, chipIndex, chipsHtml, cmdLabel, errorText, folderOk, folderSteps, imageRef, logHtml, logLine, namesOf, noteRef, stateText, tabsHtml, termOptions, termsHtml, type Tab } from './view.js';
+// 8.4.0: surfaces.standard.ts in the standard edition (only the classic cockpit), see scripts/edition.mjs.
+import { SURFACES, createSurfaces, surfaceOf, surfaceSwitchHtml, type Surface } from './surfaces.js';
 
 /**
  * Page part of the Agenten-Cockpit (7.1, a view in a tab). Runs in a Worker: it describes its interface as HTML, the
@@ -264,7 +266,31 @@ function claudeTab(): boolean {
   return false;
 }
 
+/** German text while the server keeps no agent folder (no terminals there, Claude only on the person's computer). */
+const NO_SERVER_AGENTS = 'Auf diesem Server gibt es keinen Agenten-Ordner, Claude läuft nur auf deinem Rechner.';
+
+/**
+ * 8.4.0: whether the server has the person's agent folder at all. Where it has no terminals (Windows, "Claude nur am
+ * PC") every `agent.*` call would answer 503 (real test 8.4.0), so the cockpit asks once and leaves them out. Older
+ * servers do not send the field: then as before.
+ */
+let serverAgentsAsk: Promise<boolean> | null = null;
+function serverAgents(): Promise<boolean> {
+  serverAgentsAsk ??= Promise.resolve()
+    .then(() => b.terminal.projects())
+    .then((r) => (r as { serverAgents?: unknown }).serverAgents !== false)
+    .catch(() => true);
+  return serverAgentsAsk;
+}
+
 async function loadLists(): Promise<void> {
+  if (!(await serverAgents())) {
+    for (const [kind, k] of [['commands', 'c'], ['skills', 's'], ['agents', 'a']] as const) {
+      lists[kind] = [];
+      b.ui.render(chipsHtml(k, null, NO_SERVER_AGENTS), `quick-${k}`);
+    }
+    return;
+  }
   for (const [kind, k] of [['commands', 'c'], ['skills', 's'], ['agents', 'a']] as const) {
     try {
       lists[kind] = namesOf(kind, (await b.agent.list(kind)) as string[]);
@@ -379,6 +405,10 @@ async function loadBrief(): Promise<void> {
 
 /** Puts the skill package into the person's skills folder; skills they already have stay as they are. */
 async function installSkills(): Promise<void> {
+  if (!(await serverAgents())) {
+    b.ui.set('hint', { text: NO_SERVER_AGENTS });
+    return;
+  }
   b.ui.set('hint', { text: 'Skill-Paket wird eingerichtet …' });
   let have: string[] = [];
   try {
@@ -514,7 +544,163 @@ async function tickTask(line: number): Promise<void> {
 
 const reloadSchedule = (): void => void b.schedule.list().then(showSchedule).catch((e) => b.ui.set('last', { text: `nicht verfügbar: ${errorText(msg(e))}` }));
 
+// ---- 8.4.0: surfaces (the classic cockpit | the J/A surfaces) ---------------------------------------------------------------
+
+const sf = createSurfaces({
+  b,
+  agents: () => lists.agents,
+  projects: () => zen.projects,
+  usage: () => usage,
+  appText: () => (settings.app === false ? 'Claude-App: in den Einstellungen aus' : appOk ? 'Claude-App: an' : 'Claude-App: aus'),
+  classic: (id) => classic(id),
+  noteText: async () => {
+    const p = await b.editor
+      .active()
+      .then((a) => (a as { path?: unknown } | null)?.path)
+      .catch(() => null);
+    const path = typeof p === 'string' && p !== '' ? p : activeNote;
+    return path ? noteRef(path).trim() : null;
+  },
+  vorgang: VORGANG_PROMPT.trim(),
+  errorText,
+  setSurface: (s) => void setSurface(s),
+});
+
+/** The classic cockpit in full, with the terminal widgets that are open (kept by the runtime when drawn again). */
+function classicHtml(): string {
+  return COCKPIT_HTML.replace('<div id="terms" class="terms"></div>', `<div id="terms" class="terms">${termsHtml(tabs)}</div>`);
+}
+
+const CLASSIC_PARTS = ['zentrale', 'd-cmds', 'd-brief', 'd-log', 'd-plan'];
+
+/** On the new surfaces the classic cockpit is a sheet over them; `part` opens one of its sections (null: closes it). */
+function showClassic(part: string | null): void {
+  if (sf.surface === 'cockpit') return;
+  b.ui.set('classic', { hidden: part === null });
+  if (part === null) return;
+  for (const d of CLASSIC_PARTS) b.ui.set(d, { open: d === part });
+}
+
+/** A short message on the new surfaces (the classic hint line sits in the sheet). */
+function tell(text: string): void {
+  if (sf.surface === 'cockpit') b.ui.set('hint', { text });
+  else void Promise.resolve().then(() => b.ui.notice(text)).catch(() => undefined);
+}
+
+/** The entries of the backsAIde menu of the new surfaces (BSA_MENU of the J/A surfaces). */
+function classic(id: string): void {
+  switch (id) {
+    case 'zentrale':
+    case 'projekte':
+    case 'aufgaben':
+      showClassic('zentrale');
+      break;
+    case 'briefings':
+      showClassic('d-brief');
+      void loadBrief();
+      break;
+    case 'skills':
+      showClassic('zentrale');
+      void installSkills();
+      break;
+    case 'plan':
+      showClassic('d-plan');
+      break;
+    case 'verlauf':
+      showClassic('d-log');
+      break;
+    case 'befehle':
+    case 'app':
+      showClassic('d-cmds');
+      break;
+    case 'terminal':
+      showClassic('terms');
+      void open('claude');
+      break;
+    case 'bilder':
+      showClassic('terms');
+      b.ui.set('hint', { text: 'Bilder (PNG, JPEG, GIF, WebP, bis 10 MB) in einen Terminal-Reiter ziehen oder mit Strg+V einfügen: Sie landen in ~/arbeit/bilder, der Pfad steht dann in der Eingabe. „+ Claude“ öffnet einen Terminal-Reiter.' });
+      break;
+    case 'ordner':
+    case 'umbenennen':
+      showClassic('d-cmds');
+      if (current()) showAsk(id === 'ordner' ? 'folder' : 'rename');
+      else b.ui.set('hint', { text: 'Dafür erst einen Terminal-Reiter öffnen (+ Claude oder + Terminal).' });
+      break;
+    case 'fenster':
+      void b.ui.window('cockpit').catch((err) => tell(errorText(msg(err))));
+      break;
+    case 'notiz-fehlt':
+      tell('Keine Notiz offen: öffne zuerst eine Notiz in einem anderen Reiter.');
+      break;
+    default:
+      break;
+  }
+}
+
+/** On the new surfaces, a text meant for Claude goes into the chat's input (the person sends it). */
+function toChat(text: string): boolean {
+  if (sf.surface === 'cockpit') return false;
+  sf.insert(text.replace(/\r$/, ''));
+  showClassic(null);
+  return true;
+}
+
+/** The surface last chosen with the switch, unless the setting was changed since (then the setting counts). */
+async function loadSurface(): Promise<Surface> {
+  const setting = String(settings.oberflaeche ?? '');
+  try {
+    const v = (await b.call('storage.get', { key: 'oberflaeche' })) as { surface?: unknown; setting?: unknown } | null;
+    if (v && typeof v === 'object' && v.setting === setting) return surfaceOf(v.surface);
+  } catch {
+    /* the setting */
+  }
+  return surfaceOf(setting);
+}
+
+function brand(): void {
+  void Promise.resolve()
+    .then(() => b.ui.brand(sf.surface === 'cockpit' ? null : sf.surface))
+    .catch(() => undefined);
+}
+
+/** Draws the whole interface of the current surface, the classic cockpit included (as a sheet on the new ones). */
+function renderAll(): void {
+  if (sf.surface === 'cockpit') {
+    b.ui.render(classicHtml());
+    b.ui.render(surfaceSwitchHtml('cockpit'), 'surface-slot');
+  } else {
+    const name = SURFACES.find((s) => s.id === sf.surface)?.label ?? '';
+    b.ui.render(`${sf.html()}<div id="classic" class="classic-sheet" role="region" aria-label="Alle Funktionen des Cockpits"><div class="classic-head"><button data-action="classic-close" class="small">← Zurück zu ${name}</button><span class="muted">Alle Funktionen des Cockpits</span></div>${classicHtml()}</div>`);
+    b.ui.set('classic', { hidden: true });
+    sf.drawAll();
+  }
+  ask.mode = null;
+  b.ui.set('take', { hidden: true });
+  b.ui.set('app-ask', { hidden: true });
+  b.ui.set('ask', { hidden: true });
+  b.ui.render(usageHtml(usage), 'z-usage');
+  b.ui.render(logHtml(log), 'log');
+  drawApp();
+}
+
+async function setSurface(value: string): Promise<void> {
+  const s = surfaceOf(value);
+  if (s === sf.surface) return;
+  sf.surface = s;
+  void b.call('storage.set', { key: 'oberflaeche', value: { surface: s, setting: String(settings.oberflaeche ?? '') } }).catch(() => undefined);
+  renderAll();
+  brand();
+  draw();
+  void loadBrief();
+  reloadSchedule();
+  void loadZentrale();
+  if (s !== 'cockpit') await sf.start(settings.start);
+}
+
 function onEvent(e: UiEvent): void {
+  // 8.4.0: the chat surfaces take their own events (and the surface switch) first.
+  if (sf.onEvent(e)) return;
   if (e.kind === 'terminal.input') {
     const t = tabOf(e.id);
     if (t?.id && t.state === 'läuft' && typeof e.value === 'string') void b.terminal.write(t.id, e.value);
@@ -636,13 +822,17 @@ function onEvent(e: UiEvent): void {
     case 'z-skill': {
       const m = /^z(\d{1,4})$/.exec(e.id);
       const name = m ? zen.skillOrder[Number(m[1])] : undefined;
-      if (name && send(`/${name} `)) remember(name);
+      if (name && (toChat(`/${name} `) || send(`/${name} `))) remember(name);
       break;
     }
     case 'z-proj': {
       const m = /^p(\d{1,3})$/.exec(e.id);
       const name = m ? zen.projects[Number(m[1])] : undefined;
-      if (name) void open('claude', null, name).then(() => remember(`Projekt ${name}`));
+      // 8.4.0: on the new surfaces a project opens as a chat.
+      if (name && sf.surface !== 'cockpit') {
+        showClassic(null);
+        void sf.openChat({ project: name }).then(() => remember(`Projekt ${name}`));
+      } else if (name) void open('claude', null, name).then(() => remember(`Projekt ${name}`));
       break;
     }
     case 'z-proj-new': {
@@ -677,15 +867,15 @@ function onEvent(e: UiEvent): void {
     }
     case 'brief-make':
       if (lists.skills.includes('morgen-briefing')) {
-        if (claudeTab() && send('/morgen-briefing\r')) remember('Briefing erstellen');
+        if (toChat('/morgen-briefing') || (claudeTab() && send('/morgen-briefing\r'))) remember('Briefing erstellen');
       } else b.ui.set('hint', { text: 'Dafür fehlt der Skill „morgen-briefing“: erst „Skill-Paket einrichten“ (unten bei Skills).' });
       break;
     case 'vorgang':
       // 7.2: into Claude's input only; the person sends it (and may add to it).
-      if (claudeTab() && send(VORGANG_PROMPT)) remember('Letzten Vorgang laden');
+      if (toChat(VORGANG_PROMPT.trim()) || (claudeTab() && send(VORGANG_PROMPT))) remember('Letzten Vorgang laden');
       break;
     case 'brief-go':
-      if (claudeTab() && send(briefPrompt(briefPath(new Date())))) remember('Mit Briefing weiterarbeiten');
+      if (toChat(briefPrompt(briefPath(new Date()))) || (claudeTab() && send(briefPrompt(briefPath(new Date()))))) remember('Mit Briefing weiterarbeiten');
       break;
     case 'skills-install':
       void installSkills();
@@ -699,7 +889,7 @@ function onEvent(e: UiEvent): void {
         })
         .catch(() => activeNote)
         .then((p) => {
-          if (p) send(noteRef(p));
+          if (p && !toChat(noteRef(p).trim())) send(noteRef(p));
           else b.ui.set('hint', { text: 'Keine Notiz offen: öffne zuerst eine Notiz in einem anderen Reiter.' });
         });
       break;
@@ -707,15 +897,22 @@ function onEvent(e: UiEvent): void {
       const ci = chipIndex(e.id, 'c');
       const si = chipIndex(e.id, 's');
       const name = ci !== null ? lists.commands[ci] : si !== null ? lists.skills[si] : undefined;
-      if (name) send(`/${name} `);
+      if (name && !toChat(`/${name} `)) send(`/${name} `);
       break;
     }
     case 'agent': {
       const ai = chipIndex(e.id, 'a');
       const name = ai !== null ? lists.agents[ai] : undefined;
-      if (name) void open('claude', name);
+      // 8.4.0: on the new surfaces an agent opens as a chat.
+      if (name && sf.surface !== 'cockpit') {
+        showClassic(null);
+        void sf.openChat({ agent: name });
+      } else if (name) void open('claude', name);
       break;
     }
+    case 'classic-close':
+      showClassic(null);
+      break;
     case 'refresh':
       void loadSettings().then(() => {
         draw();
@@ -738,12 +935,14 @@ void b.ready.then(async (init) => {
   if (init.role !== 'view') return;
   b.on('terminal.data', (p) => {
     const d = p as { id: string; data: string };
+    if (sf.onData(d.id, d.data)) return;
     const t = tabBySession(d.id);
     if (t) b.ui.terminal(t.key, 'write', d.data);
     if (t?.program === 'claude') readUsage(t.key, d.data);
   });
   b.on('terminal.exit', (p) => {
     const d = p as { id: string; code: number | null; reason?: string };
+    if (sf.onExit(d.id, d.code, d.reason)) return;
     const t = tabBySession(d.id);
     if (!t) return;
     if (d.reason === 'elsewhere') {
@@ -763,37 +962,43 @@ void b.ready.then(async (init) => {
     activeNote = typeof a.path === 'string' && a.path !== '' ? a.path : null;
   });
   b.ui.onEvent(onEvent);
-  b.ui.render(COCKPIT_HTML);
-  b.ui.set('take', { hidden: true });
+  // 8.4.0: the surface first (setting, or the switch's last choice), so the right one is drawn from the start.
+  await loadSettings();
+  sf.surface = await loadSurface();
+  await sf.loadView();
+  renderAll();
+  brand();
   await loadDrawer();
   await loadAppOk();
   b.ui.set('app-ask', { hidden: true });
-  b.ui.render(usageHtml(null), 'z-usage');
-  b.ui.set('ask', { hidden: true });
-  b.ui.render(logHtml(log), 'log');
   void loadBrief();
-  await loadSettings();
   // Sessions still running for this person (reload, view opened again) come back as tabs.
-  let running: { id: string; program: string | null; title: string | null }[] = [];
+  let running: { id: string; program: string | null; title: string | null; chat?: boolean }[] = [];
   try {
     running = (await b.terminal.list()) as typeof running;
   } catch (e) {
     b.ui.set('hint', { text: errorText(msg(e)) });
   }
+  // 8.4.0: chat sessions go to the chat surfaces, the others are terminal tabs as before.
+  const chats = running.filter((r) => r.chat === true);
+  running = running.filter((r) => r.chat !== true);
   for (const r of running) {
     const t = newTab(r.title ?? (r.program === 'claude' ? 'Claude' : 'Terminal'), r.program === 'claude' ? 'claude' : null, null);
     t.id = r.id;
   }
   draw();
   for (const t of tabs) await attach(t);
-  if (tabs.length === 0) {
+  await sf.restore(chats);
+  if (sf.surface !== 'cockpit') {
+    if (!sf.hasChats()) await sf.start(settings.start);
+  } else if (tabs.length === 0) {
     const start = settings.start;
     if (start === 'Terminal') await open(null);
     else if (start !== 'Nichts') await open('claude');
   }
   if (tabs[0]) {
     active = tabs[0].key;
-    draw(true);
+    draw(sf.surface === 'cockpit');
   }
   void loadZentrale();
   // "Stand vor …" stays true while the view is open.

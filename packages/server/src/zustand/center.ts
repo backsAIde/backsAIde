@@ -14,6 +14,8 @@ import { readTargets, TargetError, validateTarget, writeTargets, type Targets } 
 import { Lebenszeichen, type LzResolve, type LzSend } from './lebenszeichen.js';
 import { compareVersions } from '../update/update.js';
 import { VERSION } from '../version.generated.js';
+import { CtWatch } from './ct.js';
+import { probeWakeWindows } from '../wake.js';
 import { ownDomain, piPower, probeClock, probeDomain, probePi, probeWritable, type DomainProbe, type PiProbe } from './probes.js';
 
 /**
@@ -50,8 +52,10 @@ export const BACKUP_MAX_AGE = 26 * HOUR;
 const ENVELOPE_MIN = 28;
 
 // 7.6.0: domain, clock, pi and writable (owner, 24.11.2026).
-export type CheckName = 'backup' | 'second' | 'disk' | 'memory' | 'tls' | 'rechner' | 'signins' | 'restarts' | 'restore' | 'domain' | 'clock' | 'pi' | 'writable' | 'systemteile';
-export const CHECK_NAMES: readonly CheckName[] = ['backup', 'second', 'disk', 'memory', 'tls', 'rechner', 'signins', 'restarts', 'restore', 'domain', 'clock', 'pi', 'writable', 'systemteile'];
+// 8.5.0: ct (a certificate for the own domain that this server never showed: a possible redirect).
+// 8.5.0: wake (may a magic packet wake this server from standby; Windows only).
+export type CheckName = 'backup' | 'second' | 'disk' | 'memory' | 'tls' | 'rechner' | 'signins' | 'restarts' | 'restore' | 'domain' | 'clock' | 'pi' | 'writable' | 'systemteile' | 'ct' | 'wake';
+export const CHECK_NAMES: readonly CheckName[] = ['backup', 'second', 'disk', 'memory', 'tls', 'rechner', 'signins', 'restarts', 'restore', 'domain', 'clock', 'pi', 'writable', 'systemteile', 'ct', 'wake'];
 
 /**
  * 8.3.0: the system parts of the Agenten-Cockpit (root helper, launcher, port filter) are never installed by the server
@@ -127,7 +131,15 @@ export interface ZustandOptions {
     clock?: () => Promise<boolean | null>;
     pi?: () => Promise<PiProbe>;
     writable?: () => Promise<boolean | 'unknown'>;
+    /** 8.5.0: the own domain for the CT check (tests). */
+    ctDomain?: () => Promise<string | null>;
+    /** 8.5.0: may a magic packet wake this computer (tests). */
+    wake?: () => Promise<boolean | null>;
   };
+  /** 8.5.0: the Certificate Transparency watch (tests give one with their own list). Off with BSA_CT_CHECK=0. */
+  ct?: CtWatch | null;
+  /** 8.5.0: the certificates this server or its proxy serves, from files (security review 8.5.0, finding 2). */
+  ownCerts?: () => Promise<{ serial: string }[]>;
   /** 8.3.0: requests and name lookups of the heartbeat (tests replace them). */
   lebenszeichen?: { send?: LzSend; resolve?: LzResolve };
 }
@@ -187,8 +199,14 @@ export class Zustand {
   readonly lebenszeichen: Lebenszeichen;
   private onExit: ((code: number) => void) | null = null;
 
+  /** 8.5.0: see ct.ts. */
+  readonly ct: CtWatch | null;
+  /** 8.5.0: the last answer of the wake check. */
+  private wakeSeen: { at: number; v: boolean | null } | null = null;
+
   constructor(private readonly o: ZustandOptions) {
     this.now = o.now ?? Date.now;
+    this.ct = o.ct !== undefined ? o.ct : process.env.BSA_CT_CHECK === '0' ? null : new CtWatch(o.dataDir);
     this.lebenszeichen = new Lebenszeichen({ dataDir: o.dataDir, now: this.now, kv: () => this.db, ...(o.lebenszeichen ?? {}) });
   }
 
@@ -693,12 +711,18 @@ export class Zustand {
     const out: Check[] = [];
     // Security review 7.6.0 (N1): not in the first minutes (the first round runs before the server listens).
     const early = !p.domain && Date.now() - this.created < 3 * MIN;
-    const d = early ? ({ kind: 'off' } as DomainProbe) : await (p.domain ?? (async () => probeDomain(await ownDomain(process.env, this.certFile))))().catch((): DomainProbe => ({ kind: 'none', why: 'failed' }));
+    const domain = await (p.ctDomain ?? (() => ownDomain(process.env, this.certFile)))().catch(() => null);
+    const d = early ? ({ kind: 'off' } as DomainProbe) : await (p.domain ?? (() => probeDomain(domain)))().catch((): DomainProbe => ({ kind: 'none', why: 'failed' }));
     if (d.kind === 'off') out.push({ name: 'domain', state: 'off', value: null });
     else if (d.kind === 'self') out.push({ name: 'domain', state: 'green', value: null });
     else if (d.kind === 'other') out.push({ name: 'domain', state: 'red', value: null, why: 'other_server' });
     // Asked from inside, the own router may not route the domain back to the server: a warning, not critical.
     else out.push({ name: 'domain', state: 'yellow', value: null, why: d.why.replace(/[^a-z0-9_]/g, '').slice(0, 30) || 'unreachable' });
+    out.push(await this.ctCheck(domain));
+    // 8.5.0: asked at most once a day (it starts PowerShell). Yellow, not red: the server runs, it only cannot be woken.
+    if (!this.wakeSeen || this.now() - this.wakeSeen.at > 24 * HOUR) this.wakeSeen = { at: this.now(), v: await (p.wake ?? (() => probeWakeWindows(this.o.platform)))().catch(() => null) };
+    const wv = this.wakeSeen.v;
+    out.push(wv === null ? { name: 'wake', state: 'off', value: null } : wv ? { name: 'wake', state: 'green', value: null } : { name: 'wake', state: 'yellow', value: null, why: 'wol_off' });
     const synced = await (p.clock ?? (() => probeClock(this.o.platform)))().catch(() => null);
     out.push({ name: 'clock', state: synced === null ? 'off' : synced ? 'green' : 'yellow', value: null, ...(synced === false ? { why: 'not_synced' } : {}) });
     const pi = await (p.pi ?? probePi)().catch((): PiProbe => ({ temp: null, throttled: null }));
@@ -713,6 +737,23 @@ export class Zustand {
     const w = await (p.writable ?? (() => probeWritable(this.o.dataDir)))().catch((): 'unknown' => 'unknown');
     out.push({ name: 'writable', state: w === true ? 'green' : w === false ? 'red' : 'off', value: null, ...(w === false ? { why: 'read_only' } : {}) });
     return out;
+  }
+
+  /**
+   * 8.5.0: certificates of the own domain in the public logs. Only the certificates in the server's own files (or shown by
+   * its proxy, asked directly) count as its own; another certificate is red. Never throws.
+   */
+  private async ctCheck(domain: string | null): Promise<Check> {
+    if (!this.ct || !domain) return { name: 'ct', state: 'off', value: null };
+    // Security review 8.5.0 (finding 2): only certificates from the server's own files count as its own. What answered
+    // under the domain does not: a server relaying the self-check would otherwise get its certificate accepted.
+    const own = await (this.o.ownCerts ?? (async () => []))().catch(() => []);
+    if (!own.length) return { name: 'ct', state: 'yellow', value: null, why: 'ct_no_own_cert' };
+    for (const c of own) await this.ct.seen(domain, c.serial).catch(() => undefined);
+    const v = await this.ct.check(domain).catch(() => ({ state: 'yellow', why: 'ct_unknown' }) as const);
+    if (v.state === 'off') return { name: 'ct', state: 'off', value: null };
+    if (v.state === 'green') return { name: 'ct', state: 'green', value: null };
+    return { name: 'ct', state: v.state, value: null, why: v.why };
   }
 
   /** One round of checks: stored, older than 30 days removed. Security review 7.6.0 (N4): one round at a time. */

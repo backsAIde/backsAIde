@@ -139,6 +139,7 @@ input[type='text'], input[type='search'], input[type='password'], input:not([typ
 /* The name in running text: "AI" in the themed accent (AA on light and dark; the gradient is too dark on the dark theme). */
 .brand-name { white-space: nowrap; }
 .brand-name .ai { color: var(--accent); font-weight: 700; }
+
 .vault-name { color: var(--muted); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault-switch { min-height: var(--ctl-sm); max-width: 200px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0 6px; font-size: 0.9em; }
 /* The agent button: a status dot for the person's computer (green connected, grey not), always with text in the tooltip. */
@@ -265,6 +266,7 @@ details.more p { margin: 6px 0 0; }
   .top .tb-label, .top .vault-name, .top .vault-switch, .brand-word { display: none; }
   .top button { min-width: 44px; min-height: 44px; padding: 4px 8px; }
   .brand { padding: 0; }
+  
   .search { order: 5; flex: 1 1 100%; max-width: none; }
   .banner { font-size: 0.92rem; }
   .paper { padding: 20px 16px; font-size: 1.05rem; }
@@ -373,7 +375,8 @@ button, a, [role="tab"] { -webkit-tap-highlight-color: transparent; }
 .module-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .module-row p { margin: 2px 0 0 26px; }
 .preset-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; }
-.preset-list button.preset { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; text-align: left; white-space: normal; padding: 14px 16px; min-height: 120px; }
+/* 8.4.1: a card, not a pill (all buttons are pills since 7.4.2, workspace-742.css): the text of the start suggestions ran into the curved edge. */
+.preset-list button.preset { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; text-align: left; white-space: normal; padding: 16px 18px; min-height: 120px; border-radius: 14px; }
 .preset-list button.preset span { font-weight: 400; line-height: 1.4; }
 pre.module-off-source { white-space: pre-wrap; max-height: 60vh; overflow: auto; }
 .mcp-list { padding-left: 18px; }
@@ -414,6 +417,13 @@ pre.module-off-source { white-space: pre-wrap; max-height: 60vh; overflow: auto;
 .mail-text { white-space: pre-wrap; padding: 12px 14px; margin: 0; font-family: var(--ui-font); overflow-wrap: anywhere; }
 .mail-compose { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
 .mail-compose textarea { width: 100%; font: inherit; }
+/* 8.5.0: attachments of a mail being written, the picker from the notes, the download links. */
+.mail-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mail-file { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--line, #ccc); border-radius: 14px; font-size: 0.9rem; }
+.mail-picker { border: 1px solid var(--line, #ccc); border-radius: 10px; padding: 8px 12px; max-height: 260px; overflow: auto; }
+.mail-picker ul, .mail-links ul { list-style: none; padding: 0; margin: 6px 0; }
+.mail-picker li, .mail-links li { padding: 3px 0; }
+.mail-links { margin-top: 24px; }
 .mail-field { display: flex; flex-direction: column; gap: 2px; }
 .mail-field input, .mail-field select { width: 100%; }
 .mail-accounts { max-width: 720px; }

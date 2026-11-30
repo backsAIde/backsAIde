@@ -136,3 +136,5 @@ button.task.done { color: var(--muted); text-decoration: line-through; }
 .zentrale[open] { max-height: 520px; overflow: auto; }
 /* 7.7.0: a limit at 80 % or more stands out. */
 progress.bar.hoch { accent-color: #d1495b; }
+
+

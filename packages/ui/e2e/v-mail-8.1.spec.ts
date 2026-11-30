@@ -32,6 +32,9 @@ async function fake(route: Route): Promise<void> {
   const p = url.pathname;
   if (req.method() !== 'GET') posts.push({ url: p, body: JSON.parse(req.postData() ?? '{}') as Record<string, unknown> });
   if (p === '/v3/me/mail/accounts') return json({ accounts, limit: 10 });
+  // 8.2.0 / 8.5.0: prepared mails and download links, empty here.
+  if (p === '/v3/me/mail/pending') return json({ pending: [] });
+  if (p === '/v3/me/mail/links') return json({ links: [] });
   if (p === '/v3/me/mail/providers') return json({ providers: [{ id: 'aol', name: 'AOL', domains: ['aol.com'], imap: ACCOUNT.imap, smtp: ACCOUNT.smtp, hint: 'AOL verlangt ein App-Passwort.' }], limit: 10 });
   if (p.startsWith('/v3/me/mail/accounts/') && req.method() === 'PUT') {
     accounts = [ACCOUNT];

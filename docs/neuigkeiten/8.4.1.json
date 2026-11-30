@@ -1,0 +1,19 @@
+{
+  "version": "8.4.1",
+  "date": "2026-11-29",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Der Browser meldet dich jetzt erst nach 10 Minuten ohne Eingabe ab (bisher 5). Eine Minute vorher kommt wie gewohnt eine Warnung mit „Angemeldet bleiben“.",
+    "Die Startvorschläge bei der Einrichtung („Wie möchtest du backsAIde nutzen?“) sind jetzt Karten mit geraden Seiten; der Text stößt nicht mehr an den Rand.",
+    "Rechner-Agent: Das Koppeln mit Pin über die Adresse im Heimnetz klappt jetzt auch, wenn der Server ein Zertifikat von Let's Encrypt hat.",
+    "Agenten-Cockpit: Lehnt der Server den Code aus der Authenticator-App ab, steht jetzt klar da, warum (falsch, abgelaufen oder schon benutzt) und was zu tun ist."
+  ],
+  "en": [
+    "The browser now signs you out only after 10 minutes without input (was 5). As before, a warning with “Stay signed in” comes one minute earlier.",
+    "The start suggestions of the setup (“How do you want to use backsAIde?”) are now cards with straight sides; the text no longer runs into the edge.",
+    "Rechner-Agent: pairing with a pin through the address in the home network now also works when the server has a certificate from Let's Encrypt.",
+    "Agent cockpit: when the server refuses the code from the authenticator app, it now says clearly why (wrong, expired or already used) and what to do."
+  ]
+}

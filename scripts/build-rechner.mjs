@@ -4,12 +4,18 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { editionLabel, editionOf, editionSuffix } from './edition.mjs';
+import { legalFileFor } from './public-edition.mjs';
 
 const NODE_PTY = '1.1.0';
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (!existsSync('dist/backsaide-server.cjs')) throw new Error('dist/backsaide-server.cjs fehlt: erst npm run build:server');
 const stage = join('dist', 'rechner-stage');
-const name = `backsAIde-Rechner-${version}-windows`;
+// 8.4.0: the edition of the program in it (BACKSAIDE_EDITION; must be the one dist/backsaide-server.cjs was built as).
+const edition = editionOf();
+const built = JSON.parse(readFileSync('dist/build-info.json', 'utf8'));
+if ((built.edition ?? 'standard') !== edition) throw new Error(`dist/backsaide-server.cjs is edition ${built.edition ?? 'standard'}, not ${edition}`);
+const name = `backsAIde-Rechner-${version}${editionSuffix(edition)}-windows`;
 const out = join(stage, name);
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -31,7 +37,7 @@ cpSync(join(src, 'prebuilds', 'win32-x64'), join(dst, 'prebuilds', 'win32-x64'),
 execFileSync(process.execPath, ['-e', `const fs=require('fs'),p=require('path');(function w(d){for(const f of fs.readdirSync(d,{withFileTypes:true})){const x=p.join(d,f.name);if(f.isDirectory())w(x);else if(/\\.test\\.js$|\\.map$/.test(f.name))fs.rmSync(x)}})(${JSON.stringify(join(dst, 'lib'))})`]);
 
 cpSync('dist/backsaide-server.cjs', join(out, 'backsaide-server.cjs'));
-for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md']) cpSync(f, join(out, f));
+for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md']) writeFileSync(join(out, f), legalFileFor(f, edition));
 
 const crlf = (s) => s.replace(/\r?\n/g, '\r\n');
 
@@ -80,7 +86,7 @@ if (process.platform === 'win32') {
   }
 } else console.warn('Warning: PowerShell scripts not parsed (only possible on Windows).');
 for (const f of ['backsAIde Rechner.vbs', 'Installieren.vbs', 'Deinstallieren.vbs']) writeFileSync(join(out, f), crlf(readFileSync(join(win, f), 'utf8')));
-writeFileSync(join(out, 'LIESMICH.txt'), '﻿' + crlf(`backsAIde Rechner-Agent ${version} (Windows)
+writeFileSync(join(out, 'LIESMICH.txt'), '﻿' + crlf(`backsAIde Rechner-Agent ${editionLabel(version, edition)} (Windows)
 =========================================
 
 Damit laufen die Claude-Sitzungen aus dem Agenten-Cockpit auf DIESEM Rechner statt auf dem

@@ -450,7 +450,10 @@ test('sign-release.mjs: minNode from package.json, the v1 signature unchanged fo
   await writeFile(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
   const pubFile = join(dir, 'pub.pem');
   await writeFile(pubFile, pub);
-  execFileSync(process.execPath, ['scripts/sign-release.mjs', prog, '7.5.0', keyFile, dir], { stdio: 'pipe' });
+  // Without an edition switch in the environment: this checks the default (standard) signature, also after a J/A build.
+  const env = { ...process.env };
+  delete env.BACKSAIDE_EDITION;
+  execFileSync(process.execPath, ['scripts/sign-release.mjs', prog, '7.5.0', keyFile, dir], { stdio: 'pipe', env });
   const m = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as Manifest;
   assert.equal(m.minNode, '22.13.0');
   verifyRelease(parseManifest(m), await readFile(prog), pub, '7.4.5', '22.13.0');

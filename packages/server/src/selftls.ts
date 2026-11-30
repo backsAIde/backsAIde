@@ -27,12 +27,12 @@ export interface SelfTls {
 
 /** Fingerprint of the public key of a certificate or key (base64url SHA-256 over SPKI). */
 export function spkiPin(source: KeyObject | X509Certificate): string {
-  const pub = source instanceof X509Certificate ? source.publicKey : createPublicKey(source);
+  const pub = source instanceof X509Certificate ? source.publicKey : source.type === 'public' ? source : createPublicKey(source);
   return createHash('sha256').update(pub.export({ type: 'spki', format: 'der' })).digest('base64url');
 }
 
 /** The own network addresses; empty when the service may not ask (systemd RestrictAddressFamilies without AF_NETLINK). */
-function interfaces(): ReturnType<typeof networkInterfaces> {
+export function interfaces(): ReturnType<typeof networkInterfaces> {
   try {
     return networkInterfaces();
   } catch {
@@ -108,7 +108,8 @@ export function makeSelfCert(key: KeyObject, names: { dns: string[]; ips: string
   return `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').replace(/.{64}/g, '$&\n').replace(/\n$/, '')}\n-----END CERTIFICATE-----\n`;
 }
 
-async function writeSafe(path: string, data: string): Promise<void> {
+/** Writes a key file atomically with mode 600 (also used for the Server-Ausweis, 8.5.0). */
+export async function writeSafe(path: string, data: string | Buffer): Promise<void> {
   // A leftover temp file would keep its old permissions: remove it, create anew (600), then rename.
   await rm(`${path}.tmp`, { force: true });
   await writeFile(`${path}.tmp`, data, { mode: 0o600, flag: 'wx' });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { NEUIGKEITEN } from '../src/neuigkeiten.generated.js';
 import { NEWS_BASELINE, compareVersions, unseenNews, type NewsEntry } from '../src/neuigkeiten.js';
+import { EDITION } from '../src/edition.js';
 import { VERSION } from '../src/version.generated.js';
 import { boot } from './support/collab-boot.js';
 
@@ -32,8 +33,13 @@ test('the embedded notes match docs/neuigkeiten (npm run build:ui embeds them)',
   const files = (await readdir(dir)).filter((f) => f.endsWith('.json'));
   assert.equal(NEUIGKEITEN.length, files.length);
   for (const f of files) {
-    const e = JSON.parse(await readFile(new URL(f, dir), 'utf8')) as NewsEntry;
-    assert.deepEqual(NEUIGKEITEN.find((x) => x.version === e.version), { version: e.version, date: e.date, kind: e.kind, de: e.de, en: e.en });
+    const e = JSON.parse(await readFile(new URL(f, dir), 'utf8')) as NewsEntry & { de_ja?: string[]; en_ja?: string[] };
+    // 8.4.0: the J/A build adds its own points (de_ja/en_ja) after the common ones and labels the version "x.y.z J/A".
+    const ja = EDITION === 'ja' && e.de_ja !== undefined;
+    const want = ja
+      ? { version: e.version, label: `${e.version} J/A`, date: e.date, kind: e.kind, de: [...e.de, ...(e.de_ja ?? [])], en: [...e.en, ...(e.en_ja ?? [])] }
+      : { version: e.version, date: e.date, kind: e.kind, de: e.de, en: e.en };
+    assert.deepEqual(NEUIGKEITEN.find((x) => x.version === e.version), want);
   }
   const v830 = NEUIGKEITEN.find((x) => x.version === '8.3.0');
   assert.deepEqual(v830?.kind, ['features', 'security']);

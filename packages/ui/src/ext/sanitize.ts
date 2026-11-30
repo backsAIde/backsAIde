@@ -8,12 +8,16 @@
  * - `frame`: the interface an extension's worker describes for its own frame (review 6.9c, R69C-4: extension code never
  *   runs in a document; our frame runtime draws what the worker sends). Inside the isolated frame a few interactive
  *   elements are allowed (inputs, text areas, choice lists, buttons) and the extension's own class names and ids, plus
- *   `data-action`, `data-id` and `data-terminal` for events and the terminal widget of the runtime.
+ *   `data-action`, `data-id` and `data-terminal` for events and the terminal widget of the runtime (8.4.0: and
+ *   `data-face` with one of the four face names for its face widget, `data-submit="enter"` on a text area and
+ *   `data-filedrop` for a box that takes images).
  *
  * Both: elements in DROP go with their whole content (frames of every kind, `portal`, `srcdoc` never survives because
  * no attribute is copied unless it is on the allow list); every other unknown element is unwrapped and its descendants
  * are checked one by one. Built over DOM APIs, never by string surgery.
  */
+
+import { isFaceName } from './face-state.js';
 
 export type SanitizeMode = 'page' | 'frame';
 
@@ -53,6 +57,12 @@ function cleanAttrs(el: Element, out: Element, mode: SanitizeMode): void {
 function frameAttr(tag: string, n: string, v: string, out: Element): void {
   const id = /^[A-Za-z][A-Za-z0-9_-]{0,60}$/;
   if ((n === 'id' || n === 'for' || n === 'data-id' || n === 'data-action' || n === 'data-terminal' || n === 'name') && id.test(v)) out.setAttribute(n, v);
+  // 8.4.0: the runtime's face widget, only with one of its four face names.
+  else if (n === 'data-face' && isFaceName(v)) out.setAttribute(n, v);
+  // 8.4.0: a text area that reports Enter (without Shift) like a one-line field; only this one value, only on textarea.
+  else if (n === 'data-submit' && tag === 'textarea' && v === 'enter') out.setAttribute(n, v);
+  // 8.4.0: a box that takes a dropped or pasted image like a terminal widget (the runtime reports `terminal.file`).
+  else if (n === 'data-filedrop' && id.test(v)) out.setAttribute(n, v);
   else if ((n === 'value' || n === 'placeholder' || n === 'aria-label' || n === 'label') && v.length <= 4000) out.setAttribute(n, v);
   else if ((n === 'min' || n === 'max' || n === 'step' || n === 'maxlength' || n === 'rows' || n === 'cols' || n === 'size') && /^-?\d{1,7}$/.test(v)) out.setAttribute(n, v);
   else if ((n === 'disabled' || n === 'readonly' || n === 'selected' || n === 'multiple') && (tag === 'input' || tag === 'button' || tag === 'textarea' || tag === 'select' || tag === 'option')) out.setAttribute(n, '');

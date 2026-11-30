@@ -7,11 +7,11 @@ import { t } from '../i18n.js';
 import { branded } from './brand.js';
 
 /**
- * The browser's idle sign-out (7.2). After 5 minutes without typing, clicking or scrolling the page signs out; while a
+ * The browser's idle sign-out (7.2). After 10 minutes without typing, clicking or scrolling the page signs out; while a
  * Claude Code terminal of this page is connected (Agenten-Cockpit) it waits 30 minutes, because Claude works and the
  * person reads without touching anything. One minute before, a warning counts down and offers "Angemeldet bleiben".
  *
- * The server keeps its own limit (10 minutes, a little over 30 with a connected Claude Code terminal, which it checks
+ * The server keeps its own limit (12 minutes, so it never ends the session before the page warns, a little over 30 with a connected Claude Code terminal, which it checks
  * itself); input pings it at most once a minute, "Angemeldet bleiben" at once. The idle sign-out tells the server it is
  * one (`?grund=leerlauf`): the person's terminals then keep running for 30 minutes and come back after a new sign-in.
  *
@@ -20,7 +20,7 @@ import { branded } from './brand.js';
  * person), so the main window does not sign out while the person works in the cockpit window.
  */
 
-export const IDLE_MS = 5 * 60_000;
+export const IDLE_MS = 10 * 60_000;
 export const IDLE_TERMINAL_MS = 30 * 60_000;
 export const WARN_MS = 60_000;
 

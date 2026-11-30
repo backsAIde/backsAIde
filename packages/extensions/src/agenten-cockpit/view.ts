@@ -86,6 +86,8 @@ export const COCKPIT_HTML = [
   '<button data-action="popout" title="Das Cockpit in einem eigenen Fenster öffnen, zum Beispiel für einen zweiten Bildschirm">Eigenes Fenster</button>',
   '<button id="drawer-size" data-action="drawer-size" class="small" title="Höhe des Chat-Bereichs ändern (Klein, Mittel, Groß, Ganz)">Höhe: Ganz</button>',
   '<button id="drawer-toggle" data-action="drawer-toggle" class="small" title="Chat-Bereich ein- oder ausklappen; die Sitzungen laufen weiter">Chats einklappen</button>',
+  // 8.4.0: the switch "Oberfläche" between the cockpit and the J/A surfaces (drawn here only on the classic surface).
+  '<span id="surface-slot" class="surface-slot"></span>',
   '</div>',
   '</header>',
   '<div id="dsz" class="dsz"></div>',
@@ -100,7 +102,7 @@ export const COCKPIT_HTML = [
   '<div id="app-ask" class="ask" role="group" aria-label="Claude-App"><span>Sollen Claude-Sitzungen aus dem Cockpit auch in deiner Claude-App und auf claude.ai erscheinen? Dort kannst du mitlesen und weiterschreiben. Wer in dein Claude-Konto kommt, kann solche Sitzungen dann ebenfalls steuern.</span><button data-action="app-yes">Ja, zeigen</button><button data-action="app-no">Nein</button></div>',
   '<div id="terms" class="terms"></div>',
   '</div>',
-  '<details class="cmds" open>',
+  '<details id="d-cmds" class="cmds" open>',
   '<summary>Befehle für Claude</summary>',
   ...CMD_GROUPS.map((g) => `<div class="row"><span class="lbl">${esc(g)}</span><div class="chips">${CMDS.filter((c) => c.group === g).map((c) => keyButton(c)).join('')}</div></div>`),
   '<div class="row"><span class="lbl">Reiter</span><div class="chips">',
@@ -122,17 +124,17 @@ export const COCKPIT_HTML = [
   '<div class="row"><span class="lbl">Agenten</span><div id="quick-a" class="chips"></div></div>',
   '<div class="row"><span class="lbl"></span><div class="chips"><button data-action="refresh" class="small">Listen neu laden</button><button data-action="skills-install" class="small" title="Fertige Skills für die Arbeit mit deinen Notizen in deinen Skills-Ordner legen (vorhandene bleiben unverändert)">Skill-Paket einrichten</button></div></div>',
   '</section>',
-  '<details class="brief" open>',
+  '<details id="d-brief" class="brief" open>',
   '<summary>Briefing heute</summary>',
   '<div id="brief-text" class="brieftext"></div>',
   '<div class="chips"><button data-action="brief-make" title="Claude schreibt mit dem Skill „morgen-briefing“ das Briefing für heute">Briefing erstellen</button><button data-action="brief-go" title="Claude liest das Briefing und fängt mit dem wichtigsten Punkt an">Hiermit weiterarbeiten</button><button data-action="brief-load" class="small">Neu laden</button></div>',
   '</details>',
-  '<details class="log">',
+  '<details id="d-log" class="log">',
   '<summary>Zuletzt gesendet</summary>',
   '<ul id="log" class="loglist"></ul>',
   '<p class="muted">Steht auch in der Notiz „Agenten/Verlauf.md“ (nur Befehlsnamen, nie deine Eingaben).</p>',
   '</details>',
-  '<details class="plan">',
+  '<details id="d-plan" class="plan">',
   '<summary>Geplanter Agenten-Lauf (Claude Code)</summary>',
   '<div class="field"><label for="plan-on">Eingeschaltet</label><input id="plan-on" data-action="form" type="checkbox"></div>',
   '<div class="field"><label for="plan-every">Alle … Minuten</label><input id="plan-every" name="plan-every" data-action="form" type="number" min="15" max="10080" value="1440"></div>',
@@ -307,6 +309,8 @@ export function errorText(code: string): string {
   // 7.3: Claude Code on the person's own computer (Rechner-Agent).
   if (c.includes('rechner_offline')) return 'Dein Rechner ist nicht verbunden. Starte dort den backsAIde Rechner-Agenten (Symbol unten rechts, lila = verbunden), dann geht es wieder. Auf diesem Server darf Claude nur auf dem eigenen Rechner laufen.';
   if (c.includes('rechner_full')) return 'Auf deinem Rechner laufen schon so viele Claude-Sitzungen, wie du dort erlaubt hast. Beende erst eine.';
+  // 8.4.2: Rechner-Agent away and no Claude Code on the server.
+  if (c.includes('claude_nowhere')) return 'Claude kann gerade nicht starten: Dein Rechner-Agent ist nicht verbunden, und auf diesem Server ist Claude Code nicht installiert. Starte auf deinem PC den backsAIde Rechner-Agenten (Symbol unten rechts, lila = verbunden) und tippe dann auf „Neu starten“.';
   if (c.includes('claude_missing')) return 'Auf deinem Rechner ist Claude Code nicht installiert oder nicht zu finden.';
   if (c.includes('pty_missing')) return 'Dem Rechner-Agenten fehlt der Terminal-Baustein (node-pty). Bitte das Paket des Rechner-Agenten vollständig entpacken.';
   if (c.includes('rechner_timeout')) return 'Dein Rechner hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.';
@@ -326,7 +330,13 @@ export function errorText(code: string): string {
   if (c.includes('no_file')) return 'Das Bild kam nicht an. Bitte noch einmal ziehen oder einfügen.';
   // 7.6.0: projects.
   if (c.includes('bad_project')) return 'Dieser Projektname geht nicht: Buchstaben, Ziffern, Punkt, Unterstrich und Strich, höchstens 60 Zeichen, nicht „bilder“.';
+  // 8.4.0: chat sessions need the new server helper.
+  if (c.includes('helper_update')) return 'Der Server-Helfer ist zu alt für den Chat. Der Server-Admin führt einmal install-agenten-cockpit.sh --update aus.';
   if (c.includes('rechner_update')) return 'Der Rechner-Agent auf deinem PC ist zu alt für Projekte. Bitte das neue Paket des Rechner-Agenten installieren.';
+  // 8.4.1: the fresh authenticator code a session on the PC needs (security review 8.2, D3).
+  if (c.includes('code_invalid')) return 'Der Code aus der Authenticator-App wurde nicht angenommen: falsch, abgelaufen oder in diesen 30 Sekunden schon einmal benutzt (jeder Code gilt nur einmal, auch für zwei Chats). Warte auf den nächsten Code und starte dann neu.';
+  if (c.includes('too_many_attempts')) return 'Zu viele falsche Codes. Bitte eine Minute warten, dann mit dem nächsten Code aus der Authenticator-App neu starten.';
+  if (c.includes('code_required')) return 'Ohne Code aus der Authenticator-App startet Claude auf deinem PC nicht. Beim Neustart wird wieder danach gefragt.';
   if (c.includes('denied')) return 'Keine Freigabe: der Server-Admin muss das Agenten-Cockpit für dich freigeben.';
   return `Nicht möglich (${c.slice(0, 80)}).`;
 }

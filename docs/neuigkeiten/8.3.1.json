@@ -1,0 +1,18 @@
+{
+  "version": "8.3.1",
+  "date": "2026-11-28",
+  "kind": [
+    "features",
+    "security"
+  ],
+  "de": [
+    "Update über die Oberfläche repariert: Auf dem Raspberry Pi und unter Linux brach „Jetzt installieren“ bisher lautlos ab, weil die Schutzeinstellungen des Dienstes das Kopieren des alten Programms verhinderten. Ab jetzt werden Updates dort wirklich eingespielt.",
+    "Verbietet die Härtung des Dienstes einmal einen Systemaufruf, meldet der Server jetzt einen Fehler, statt ohne Nachricht beendet zu werden.",
+    "Zwei-Faktor-Code: Wird der Code aus der Authenticator-App verlangt, steht der Cursor jetzt sofort im Code-Feld, auch nach einem falschen Code. Ebenso beim Verbinden von Claude und beim Einschalten der Zwei-Faktor-Anmeldung."
+  ],
+  "en": [
+    "Update through the page repaired: on the Raspberry Pi and on Linux “Install now” stopped without a word so far, because the service's protection settings prevented copying the old program. From now on updates really get installed there.",
+    "If the service's hardening ever forbids a system call, the server now reports an error instead of being ended without a message.",
+    "Two-factor code: when the code from the authenticator app is asked for, the cursor is now in the code field at once, also after a wrong code. The same when connecting Claude and when switching on two-factor sign-in."
+  ]
+}

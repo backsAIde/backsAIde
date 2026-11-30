@@ -10,6 +10,67 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>8.5.0</b> (30.11.2026): identidad del servidor, adjuntos de correo, despertar desde el modo de espera</summary>
+
+- **Identidad del servidor:** antes de enviar nada, la app y el agente Rechner comprueban que responde de verdad tu
+  servidor. Si responde otro en tu dirección (por ejemplo en una Wi-Fi ajena), no sale nada. Claude recibe una palabra
+  de control. El servidor vigila además los registros públicos de certificados para su dirección.
+- **Correo con adjuntos:** desde el dispositivo o las notas, se conservan al reenviar. Más de 14 MB va en varios
+  correos; un único archivo mayor va como enlace de descarga tras preguntarte (7 días, revocable).
+- **Despertar:** el agente Rechner y la app despiertan un servidor dormido en la red doméstica y avisan si está apagado;
+  fuera de casa ayuda un puesto de despertar o el router.
+- **Cabina de agentes:** una sesión en el PC sobrevive a un corte de conexión de hasta 10 minutos.
+- Incluye todos los cambios de 8.4.0 a 8.4.2. Instala el agente Rechner 8.5.0. Manuales nuevos.
+  Detalles en `docs/versionen/8.5.0.md` (en alemán).
+
+</details>
+
+<details>
+<summary><b>8.4.2</b> (29.11.2026): el Rechner-Agent se reconecta tras reiniciar el servidor, mensaje correcto</summary>
+
+- El Rechner-Agent sigue activo cuando el servidor se reinicia (por ejemplo para una actualización) y se vuelve a
+  conectar. Hasta ahora podía cerrarse sin avisar.
+- Si el Rechner-Agent no está conectado y Claude no está instalado en el servidor, el cockpit lo dice tal cual y qué
+  hacer (antes, un mensaje erróneo sobre las notas).
+- Instala el Rechner-Agent 8.4.2. Detalles en `docs/versionen/8.4.2.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.1</b> (29.11.2026): correcciones de la primera prueba real</summary>
+
+- El navegador cierra la sesión solo tras 10 minutos sin actividad (antes 5).
+- Las propuestas de inicio de la configuración son tarjetas en lugar de óvalos; el texto ya no toca el borde.
+- Rechner-Agent: el emparejamiento con huella también funciona con un certificado de Let's Encrypt.
+- Un mensaje claro cuando se rechaza el código de la app de autenticación.
+
+- Detalles en `docs/versionen/8.4.1.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.0</b> (29.11.2026): cockpit de agentes: un aviso en lugar de errores, límite de sesiones</summary>
+
+
+
+- En servidores sin carpeta de agentes, el cockpit muestra un aviso en lugar de errores; los arranques simultáneos
+  respetan el límite de sesiones.
+- Pi y Linux: ejecutar una vez `sudo backsaide-systemteile`. El chat en el PC necesita el Rechner-Agent 8.4.0.
+- Avisos de privacidad y de licencias ampliados (detalles en `docs/versionen/8.4.0.md`).
+
+</details>
+
+<details>
+<summary><b>8.3.1</b> (28.11.2026): actualización desde la interfaz reparada en Pi y Linux</summary>
+
+- En la Raspberry Pi y en Linux, «Instalar ahora» se detenía hasta ahora sin aviso: los ajustes de protección del servicio impedían copiar el programa anterior. A partir de ahora las actualizaciones se instalan de verdad.
+- Si el endurecimiento prohíbe alguna vez una llamada al sistema, el servidor informa de un error en lugar de cerrarse sin aviso.
+- Los servidores con 8.2.x o 8.3.0 en Pi o Linux necesitan una vez un pequeño ajuste adicional (órdenes en `docs/versionen/8.3.1.md`) o el instalador.
+- Código de doble factor: el cursor está en el campo del código en cuanto se pide, también tras un código erróneo.
+
+</details>
+
+<details>
 <summary><b>8.3.0</b> (28.11.2026): red doméstica para la cabina, actualización automática, señal de vida, «Was ist neu»</summary>
 
 - Reinicio sin bloqueos: el servidor se detiene ahora en segundos, aunque haya un navegador o la app conectados (hasta
@@ -120,7 +181,7 @@ totalmente propio.
 **Sin telemetría:** el programa no envía por sí mismo ningún dato al titular de los derechos ni a terceros. Tus notas
 se quedan en tu servidor.
 
-## Funciones (estado 8.3)
+## Funciones (estado 8.5)
 
 - **Varios usuarios y bóvedas:** administradores y miembros, bóvedas personales y compartidas, roles (propietario,
   editor, lector) y excepciones por carpeta o nota. Cada bóveda tiene su propia clave; las notas se guardan cifradas
@@ -135,7 +196,7 @@ se quedan en tu servidor.
   tablón (JSON Canvas), vistas de base de datos (`.base`), búsqueda con operadores, plantillas y notas diarias.
 - **Módulos:** núcleo más 14 módulos para activar y desactivar, por ejemplo correo electrónico, cabina de agentes,
   agente de PC, skills, extensiones. Desactivar nunca borra datos.
-- **Correo electrónico:** leer y responder tus propios buzones, guardar como nota; Claude solo en los buzones que tú
+- **Correo electrónico:** leer y responder tus propios buzones, enviar adjuntos (archivos grandes como enlace de descarga), guardar como nota; Claude solo en los buzones que tú
   compartes.
 - **Conexión de IA (MCP):** con tu permiso, Claude u otro asistente lee y escribe notas, usa consultas, tareas, skills
   y Vorgänge (registro de trabajo común). Permisos por bóveda y carpeta. Lo que lee el asistente llega a su proveedor.
@@ -146,6 +207,10 @@ se quedan en tu servidor.
 - **Importación y exportación:** importación desde Obsidian, Evernote, Notion, Joplin, Google Keep y otros programas.
   Exportación como ZIP de Markdown, Word y Excel, traslado de una bóveda entera.
 - **Aplicación Android:** la misma interfaz que en el navegador, copia sin conexión con sincronización posterior.
+- **Identidad del servidor:** la app y el agente Rechner comprueban antes de cada envío que hablan con tu servidor;
+  palabra de control para Claude; aviso ante certificados ajenos para tu dirección.
+- **Despertar:** el agente Rechner y la app despiertan servidores dormidos (PC, Mac, NAS) en la red doméstica, un puesto
+  de despertar fuera de casa.
 - **Funcionamiento:** HTTPS con Let's Encrypt o certificado de red doméstica, copia de seguridad diaria,
   restauración en el navegador, actualizaciones firmadas, desinstaladores para todas las plataformas, «Was ist neu»
   tras cada actualización. Opcional y desactivado de fábrica: actualización automática y señal de vida y alarma a un
@@ -198,6 +263,8 @@ otro nombre; esto no limita los derechos que otorga la AGPL.
 Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
 Kuma y otros nombres citados aquí son marcas de sus titulares. Solo se mencionan de forma descriptiva (por ejemplo como fuente de importación);
 backsAIde no tiene ninguna relación con ellos.
+
+
 
 **Sin garantía:** backsAIde se ofrece de forma gratuita y sin garantía, en la medida en que la ley lo permita (AGPL
 secciones 15 y 16). La responsabilidad legal por dolo y negligencia grave, por daños a la vida, al cuerpo o a la salud

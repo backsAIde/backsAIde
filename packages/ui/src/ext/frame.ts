@@ -43,20 +43,26 @@ export function frameNonce(): string {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** The document of a frame: nothing but the CSP, the extension's stylesheet and our runtime (with the nonce). */
-export function frameDocument(extId: string, style: string | undefined, theme: 'light' | 'dark', nonce: string = frameNonce()): string {
+/**
+ * The document of a frame: nothing but the CSP, the extension's stylesheet and our runtime (with the nonce).
+ * 8.4.0 (security review N3): a second nonce only for the face widget's document, handed to the runtime in
+ * `data-face-nonce`. A srcdoc frame keeps the CSP of the frame it is in, so that nonce must be allowed here as well;
+ * the face document itself allows only its own, so face code never learns the frame's nonce.
+ */
+export function frameDocument(extId: string, style: string | undefined, theme: 'light' | 'dark', nonce: string = frameNonce(), faceNonce: string = frameNonce()): string {
   const base = extBase(extId);
   const runtime = runtimeUrl();
   const runtimeDir = new URL('.', runtime).href;
   const csp = [
     "default-src 'none'",
-    `script-src 'nonce-${nonce}'`,
+    `script-src 'nonce-${nonce}' 'nonce-${faceNonce}'`,
     "worker-src blob:",
     // The runtime's terminal widget and the extension's own sheet; xterm.js writes its own <style> elements. Without
     // network or images nothing can leave through CSS.
     `style-src ${base} ${runtimeDir} 'unsafe-inline'`,
     'img-src data:',
-    "font-src 'none'",
+    // 8.4.0: the VT323 font of the face widget (rain) is a data: URL in the runtime's stylesheet; no network.
+    'font-src data:',
     "connect-src 'none'",
     "media-src 'none'",
     "object-src 'none'",
@@ -66,7 +72,7 @@ export function frameDocument(extId: string, style: string | undefined, theme: '
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
-  return `<!doctype html><html lang="de" data-theme="${theme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${attr(csp)}">${style ? `<link rel="stylesheet" href="${attr(base + style)}">` : ''}</head><body><script nonce="${attr(nonce)}" src="${attr(runtime)}"></script></body></html>`;
+  return `<!doctype html><html lang="de" data-theme="${theme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${attr(csp)}">${style ? `<link rel="stylesheet" href="${attr(base + style)}">` : ''}</head><body><script nonce="${attr(nonce)}" data-face-nonce="${attr(faceNonce)}" src="${attr(runtime)}"></script></body></html>`;
 }
 
 export class ExtFrame {

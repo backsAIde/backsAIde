@@ -44,6 +44,9 @@ const CHECK_LABEL: Record<string, string> = {
   writable: 'Datenträger beschreibbar',
   // 8.3.0
   systemteile: 'Systemteile des Agenten-Cockpits',
+  // 8.5.0
+  ct: 'Fremde Zertifikate',
+  wake: 'Aufwecken aus dem Standby',
 };
 const STATE_LABEL: Record<State, string> = { off: 'aus', green: 'in Ordnung', yellow: 'Warnung', red: 'kritisch' };
 const STATE_COLOR: Record<State, string> = { off: '#8a8a8a', green: '#2e7d32', yellow: '#b26a00', red: '#c62828' };
@@ -71,6 +74,12 @@ function checkValue(c: Check): string {
   if (c.why === 'not_mounted') return t('Stick oder Netzwerkordner nicht eingehängt (anderes Laufwerk als bei der ersten Kopie)');
   // 7.6.0: the new checks say what they mean.
   if (c.why === 'other_server') return t('Unter deiner Adresse antwortet ein anderer backsAIde-Server (Router oder DNS zeigen woanders hin).');
+  if (c.why === 'foreign_cert') return t('In den öffentlichen Zertifikatslisten steht ein Zertifikat für deine Adresse, das dieser Server nie gezeigt hat. Jemand könnte deine Adresse umleiten wollen. Prüfe es unter crt.sh und sperre im Zweifel die Schlüssel deiner Geräte. Kommt es von dir (neues Zertifikat noch nicht im Einsatz), verschwindet die Meldung, sobald es läuft.');
+  if (c.why === 'ct_no_own_cert') return t('Dieser Server kennt sein öffentliches Zertifikat nicht (es liegt bei einem Proxy, den er nicht erreicht). Dann fehlen zwei Schutzschichten: Der Server-Ausweis ist nicht an die Verbindung gebunden, und die Zertifikatslisten werden nicht geprüft. Abhilfe: BSA_TLS_CERT_PUBLIC auf die Zertifikatsdatei des Proxys setzen (z. B. /etc/letsencrypt/live/<Adresse>/fullchain.pem) oder BSA_TLS_PROBE auf seine Adresse (Rechner:Port).');
+  if (c.why === 'ct_unknown') return t('Die öffentlichen Zertifikatslisten (crt.sh) waren nicht erreichbar. Der nächste Versuch läuft von selbst.');
+  if (c.name === 'ct' && c.state === 'green') return t('keine fremden Zertifikate für deine Adresse');
+  if (c.why === 'wol_off') return t('Dieser PC lässt sich nicht aufwecken: Bei keiner Netzwerkkarte ist „Wake on Magic Packet“ an. Schläft er, erreichen ihn deine Geräte erst wieder, wenn er von selbst aufwacht. Einschalten: Geräte-Manager › Netzwerkadapter › Eigenschaften › Energieverwaltung und Erweitert, dazu im BIOS „Wake on LAN“. Oder Standby für diesen PC ausschalten.');
+  if (c.name === 'wake' && c.state === 'green') return t('dein Rechner-Agent und die App wecken ihn im Heimnetz');
   if (c.name === 'domain' && c.state === 'yellow') return t('Die eigene Adresse antwortet nicht ({w}). Von innen kann das am Router liegen; von außen prüft es Uptime Kuma.', { w: c.why ?? '' });
   if (c.name === 'domain' && c.state === 'green') return t('führt zu diesem Server');
   if (c.why === 'not_synced') return t('nicht mit einem Zeitserver abgeglichen: die Codes der Authenticator-App können dann scheitern');
@@ -319,6 +328,7 @@ export function ZustandPanel({ say }: { say: Say }) {
       <p class="muted tiny">{t('Ein Streifen je Tag, die schlechteste Stufe des Tages. Grau: aus oder keine Daten.')}</p>
       <StatusAddress say={say} />
       <Lebenszeichen say={say} />
+      <Aufwecken say={say} />
       <button onClick={load}>{t('Neu laden')}</button>
     </div>
   );
@@ -370,6 +380,47 @@ function StatusAddress({ say }: { say: Say }) {
 }
 
 interface LzInfo { enabled: boolean; kind: 'healthchecks' | 'kuma' | null; url: string | null; consentAt: number | null; lastOk: number | null; lastError: { at: number; code: string } | null; lastAlarm: { at: number; kind: string } | null }
+
+/**
+ * 8.5.0: waking from standby. This server's wake addresses, the Weckposten that may wake it (named to its devices, used
+ * by the app on the way), and the computers this server itself may wake when it is a Weckposten.
+ */
+interface WeckenInfo { macs: string[]; posten: string; own: { macs: string[]; standby: boolean | null } }
+
+function Aufwecken({ say }: { say: Say }) {
+  const [d, setD] = useState<WeckenInfo | null>(null);
+  const [posten, setPosten] = useState('');
+  const [macs, setMacs] = useState('');
+  const load = (): void => void api<WeckenInfo>('GET', '/v3/admin/wecken').then((r) => {
+    setD(r);
+    setPosten(r.posten);
+    setMacs(r.macs.join('\n'));
+  }, () => setD(null));
+  useEffect(load, []);
+  const save = async (): Promise<void> => {
+    try {
+      await api('PUT', '/v3/admin/wecken', { posten: posten.trim(), macs: macs.split(/[\s,;]+/).map((m) => m.trim()).filter(Boolean) });
+      say(t('Gespeichert.'));
+      load();
+    } catch (e) {
+      say(errText(e));
+    }
+  };
+  if (!d) return null;
+  return (
+    <section>
+      <h3>{t('Aufwecken aus dem Standby')}</h3>
+      <p class="muted">{d.own.standby === false ? t('Dieser Server ist ein Raspberry Pi und schläft nie. Er eignet sich als Weckposten für andere Rechner.') : t('Schläft dieser Server, wecken ihn dein Rechner-Agent und die App im Heimnetz von selbst. Unterwegs geht das nur über den Router (FRITZ!Box: „Computer automatisch starten“) oder über einen Weckposten: ein zweites backsAIde-Gerät, das immer läuft.')}</p>
+      {d.own.macs.length > 0 && <p class="muted">{t('Netzwerkkarten dieses Servers (MAC):')} <code>{d.own.macs.join(', ')}</code></p>}
+      {d.own.standby !== false && (
+        <label class="mail-field"><span>{t('Weckposten für diesen Server (https-Adresse, leer: keiner)')}</span><input value={posten} placeholder="https://backsaide.example.de" onInput={(e) => setPosten((e.target as HTMLInputElement).value)} /></label>
+      )}
+      <label class="mail-field"><span>{t('Dieser Server darf diese Rechner wecken (MAC-Adressen, je Zeile eine)')}</span><textarea rows={3} value={macs} onInput={(e) => setMacs((e.target as HTMLTextAreaElement).value)} /></label>
+      <p class="muted tiny">{t('Nur eingetragene Rechner werden geweckt, jeder höchstens alle 20 Sekunden. Wer fragt, erfährt nicht, ob eine Adresse eingetragen ist.')}</p>
+      <button onClick={() => void save()}>{t('Speichern')}</button>
+    </section>
+  );
+}
 
 /**
  * 8.3.0: heartbeat and alerts to an outside monitoring service. The owner only (the server answers 403 to everybody

@@ -8,6 +8,66 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>8.5.0</b> (30.11.2026): server identity, mail attachments, waking from standby</summary>
+
+- **Server identity:** before they send anything, the app and the Rechner agent check that your server really answers.
+  If another one answers at your address (say in a foreign Wi-Fi), nothing goes out. Claude gets a check word. The
+  server also looks in the public certificate logs for foreign certificates for its address.
+- **E-mail with attachments:** from the device or the notes, kept when forwarding. More than 14 MB goes in several
+  mails, a single larger file as a download link after asking you (7 days, revocable).
+- **Waking:** the Rechner agent and the app wake a sleeping server in the home network and warn when it is off; on the
+  way a wake station or the router helps.
+- **Agent cockpit:** a session on the PC survives a lost connection of up to 10 minutes.
+- Includes all changes of 8.4.0 to 8.4.2. Please install the Rechner agent 8.5.0. New manuals.
+  Details in `docs/versionen/8.5.0.md` (German).
+
+</details>
+
+<details>
+<summary><b>8.4.2</b> (29.11.2026): Rechner-Agent reconnects after a server restart, an honest message</summary>
+
+- The Rechner-Agent stays alive when the server restarts (for example for an update) and connects again. Until now it
+  could end unnoticed.
+- When the Rechner-Agent is not connected and Claude is not installed on the server, the cockpit says exactly that and
+  what to do (until now a wrong message about the notes).
+- Please install the Rechner-Agent 8.4.2. Details in `docs/versionen/8.4.2.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.1</b> (29.11.2026): fixes from the first real-world test</summary>
+
+- The browser signs you out only after 10 minutes without input (was 5).
+- The start suggestions of the setup are cards instead of ovals; the text no longer runs into the edge.
+- Rechner-Agent: pairing with a pin also works with a certificate from Let's Encrypt.
+- A clear message when the code from the authenticator app is refused.
+
+- Details in `docs/versionen/8.4.1.md`.
+
+</details>
+
+<details>
+<summary><b>8.4.0</b> (29.11.2026): agent cockpit: a hint instead of errors, session limit with parallel starts</summary>
+
+
+
+- On servers without an agent folder the cockpit shows a note instead of errors; parallel starts keep the session limit.
+- Pi and Linux: run `sudo backsaide-systemteile` once. The chat on your PC needs the Rechner-Agent 8.4.0.
+- Privacy and licence notes extended (details in `docs/versionen/8.4.0.md`).
+
+</details>
+
+<details>
+<summary><b>8.3.1</b> (28.11.2026): update through the page repaired on Pi and Linux</summary>
+
+- On the Raspberry Pi and on Linux “Install now” stopped without a word so far: the service's protection settings prevented copying the old program. From now on updates really get installed there.
+- If the hardening ever forbids a system call, the server reports an error instead of being ended without a message.
+- Servers with 8.2.x or 8.3.0 on Pi or Linux need a small extra setting once (commands in `docs/versionen/8.3.1.md`) or the installer.
+- Two-factor code: the cursor is in the code field as soon as the code is asked for, also after a wrong code.
+
+</details>
+
+<details>
 <summary><b>8.3.0</b> (28.11.2026): home network for the cockpit, automatic update, heartbeat, "What's new"</summary>
 
 - Restart without hanging: the server now shuts down within seconds, even while a browser or the app is connected
@@ -113,7 +173,7 @@ same note at the same time. The interface follows well-known notes programs; the
 **No telemetry:** The program does not send any data on its own to the rights holder or to third parties. Your notes
 stay on your server.
 
-## Features (as of 8.3)
+## Features (as of 8.5)
 
 - **Several users and vaults:** admins and members, personal and shared vaults, roles (owner, editor, reader) and
   exceptions for each folder or note. Every vault has its own key; notes are stored encrypted on disk.
@@ -127,7 +187,7 @@ stay on your server.
   views (`.base`), search with operators, templates and daily notes.
 - **Modules:** core plus 14 modules to switch on and off, for example e-mail, agent cockpit, computer agent, skills,
   extensions. Switching off never deletes data.
-- **E-mail:** read and answer your own mailboxes, save mails as notes; Claude only in mailboxes you share.
+- **E-mail:** read and answer your own mailboxes, send attachments (large files as a download link), save mails as notes; Claude only in mailboxes you share.
 - **AI connection (MCP):** with your permission, Claude or another assistant reads and writes notes, uses queries,
   tasks, skills and Vorgänge (shared work log). Rights for each vault and folder. What the assistant reads goes to its
   provider.
@@ -137,6 +197,10 @@ stay on your server.
   the PC.
 - **Import and export:** import from Obsidian, Evernote, Notion, Joplin, Google Keep and other programs. Export as
   Markdown ZIP, Word and Excel, moving a whole vault.
+- **Server identity:** the app and the Rechner agent check before every send that they talk to your server; a check
+  word for Claude; a warning about foreign certificates for your address.
+- **Waking:** the Rechner agent and the app wake sleeping servers (PC, Mac, NAS) in the home network, a wake station on
+  the way.
 - **Android app:** same interface as in the browser, offline copy with later sync.
 - **Operation:** HTTPS with Let's Encrypt or a home network certificate, daily backup, restore in the browser, signed
   updates, uninstallers for all platforms, "What's new" after every update. Optional and off by default: automatic
@@ -189,6 +253,8 @@ name; this does not limit the rights under the AGPL.
 Obsidian, Evernote, Notion, Joplin, Google Keep, Logseq, Claude, Anthropic, Raspberry Pi, GitHub, Healthchecks, Uptime
 Kuma and other names mentioned here are trademarks of their owners. They are only named in a descriptive way (for example as an import source); backsAIde
 is not connected with them.
+
+
 
 **No warranty:** backsAIde is provided free of charge and without warranty, as far as the law allows (AGPL sections 15
 and 16). Statutory liability for intent and gross negligence, for injury to life, body or health and under the German

@@ -101,10 +101,17 @@ export function workerMain(): void {
       window: (view: string) => call('ui.window', { view }),
       // 7.1: 'options' sets font size and colours of the widget (data: JSON, checked by the runtime).
       terminal: (name: string, op: 'write' | 'reset' | 'focus' | 'options', data?: string): void => post({ type: 'ui.terminal', name: String(name), op, ...(data !== undefined ? { data: String(data) } : {}) }),
+      // 8.4.0: the runtime's face widget (`<div data-face="neural" data-id="id">`); the runtime checks the state.
+      face: (id: string, state: unknown): void => post({ type: 'ui.face', id: String(id), state }),
+      // 8.4.0: the agent's mark next to the app's logo (only the built-in Agenten-Cockpit; a J/A surface or null).
+      brand: (kind: unknown) => call('ui.brand', { kind: kind ?? null }),
+      // 8.4.1: reads a text aloud with the device's voice (null stops); only the built-in Agenten-Cockpit (J/A).
+      speak: (text: unknown) => call('ui.speak', { text: text ?? null }),
     }),
     editor: Object.freeze({ reveal: (line: number) => call('editor.reveal', { line }), active: () => call('editor.active') }),
     terminal: Object.freeze({
-      open: (o: { program?: string; cols?: number; rows?: number; title?: string; agent?: string; project?: string; app?: boolean } = {}) => call('terminal.open', o),
+      // 8.4.0: `chat` (Claude only): terminal.data then carries whole stream-json lines; `resume`: a session id to go on with.
+      open: (o: { program?: string; cols?: number; rows?: number; title?: string; agent?: string; project?: string; app?: boolean; chat?: boolean; resume?: string } = {}) => call('terminal.open', o),
       // 7.6.0: the person's project folders where Claude runs for them now ({ place, names }).
       projects: () => call('terminal.projects'),
       write: (id: string, data: string) => call('terminal.write', { id, data }),

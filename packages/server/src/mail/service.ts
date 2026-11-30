@@ -1,7 +1,7 @@
 import { BlockList, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { lookup } from 'node:dns/promises';
-import type { MailAccount, MailServer } from '@backsaide/core';
+import { MAIL_PART_BYTES, type MailAccount, type MailServer } from '@backsaide/core';
 import type { ImapFlow } from 'imapflow';
 import type { Service } from '../service.js';
 import { cleanMailHtml } from './html.js';
@@ -77,6 +77,73 @@ export interface Outgoing {
   text: string;
   inReplyTo?: string;
   references?: string[];
+  /** 8.5.0: files to attach (resolved by the caller from vault attachments or the original mail). */
+  attachments?: MailFile[];
+}
+
+/** 8.5.0: one attachment of an outgoing mail. Built only here from checked values (never path, href or raw). */
+export interface MailFile {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
+/** 8.5.0: attachments per mail (core, shared with the page). */
+export { MAIL_PART_BYTES };
+/** 8.5.0: at most this many mails for one message with many attachments. */
+export const MAIL_MAX_PARTS = 10;
+
+/** A file name a mail may carry: no control characters, no path, at most 150 characters. */
+export function cleanAttachmentName(name: string): string {
+  const n = name.replace(/[\u0000-\u001f\u007f/\\]/g, '_').trim().slice(0, 150);
+  return n === '' || n === '.' || n === '..' ? 'Anhang' : n;
+}
+
+/** A media type of the form type/subtype; anything else is sent as application/octet-stream. */
+export function cleanContentType(t: string): string {
+  return /^[a-z0-9][a-z0-9.+-]{0,40}\/[a-z0-9][a-z0-9.+-]{0,80}$/i.test(t) ? t.toLowerCase() : 'application/octet-stream';
+}
+
+/**
+ * 8.5.0: an attachment known by its size; its bytes are read only when its mail goes out (a Pi has little memory, and a
+ * file that goes as a link is never read at all).
+ */
+export interface LazyFile {
+  filename: string;
+  contentType: string;
+  size: number;
+  load(): Promise<Buffer>;
+}
+
+/** The bytes of the attachments, one after the other. */
+export async function loadAll(files: LazyFile[]): Promise<MailFile[]> {
+  // Second security review 8.5.0 (finding 6): the sizes are known before loading; more than one mail holds is refused.
+  if (files.reduce((n, f) => n + f.size, 0) > MAIL_PART_BYTES) throw new MailError('too_big', 'Die Anhänge sind für eine Mail zu groß.');
+  const out: MailFile[] = [];
+  for (const f of files) out.push({ filename: f.filename, contentType: f.contentType, content: await f.load() });
+  return out;
+}
+
+/** The sends of a person in the last hour (for the hourly limits). */
+const recentOf = (map: Map<string, number[]>, userId: string, now: number): number[] => (map.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+
+const attachBytes = (m: Outgoing): number => (m.attachments ?? []).reduce((n, f) => n + f.content.length, 0);
+
+/**
+ * 8.5.0: spreads the attachments over as few mails as possible, each at most `limit` bytes of files (largest first).
+ * A single file above the limit cannot go by mail: it is answered in `tooBig` (the caller offers a download link).
+ */
+export function splitAttachments<T extends { size: number }>(files: T[], limit = MAIL_PART_BYTES): { parts: T[][]; tooBig: T[] } {
+  const tooBig = files.filter((f) => f.size > limit);
+  const parts: { files: T[]; bytes: number }[] = [];
+  for (const f of files.filter((x) => x.size <= limit).sort((x, y) => y.size - x.size)) {
+    const fit = parts.find((p) => p.bytes + f.size <= limit);
+    if (fit) {
+      fit.files.push(f);
+      fit.bytes += f.size;
+    } else parts.push({ files: [f], bytes: f.size });
+  }
+  return { parts: parts.map((p) => p.files), tooBig };
 }
 
 const PAGE = 50;
@@ -253,6 +320,9 @@ export class MailService {
       auth: { user: a.user, pass: a.password ?? '' },
       tls: this.tls(a.smtp.host),
       name: 'backsaide',
+      // 8.5.0: no file or URL access, also not through a message option.
+      disableFileAccess: true,
+      disableUrlAccess: true,
       connectionTimeout: TIMEOUT,
       greetingTimeout: TIMEOUT,
       socketTimeout: 60_000,
@@ -475,12 +545,17 @@ export class MailService {
       text: m.text,
       ...(m.inReplyTo ? { inReplyTo: m.inReplyTo } : {}),
       ...(m.references?.length ? { references: m.references } : {}),
+      // 8.5.0: only bytes from here; nodemailer must never read a file or fetch an address on the server's behalf.
+      ...(m.attachments?.length ? { attachments: m.attachments.map((f) => ({ filename: cleanAttachmentName(f.filename), content: f.content, contentType: cleanContentType(f.contentType) })) } : {}),
+      disableFileAccess: true,
+      disableUrlAccess: true,
     }).compile().build();
   }
 
   /** Keeps a draft in the provider's drafts folder. */
   async saveDraft(userId: string, accountId: string, m: Outgoing): Promise<string> {
     const a = this.account(userId, accountId);
+    if (attachBytes(m) > MAIL_PART_BYTES) throw new MailError('too_big', `Ein Entwurf kann höchstens ${MAIL_PART_BYTES / 1024 / 1024} MB Anhänge haben. Größeres beim Senden aufteilen lassen.`);
     const raw = await this.compose(a, m);
     return this.withImap(a, userId, async (c) => {
       const drafts = (await c.list()).find((f) => f.specialUse === '\\Drafts')?.path ?? 'Drafts';
@@ -490,15 +565,45 @@ export class MailService {
   }
 
   /**
+   * 8.5.0: sends a message whose attachments may be too large for one mail: spread over several mails ("Teil 1 von 3"),
+   * every file whole. The hourly limits must hold for all parts before the first one goes. A single file above
+   * MAIL_PART_BYTES is refused here (the caller turns it into a download link first). Answers how many mails went.
+   */
+  async sendParts(userId: string, accountId: string, m: Outgoing, files: LazyFile[], byClaude = false): Promise<number> {
+    const { parts, tooBig } = splitAttachments(files);
+    if (tooBig.length) throw new MailError('too_big', `Zu groß für eine Mail: ${tooBig.map((f) => cleanAttachmentName(f.filename)).join(', ')}.`);
+    if (parts.length <= 1) {
+      await this.send(userId, accountId, { ...m, attachments: await loadAll(parts[0] ?? []) }, byClaude);
+      return 1;
+    }
+    if (parts.length > MAIL_MAX_PARTS) throw new MailError('too_big', `Das wären ${parts.length} Mails; höchstens ${MAIL_MAX_PARTS}. Bitte weniger Anhänge auf einmal senden.`);
+    const now = Date.now();
+    const used = recentOf(this.sent, userId, now).length;
+    if (used + parts.length > SEND_PER_HOUR) throw new MailError('limit', `Das wären ${parts.length} Mails; in dieser Stunde sind nur noch ${Math.max(0, SEND_PER_HOUR - used)} möglich. Bitte später noch einmal.`);
+    const usedByClaude = recentOf(this.sentByClaude, userId, now).length;
+    if (byClaude && usedByClaude + parts.length > CLAUDE_SEND_PER_HOUR) throw new MailError('limit', `Das wären ${parts.length} Mails; Claude darf in dieser Stunde ohne Bestätigung nur noch ${Math.max(0, CLAUDE_SEND_PER_HOUR - usedByClaude)} senden.`);
+    const n = parts.length;
+    for (let i = 0; i < n; i++) {
+      const part = parts[i] ?? [];
+      const names = part.map((f) => cleanAttachmentName(f.filename)).join(', ');
+      const text = i === 0 ? `${m.text}\n\n(Die Anhänge kommen wegen ihrer Größe in ${n} Mails. Diese ist Teil 1 von ${n}: ${names}.)` : `Teil ${i + 1} von ${n} zur Mail „${m.subject}“.\nAnhänge in dieser Mail: ${names}.`;
+      // Only this part's bytes are in memory; they go with the part.
+      await this.send(userId, accountId, { ...m, subject: `${m.subject} (Teil ${i + 1} von ${n})`.trim(), text, attachments: await loadAll(part) }, byClaude);
+    }
+    return n;
+  }
+
+  /**
    * Sends and files it under "Gesendet". On the person's click in the interface, or (8.2.0) by Claude where the person
    * switched on sending without confirmation for this mailbox (`byClaude`: an own, lower limit).
    */
   async send(userId: string, accountId: string, m: Outgoing, byClaude = false): Promise<void> {
     const a = this.account(userId, accountId);
+    if (attachBytes(m) > MAIL_PART_BYTES) throw new MailError('too_big', 'Die Anhänge sind für eine Mail zu groß.');
     const now = Date.now();
-    const recent = (this.sent.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+    const recent = recentOf(this.sent, userId, now);
     if (recent.length >= SEND_PER_HOUR) throw new MailError('limit', `Höchstens ${SEND_PER_HOUR} Mails je Stunde. Bitte etwas später noch einmal.`);
-    const mine = (this.sentByClaude.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+    const mine = recentOf(this.sentByClaude, userId, now);
     if (byClaude && mine.length >= CLAUDE_SEND_PER_HOUR) throw new MailError('limit', `Claude sendet höchstens ${CLAUDE_SEND_PER_HOUR} Mails je Stunde ohne Bestätigung. Weitere bitte mit mail_senden zur Freigabe vorbereiten lassen.`);
     // Review M2: the place is taken before anything is awaited, so parallel requests cannot pass the limit together.
     recent.push(now);

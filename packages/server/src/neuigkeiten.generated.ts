@@ -3,6 +3,104 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "8.5.0",
+    "date": "2026-11-30",
+    "kind": [
+      "security",
+      "features"
+    ],
+    "de": [
+      "Server-Ausweis: Die App und der Rechner-Agent prüfen vor jedem Senden, dass wirklich dein Server antwortet. Antwortet unter deiner Adresse ein anderer (etwa in einem fremden WLAN), geht nichts raus, weder Schlüssel noch Notizen, und du siehst eine rote Warnung. Ausweis: Menü › Über.",
+      "Kontrollwort für Claude: Unter Menü › Über legst du ein Kontrollwort fest und gibst es Claude in seinen Anweisungen. Claude prüft damit zu Beginn jeder Sitzung, dass es mit deinem Server spricht.",
+      "Selbstüberwachung: Der Server schaut in den öffentlichen Zertifikatslisten nach, ob jemand ein Zertifikat für seine Adresse bekommen hat. Ein fremdes meldet er unter Verwaltung › Zustand und über den Alarm.",
+      "E-Mail: Anhänge senden. Dateien vom Gerät oder aus deinen Notizen anhängen, beim Weiterleiten gehen die Anhänge mit. Mehr als 14 MB verteilt backsAIde auf mehrere Mails, jede Datei bleibt ganz. Eine einzelne größere Datei geht nach Rückfrage als Download-Link mit (7 Tage, jederzeit sperrbar).",
+      "Claude kann vorbereiteten Mails Anhänge aus deinen Notizen beilegen. Gesendet wird weiter erst nach deinem Klick.",
+      "Aufwecken: Schläft dein Server (Windows-PC, Mac, NAS), wecken ihn der Rechner-Agent und die App im Heimnetz von selbst. Antwortet er auch dann nicht, kommt eine Warnung. Unterwegs hilft ein Weckposten (ein zweites backsAIde-Gerät, das immer läuft) oder der Router.",
+      "Agenten-Cockpit: Eine Claude-Sitzung auf deinem PC übersteht jetzt einen Verbindungsabriss von bis zu 10 Minuten (vorher 2). Bitte den Rechner-Agenten auf 8.5.0 bringen."
+    ],
+    "en": [
+      "Server identity: before they send anything, the app and the Rechner agent check that your server really answers. If another one answers at your address (say in a foreign Wi-Fi), nothing goes out, neither key nor notes, and you see a red warning. Identity: Menu › About.",
+      "Check word for Claude: under Menu › About you set a check word and give it to Claude in its instructions. With it Claude checks at the start of every session that it talks to your server.",
+      "Self-monitoring: the server looks in the public certificate logs whether somebody got a certificate for its address. A foreign one is reported under Administration › Health and by the alarm.",
+      "E-mail: send attachments. Attach files from the device or from your notes; forwarding keeps the attachments. More than 14 MB is spread over several mails, every file whole. A single larger file goes as a download link after asking you (7 days, revocable at any time).",
+      "Claude can add attachments from your notes to prepared mails. They are still sent only on your click.",
+      "Waking: when your server sleeps (Windows PC, Mac, NAS), the Rechner agent and the app wake it in the home network. If it still does not answer, you get a warning. On the way a wake station (a second backsAIde device that always runs) or the router helps.",
+      "Agent cockpit: a Claude session on your PC now survives a lost connection of up to 10 minutes (before: 2). Please bring the Rechner agent to 8.5.0."
+    ]
+  },
+  {
+    "version": "8.4.2",
+    "date": "2026-11-29",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Rechner-Agent: Startet der Server neu (zum Beispiel für ein Update), verbindet sich der Rechner-Agent danach wieder von selbst. Bisher konnte er sich dabei unbemerkt beenden, wenn gerade keine Claude-Sitzung lief.",
+      "Agenten-Cockpit: Ist der Rechner-Agent nicht verbunden und Claude auf dem Server nicht installiert, steht jetzt genau das da, mit dem nächsten Schritt. Bisher kam eine falsche Meldung über die Verbindung zu den Notizen."
+    ],
+    "en": [
+      "Rechner-Agent: when the server restarts (for example for an update), the Rechner-Agent connects again by itself. Until now it could end unnoticed when no Claude session was running.",
+      "Agent cockpit: when the Rechner-Agent is not connected and Claude is not installed on the server, it now says exactly that, with the next step. Until now a wrong message about the connection to the notes appeared."
+    ]
+  },
+  {
+    "version": "8.4.1",
+    "date": "2026-11-29",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Der Browser meldet dich jetzt erst nach 10 Minuten ohne Eingabe ab (bisher 5). Eine Minute vorher kommt wie gewohnt eine Warnung mit „Angemeldet bleiben“.",
+      "Die Startvorschläge bei der Einrichtung („Wie möchtest du backsAIde nutzen?“) sind jetzt Karten mit geraden Seiten; der Text stößt nicht mehr an den Rand.",
+      "Rechner-Agent: Das Koppeln mit Pin über die Adresse im Heimnetz klappt jetzt auch, wenn der Server ein Zertifikat von Let's Encrypt hat.",
+      "Agenten-Cockpit: Lehnt der Server den Code aus der Authenticator-App ab, steht jetzt klar da, warum (falsch, abgelaufen oder schon benutzt) und was zu tun ist."
+    ],
+    "en": [
+      "The browser now signs you out only after 10 minutes without input (was 5). As before, a warning with “Stay signed in” comes one minute earlier.",
+      "The start suggestions of the setup (“How do you want to use backsAIde?”) are now cards with straight sides; the text no longer runs into the edge.",
+      "Rechner-Agent: pairing with a pin through the address in the home network now also works when the server has a certificate from Let's Encrypt.",
+      "Agent cockpit: when the server refuses the code from the authenticator app, it now says clearly why (wrong, expired or already used) and what to do."
+    ]
+  },
+  {
+    "version": "8.4.0",
+    "date": "2026-11-29",
+    "kind": [
+      "features",
+      "security"
+    ],
+    "de": [
+      "Agenten-Cockpit: Läuft Claude nur auf deinem Rechner und hat der Server keinen Agenten-Ordner, zeigt das Cockpit jetzt einen klaren Hinweis statt Fehlermeldungen bei Befehlen, Skills und Agenten.",
+      "Sicherheit: Viele gleichzeitige Starts können die Grenze der Cockpit-Sitzungen je Person und Server nicht mehr überschreiten.",
+      "Updates bleiben in ihrer Fassung: Ein Server bekommt immer die Fassung, die auf ihm läuft. Der Wechsel geht nur bewusst über eine Einstellung des Server-Admins.",
+      "Der Datenschutzhinweis und die Lizenzhinweise sind ergänzt. Du findest sie unter Menü → Über."
+    ],
+    "en": [
+      "Agent cockpit: when Claude runs only on your computer and the server has no agent folder, the cockpit now shows a clear note instead of errors for commands, skills and agents.",
+      "Security: many starts at the same time can no longer go beyond the limit of cockpit sessions per person and server.",
+      "Updates stay in their edition: a server always gets the edition it runs. Changing it is only possible on purpose, with a setting of the server admin.",
+      "The privacy notice and the licence notes have been extended. You find them under Menu → About."
+    ]
+  },
+  {
+    "version": "8.3.1",
+    "date": "2026-11-28",
+    "kind": [
+      "features",
+      "security"
+    ],
+    "de": [
+      "Update über die Oberfläche repariert: Auf dem Raspberry Pi und unter Linux brach „Jetzt installieren“ bisher lautlos ab, weil die Schutzeinstellungen des Dienstes das Kopieren des alten Programms verhinderten. Ab jetzt werden Updates dort wirklich eingespielt.",
+      "Verbietet die Härtung des Dienstes einmal einen Systemaufruf, meldet der Server jetzt einen Fehler, statt ohne Nachricht beendet zu werden.",
+      "Zwei-Faktor-Code: Wird der Code aus der Authenticator-App verlangt, steht der Cursor jetzt sofort im Code-Feld, auch nach einem falschen Code. Ebenso beim Verbinden von Claude und beim Einschalten der Zwei-Faktor-Anmeldung."
+    ],
+    "en": [
+      "Update through the page repaired: on the Raspberry Pi and on Linux “Install now” stopped without a word so far, because the service's protection settings prevented copying the old program. From now on updates really get installed there.",
+      "If the service's hardening ever forbids a system call, the server now reports an error instead of being ended without a message.",
+      "Two-factor code: when the code from the authenticator app is asked for, the cursor is now in the code field at once, also after a wrong code. The same when connecting Claude and when switching on two-factor sign-in."
+    ]
+  },
+  {
     "version": "8.3.0",
     "date": "2026-11-28",
     "kind": [

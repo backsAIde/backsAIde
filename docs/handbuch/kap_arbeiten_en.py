@@ -302,7 +302,7 @@ def kap_handy(pf):
         "Scan the QR code with the iPhone's camera and open the link. backsAIde opens in Safari and signs in.",
         "For an icon like an app: in Safari tap <b>“Share”</b> (square with an arrow pointing up), then <b>“Add to Home Screen”</b>.",
     )
-    s += p("A browser stays signed in for at most 30 days and, out of the box, signs out after 5 minutes without input. After that you sign in again with your access key and the code from the authenticator app, or you connect the iPhone with a new QR code.")
+    s += p("A browser stays signed in for at most 30 days and, out of the box, signs out after 10 minutes without input. After that you sign in again with your access key and the code from the authenticator app, or you connect the iPhone with a new QR code.")
     s += merke("A phone can get lost. Then revoke its key on the PC under Menu, Keys, tab “Devices”. Your notes stay safe on your server.")
     return s
 

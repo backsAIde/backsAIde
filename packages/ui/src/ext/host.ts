@@ -1,5 +1,7 @@
 import { PermissionSet, RPC_LIMITS, methodSpec, type Manifest } from '@backsaide/core';
 import { api } from '../api.js';
+import { BRAND_EXTENSION, parseAgentBrand, setAgentBrand } from '../app/agent-brand.js';
+import { agentSpeak } from '../app/agent-voice.js';
 import { t } from '../i18n.js';
 import { ExtFrame } from './frame.js';
 import { DECORATION_STYLES, type CompletionItem, type Decoration, type FromFrame, type RequestKind, type Role, type TextChange } from './protocol.js';
@@ -85,6 +87,8 @@ export class ExtHost {
     let list: Contribution[] = [];
     try {
       list = (await api<{ extensions: Contribution[] }>('GET', `/v3/vaults/${this.d.vaultId}/ext/contributions`)).extensions;
+      // 8.4.0: the cockpit is off here, so its agent mark next to the logo goes too.
+      if (!list.some((c) => c.manifest.id === BRAND_EXTENSION)) setAgentBrand(null);
     } catch {
       list = [];
     }
@@ -290,6 +294,22 @@ export class ExtHost {
       case 'ui.notice':
         this.d.say(`${r.c.manifest.name}: ${s('text', 300)}`);
         return true;
+      case 'ui.brand': {
+        // 8.4.0: only the built-in Agenten-Cockpit, only the fixed values; the app draws the mark itself.
+        if (r.c.manifest.id !== BRAND_EXTENSION) throw new Error('denied');
+        const kind = parseAgentBrand(a.kind);
+        if (kind === undefined) throw new Error('bad_request');
+        setAgentBrand(kind);
+        return true;
+      }
+      case 'ui.speak': {
+        // 8.4.1: a J/A chat surface reads its answers aloud with the device's voice; only the built-in Agenten-Cockpit (J/A).
+        if (r.c.manifest.id !== BRAND_EXTENSION) throw new Error('denied');
+        const text = a.text ?? null;
+        if (text !== null && (typeof text !== 'string' || text.length > 20_000)) throw new Error('bad_request');
+        agentSpeak(text, this.d.say);
+        return true;
+      }
       case 'ui.window': {
         // 7.1: one of the extension's own views in its own browser window (second screen). Only declared views, only
         // the app's own address; the window signs in with the same browser session.
@@ -327,8 +347,13 @@ export class ExtHost {
         if (project !== null && (program !== 'claude' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(project))) throw new Error('bad_project');
         // 7.7.0: Claude also in the Claude app (Remote Control); a flag only, the server makes the name from the title.
         const app = a.app === true && program === 'claude';
+        // 8.4.0: Claude as a chat session (stream-json lines; not in the Claude app), optionally resuming a session.
+        const chat = a.chat === true;
+        if (chat && (program !== 'claude' || app)) throw new Error('bad_request');
+        const resume = typeof a.resume === 'string' && a.resume !== '' ? a.resume : null;
+        if (resume !== null && (!chat || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(resume))) throw new Error('bad_request');
         let link: TermLink | null = null;
-        link = await TermLink.open(this.d.vaultId, r.c.manifest.id, { program, cols, rows, title, agent, project, app }, (d) => frame.send({ type: 'event', name: 'terminal.data', payload: { id: link?.id ?? '', data: d } }), (e) => {
+        link = await TermLink.open(this.d.vaultId, r.c.manifest.id, { program, cols, rows, title, agent, project, app, chat, resume },(d) => frame.send({ type: 'event', name: 'terminal.data', payload: { id: link?.id ?? '', data: d } }), (e) => {
           if (link) this.ended(link, frame, e);
         });
         this.terms.set(link.id, { link, extId: r.c.manifest.id, frame });
@@ -340,7 +365,7 @@ export class ExtHost {
       }
       case 'terminal.list': {
         if (!r.perms.has('process:terminal')) throw new Error('denied');
-        return (await TermLink.list(this.d.vaultId, r.c.manifest.id)).map((x) => ({ id: x.id, program: x.program, title: x.title, since: x.since, attached: x.attached }));
+        return (await TermLink.list(this.d.vaultId, r.c.manifest.id)).map((x) => ({ id: x.id, program: x.program, title: x.title, since: x.since, attached: x.attached, chat: x.chat === true }));
       }
       case 'terminal.attach': {
         // 7.1: a running session of this person and this extension again (after a reload, or from a second window).

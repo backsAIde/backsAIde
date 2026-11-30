@@ -14,11 +14,12 @@ import type { Rights } from '../rights.js';
 import type { ExtStore } from '../store.js';
 import { readOnlyToolsArg, type AgentGate } from '../agentgate.js';
 import { ExtError } from '../rights.js';
-import { agentGate as agentFolder, launchMode, serverProjects, setHomeNetwork, terminalCommand, type LaunchOptions } from './launch.js';
-import { projectNameOk, remoteName } from '../../rechner/protocol.js';
+import { agentGate as agentFolder, claudeOnServer, launchMode, serverProjects, setHomeNetwork, terminalCommand, type LaunchOptions } from './launch.js';
+import { CLAUDE_CHAT_ARGS, chatInput, projectNameOk, remoteName, resumeIdOk } from '../../rechner/protocol.js';
 import { statusCommand, statusSettings } from './statusline.js';
-import { openPty, type Pty } from './pty.js';
-import { launcherPty } from './launcher.js';
+import { openPipe, openPty, type Pty } from './pty.js';
+import { launcherPipe, launcherPty } from './launcher.js';
+import { ChatStream } from './chat.js';
 import { CockpitSync } from './vorgaenge-sync.js';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_FILES, MAX_IMAGE_TOTAL, imageKind, imageName, putImage } from './files.js';
 import { RechnerHub, type HubOptions } from './rechner-hub.js';
@@ -100,6 +101,8 @@ export interface SessionInfo {
   attached: boolean;
   /** 7.3: runs on the person's own computer (Rechner-Agent), not on the server. */
   onPc: boolean;
+  /** 8.4.0: a chat session (stream-json lines) instead of a terminal. */
+  chat: boolean;
 }
 
 interface Session {
@@ -132,6 +135,10 @@ interface Session {
    * browser session of the same person and key may take the session (see `owns`).
    */
   orphan: number | null;
+  /** 8.4.0: a chat session: whole JSON lines out, checked lines in (see chat.ts, protocol.ts chatInput). */
+  chat: ChatStream | null;
+  /** 8.4.0: started with the Linux helper's `run-in` (a helper from before 8.4.0 refuses it with its usage error). */
+  runIn?: boolean;
 }
 
 const MAX_BUFFER = 256 * 1024;
@@ -199,9 +206,19 @@ export class TerminalService {
 
   /** Sessions that run on the server itself (the ones its memory limit is about). */
   private localCount(userId?: string): number {
-    let n = 0;
+    let n = userId === undefined ? this.startingAll : (this.starting.get(userId) ?? 0);
     for (const s of this.sessions.values()) if (!s.closed && s.pty?.backend !== 'rechner' && (userId === undefined || s.userId === userId)) n++;
     return n;
+  }
+
+  /** 8.4.0 (N1): server sessions being started right now, per person and in all; they count like open ones. */
+  private readonly starting = new Map<string, number>();
+  private startingAll = 0;
+  private hold(userId: string, d: 1 | -1): void {
+    const n = (this.starting.get(userId) ?? 0) + d;
+    if (n > 0) this.starting.set(userId, n);
+    else this.starting.delete(userId);
+    this.startingAll += d;
   }
 
   mode() {
@@ -254,7 +271,7 @@ export class TerminalService {
    * from the person's own agent folder. Scheduled runs allow only the read-only notes tools without asking (nobody is
    * there to answer). Nothing here comes from an extension except the agent's name, which must exist.
    */
-  async claudeArgs(userId: string, o: { agent?: string | null; scheduled?: boolean } = {}): Promise<string[]> {
+  async claudeArgs(userId: string, o: { agent?: string | null; scheduled?: boolean; chat?: boolean } = {}): Promise<string[]> {
     const folder = agentFolder(() => this.mode());
     const args: string[] = [];
     if (this.gate?.enabled) {
@@ -267,7 +284,8 @@ export class TerminalService {
     }
     // 7.7.0: the cockpit's status line (model, context, subscription limits; the page reads it). Inline, with the
     // server's own Node; not for scheduled runs (no screen) and not on Windows (the quoting is for a POSIX shell).
-    if (!o.scheduled && process.platform !== 'win32') {
+    // 8.4.0: not for chat sessions either (print mode has no status line).
+    if (!o.scheduled && !o.chat && process.platform !== 'win32') {
       try {
         args.push('--settings', statusSettings(statusCommand(process.execPath)));
       } catch {
@@ -326,7 +344,7 @@ export class TerminalService {
     return [...this.sessions.values()]
       .filter((s) => !s.closed && s.exited === undefined && s.vaultId === vaultId && s.extId === extId && this.owns(s, p, sid))
       .sort((a, b) => a.created - b.created)
-      .map((s) => ({ id: s.id, program: s.program, title: s.title, since: new Date(s.created).toISOString(), attached: s.attached !== 'none', onPc: s.pty?.backend === 'rechner' }));
+      .map((s) => ({ id: s.id, program: s.program, title: s.title, since: new Date(s.created).toISOString(), attached: s.attached !== 'none', onPc: s.pty?.backend === 'rechner', chat: s.chat !== null }));
   }
 
   private log(s: { userId: string; extId: string; vaultId: string }, what: string, detail: string): void {
@@ -334,7 +352,7 @@ export class TerminalService {
   }
 
   /** Opens a session (not yet attached). Throws HttpError with the reason. */
-  async open(principal: Principal, sid: string | null, vaultId: string, extId: string, program: string | null, cols: number, rows: number, extra: { title?: string | null; agent?: string | null; project?: string | null; app?: boolean; code?: string | null } = {}): Promise<{ id: string; backend: string }> {
+  async open(principal: Principal, sid: string | null, vaultId: string, extId: string, program: string | null, cols: number, rows: number, extra: { title?: string | null; agent?: string | null; project?: string | null; app?: boolean; code?: string | null; chat?: boolean; resume?: string | null } = {}): Promise<{ id: string; backend: string }> {
     const who = { userId: principal.userId, extId, vaultId };
     const refuse = (status: number, code: string): never => {
       this.log(who, 'terminal.refused', code);
@@ -356,6 +374,12 @@ export class TerminalService {
     if (project !== null && (program !== 'claude' || !projectNameOk(project))) refuse(400, 'bad_project');
     // 7.7.0: the session also in the Claude app (Remote Control); only Claude, the name made from the tab title here.
     const remote = extra.app === true && program === 'claude' ? remoteName(extra.title) : null;
+    // 8.4.0: a chat session (stream-json instead of a terminal): only Claude, not in the Claude app; a session to resume
+    // only as a chat, by its id.
+    const chat = extra.chat === true;
+    if (chat && (program !== 'claude' || extra.app === true)) refuse(400, 'bad_request');
+    const resume = typeof extra.resume === 'string' && extra.resume !== '' ? extra.resume : null;
+    if (resume !== null && (!chat || !resumeIdOk(resume))) refuse(400, 'bad_request');
     // 7.3: Claude Code goes to the person's own computer when its Rechner-Agent is connected (the server only carries
     // the bytes); with "only on the computer" it never starts on the server.
     if (program === 'claude') {
@@ -363,8 +387,11 @@ export class TerminalService {
       if (place === 'none') refuse(409, 'rechner_offline');
       if (place === 'pc') {
         await this.rechnerStepUp(principal, extra.code ?? null, refuse);
-        return this.openOnPc(principal, sid, vaultId, extId, cols, rows, extra.title, agent, refuse, project, remote);
+        return this.openOnPc(principal, sid, vaultId, extId, cols, rows, extra.title, agent, refuse, project, remote, chat, resume);
       }
+      // 8.4.2: the Rechner-Agent is away and Claude Code is not on this server either: say so, instead of trying here
+      // and failing with a text about the notes (linux7, 29.11.2026).
+      if (!claudeOnServer(this.mode(), this.store.admin)) refuse(409, 'claude_nowhere');
     }
     const mode = this.mode();
     if (mode.kind === 'off') refuse(503, `terminal_${mode.reason}`);
@@ -378,45 +405,80 @@ export class TerminalService {
     if (this.localCount() >= lim.maxSessions && !this.makeRoom((s) => local(s) && (s.userId === principal.userId || Date.now() - (s.detachedAt ?? Date.now()) > 120_000))) refuse(429, 'too_many_sessions');
     // 7.1: a new program must not push the machine into swapping (Claude Code needs several hundred MB).
     if (lim.minFreeMb > 0 && lim.freeMb < lim.minFreeMb) refuse(503, 'low_memory');
-    let args: string[] = [];
-    if (program === 'claude') {
-      try {
-        args = await this.claudeArgs(principal.userId, { agent });
-        if (remote !== null) args.push('--remote-control', remote);
-      } catch (e) {
-        // Only a missing or bad agent name is the caller's fault; anything else is the notes setup (Pi test 21.11.2026:
-        // a failed helper call showed up as "agent not found").
-        if (e instanceof ExtError && e.message === 'agent') return refuse(e.code === 'not_found' ? 404 : 400, e.code === 'not_found' ? 'agent_not_found' : 'bad_request');
-        return refuse(503, 'notes_setup_failed');
-      }
-    }
-    if (!this.heimnetzChecked) {
-      this.heimnetzChecked = true;
-      await this.reconcileHeimnetz();
-    }
-    let cmd;
+    // Security review 8.4.0 (N1): the place is held from the count above through every await up to sessions.set
+    // (claudeArgs, terminalCommand, up to 800 ms for run-in), so parallel opens cannot all pass the count.
+    this.hold(principal.userId, 1);
     try {
-      cmd = await terminalCommand(mode, this.store.admin, principal.userId, program, this.opts, args, project);
-    } catch (e) {
-      if (project !== null && e instanceof ExtError && /project|link|folder/.test(e.message)) return refuse(400, 'bad_project');
-      return refuse(403, 'program_not_allowed');
+      let args: string[] = [];
+      if (program === 'claude') {
+        try {
+          args = await this.claudeArgs(principal.userId, { agent, chat });
+          if (remote !== null) args.push('--remote-control', remote);
+          if (chat) args = [...CLAUDE_CHAT_ARGS, ...args, ...(resume !== null ? ['--resume', resume] : [])];
+        } catch (e) {
+          // Only a missing or bad agent name is the caller's fault; anything else is the notes setup (Pi test 21.11.2026:
+          // a failed helper call showed up as "agent not found").
+          if (e instanceof ExtError && e.message === 'agent') return refuse(e.code === 'not_found' ? 404 : 400, e.code === 'not_found' ? 'agent_not_found' : 'bad_request');
+          return refuse(503, 'notes_setup_failed');
+        }
+      }
+      if (!this.heimnetzChecked) {
+        this.heimnetzChecked = true;
+        await this.reconcileHeimnetz();
+      }
+      let cmd;
+      try {
+        cmd = await terminalCommand(mode, this.store.admin, principal.userId, program, this.opts, args, project, chat);
+      } catch (e) {
+        if (project !== null && e instanceof ExtError && /project|link|folder/.test(e.message)) return refuse(400, 'bad_project');
+        return refuse(403, 'program_not_allowed');
+      }
+      const s: Session = {
+        id: randomBytes(16).toString('hex'), userId: principal.userId, keyId: principal.keyId, sid, principal, vaultId, extId, program,
+        title: typeof extra.title === 'string' && extra.title.trim() ? extra.title.trim().slice(0, 60) : null,
+        pty: null, attached: 'none', everAttached: false, detachedAt: null, ws: null, created: Date.now(), lastPoll: Date.now(), out: '', seq: 0, exited: undefined, closed: false, orphan: null,
+        chat: chat ? new ChatStream() : null, runIn: chat && mode.kind === 'linux' && project !== null,
+      };
+      // 8.2 (security review 8.2, D1): under Linux through the root launcher (the service keeps NoNewPrivileges).
+      // 8.4.0: a chat session gets plain pipes (stdout and stderr apart), in the same sandbox.
+      const pty = chat
+        ? cmd.launcher
+          ? launcherPipe(cmd.launcher.socket, cmd.launcher.args)
+          : openPipe(cmd.cmd, cmd.args, { env: cmd.env, cwd: cmd.cwd })
+        : cmd.launcher
+          ? launcherPty(cmd.launcher.socket, cmd.launcher.args, clamp(cols, 20, 400, 80), clamp(rows, 5, 200, 24))
+          : openPty(cmd.cmd, cmd.args, { env: cmd.env, cwd: cmd.cwd, cols: clamp(cols, 20, 400, 80), rows: clamp(rows, 5, 200, 24), ...(this.opts.backend ? { backend: this.opts.backend } : {}) });
+      s.pty = pty;
+      let waiting: ((code: number | null) => void) | null = null;
+      pty.onData((d) => this.output(s, d));
+      pty.onErr?.((d) => this.errOutput(s, d));
+      pty.onExit((code) => (waiting ? waiting(code) : this.exited(s, code)));
+      // 8.4.0: a Linux helper from before 8.4.0 refuses `run-in` at once (usage error 64, or the launcher's bad_mode):
+      // the page is told to update the helper instead of getting a session that just ends.
+      let early: number | null | undefined;
+      if (s.runIn) {
+        early = await new Promise<number | null | undefined>((resolve) => {
+          const timer = setTimeout(() => {
+            waiting = null;
+            resolve(undefined);
+          }, 800);
+          waiting = (code) => {
+            clearTimeout(timer);
+            waiting = null;
+            resolve(code);
+          };
+        });
+        if (early === 64 && s.chat?.seq === 0) return refuse(409, 'helper_update');
+      }
+      this.sessions.set(s.id, s);
+      if (program === 'claude') this.vorgangSync.started(s.userId, 'server');
+      this.log(who, 'terminal.start', `pid ${pty.pid} ${pty.backend} ${mode.kind}${program ? ` program ${program}` : ''}${chat ? ' chat' : ''}`);
+      // Ended at once for another reason: the session still opens, the page sees its output and the end.
+      if (early !== undefined) this.exited(s, early);
+      return { id: s.id, backend: pty.backend };
+    } finally {
+      this.hold(principal.userId, -1);
     }
-    const s: Session = {
-      id: randomBytes(16).toString('hex'), userId: principal.userId, keyId: principal.keyId, sid, principal, vaultId, extId, program,
-      title: typeof extra.title === 'string' && extra.title.trim() ? extra.title.trim().slice(0, 60) : null,
-      pty: null, attached: 'none', everAttached: false, detachedAt: null, ws: null, created: Date.now(), lastPoll: Date.now(), out: '', seq: 0, exited: undefined, closed: false, orphan: null,
-    };
-    // 8.2 (security review 8.2, D1): under Linux through the root launcher (the service keeps NoNewPrivileges).
-    const pty = cmd.launcher
-      ? launcherPty(cmd.launcher.socket, cmd.launcher.args, clamp(cols, 20, 400, 80), clamp(rows, 5, 200, 24))
-      : openPty(cmd.cmd, cmd.args, { env: cmd.env, cwd: cmd.cwd, cols: clamp(cols, 20, 400, 80), rows: clamp(rows, 5, 200, 24), ...(this.opts.backend ? { backend: this.opts.backend } : {}) });
-    s.pty = pty;
-    pty.onData((d) => this.output(s, d));
-    pty.onExit((code) => this.exited(s, code));
-    this.sessions.set(s.id, s);
-    if (program === 'claude') this.vorgangSync.started(s.userId, 'server');
-    this.log(who, 'terminal.start', `pid ${pty.pid} ${pty.backend} ${mode.kind}${program ? ` program ${program}` : ''}`);
-    return { id: s.id, backend: pty.backend };
   }
 
   /**
@@ -438,7 +500,7 @@ export class TerminalService {
    * 7.3: Claude Code for this session starts on the person's own computer. The agent gets the person's "Für Claude"
    * key for the notes; the session is then a normal cockpit session (attach, detach, take over, Vorgänge, images).
    */
-  private async openOnPc(principal: Principal, sid: string | null, vaultId: string, extId: string, cols: number, rows: number, title: string | null | undefined, agent: string | null, refuse: (status: number, code: string) => never, project: string | null = null, remote: string | null = null): Promise<{ id: string; backend: string }> {
+  private async openOnPc(principal: Principal, sid: string | null, vaultId: string, extId: string, cols: number, rows: number, title: string | null | undefined, agent: string | null, refuse: (status: number, code: string) => never, project: string | null = null, remote: string | null = null, chat = false, resume: string | null = null): Promise<{ id: string; backend: string }> {
     const userId = principal.userId;
     const gate = this.gate;
     if (!gate) return refuse(503, 'notes_setup_failed');
@@ -447,22 +509,24 @@ export class TerminalService {
     const id = randomBytes(16).toString('hex');
     let pty: Pty;
     try {
-      pty = await this.rechner.open(userId, id, clamp(cols, 20, 400, 80), clamp(rows, 5, 200, 24), (keyId) => gate.rechnerToken(keyId), agent, project, remote, this.service.users.mcpServersForClaude(userId));
+      pty = await this.rechner.open(userId, id, clamp(cols, 20, 400, 80), clamp(rows, 5, 200, 24), (keyId) => gate.rechnerToken(keyId), agent, project, remote, this.service.users.mcpServersForClaude(userId), { chat, resume });
     } catch (e) {
       const code = e instanceof ExtError ? e.message : 'rechner_offline';
-      const status: Record<string, number> = { rechner_offline: 409, rechner_full: 429, agent_not_found: 404, claude_missing: 503, pty_missing: 503, notes_setup_failed: 503, rechner_timeout: 504, bad_project: 400, rechner_update: 409 };
+      const status: Record<string, number> = { bad_request: 400, rechner_offline: 409, rechner_full: 429, agent_not_found: 404, claude_missing: 503, pty_missing: 503, notes_setup_failed: 503, rechner_timeout: 504, bad_project: 400, rechner_update: 409 };
       return refuse(status[code] ?? 503, code in status ? code : 'rechner_refused');
     }
     const s: Session = {
       id, userId, keyId: principal.keyId, sid, principal, vaultId, extId, program: 'claude',
       title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 60) : null,
       pty, attached: 'none', everAttached: false, detachedAt: null, ws: null, created: Date.now(), lastPoll: Date.now(), out: '', seq: 0, exited: undefined, closed: false, orphan: null,
+      chat: chat ? new ChatStream() : null,
     };
     pty.onData((d) => this.output(s, d));
+    pty.onErr?.((d) => this.errOutput(s, d));
     pty.onExit((code) => this.exited(s, code));
     this.sessions.set(id, s);
     this.vorgangSync.started(userId, 'rechner');
-    this.log({ userId, extId, vaultId }, 'terminal.start', `pid ${pty.pid} rechner ${this.rechner.info(userId)?.name ?? ''} program claude`);
+    this.log({ userId, extId, vaultId }, 'terminal.start', `pid ${pty.pid} rechner ${this.rechner.info(userId)?.name ?? ''} program claude${chat ? ' chat' : ''}`);
     return { id, backend: pty.backend };
   }
 
@@ -470,7 +534,7 @@ export class TerminalService {
    * 7.6.0: the person's project folders where Claude Code runs for them now: on their computer (Rechner-Agent) or in
    * their work folder on the server. Same rights as opening a session.
    */
-  async projects(principal: Principal, vaultId: string, extId: string): Promise<{ place: 'pc' | 'server' | 'none'; names: string[]; update?: boolean }> {
+  async projects(principal: Principal, vaultId: string, extId: string): Promise<{ place: 'pc' | 'server' | 'none'; names: string[]; update?: boolean; serverAgents: boolean }> {
     if (principal.claude) throw new HttpError(403, 'mcp_key');
     let perms;
     try {
@@ -479,30 +543,67 @@ export class TerminalService {
       throw new HttpError(404, 'not_found');
     }
     if (!perms.has('process:terminal') || !perms.run('claude')) throw new HttpError(403, 'denied');
+    // 8.4.0: whether the person's agent folder on the server can be read at all (`agent.list` and the like): not where
+    // the server has no terminals (Windows, "Claude nur am PC"), so the cockpit does not ask and get 503s back.
+    const serverAgents = this.mode().kind !== 'off';
     // An answer, not an error, when Claude cannot start anywhere now or the computer needs an update (the cockpit says
     // so in words; e2e 7.6.0: a 409 here was an error in the console of every cockpit page).
     const place = this.claudePlace(principal.userId, extId);
-    if (place === 'none') return { place, names: [] };
+    // 8.4.2: "on the server" only where Claude Code is installed there.
+    if (place === 'none' || (place === 'server' && !claudeOnServer(this.mode(), this.store.admin))) return { place: 'none', names: [], serverAgents };
     if (place === 'pc') {
       try {
-        return { place, names: await this.rechner.projects(principal.userId) };
+        return { place, names: await this.rechner.projects(principal.userId), serverAgents };
       } catch (e) {
-        if (e instanceof ExtError && e.message === 'rechner_update') return { place, names: [], update: true };
-        return { place: 'none', names: [] };
+        if (e instanceof ExtError && e.message === 'rechner_update') return { place, names: [], update: true, serverAgents };
+        return { place: 'none', names: [], serverAgents };
       }
     }
-    return { place, names: await serverProjects(this.mode(), principal.userId).catch(() => []) };
+    return { place, names: await serverProjects(this.mode(), principal.userId).catch(() => []), serverAgents };
   }
 
   private output(s: Session, d: string): void {
+    if (s.chat) return this.deliver(s, s.chat.push(d));
     s.seq += d.length;
     s.out = (s.out + d).slice(-MAX_BUFFER);
     if (s.ws && s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify({ t: 'out', d }));
     if (s.program === 'claude') this.vorgangSync.activity(s.userId);
   }
 
+  /** 8.4.0: error output of a chat session, as its own lines (a terminal session has it in `output`). */
+  private errOutput(s: Session, d: string): void {
+    if (s.chat) this.deliver(s, s.chat.pushErr(d));
+    else this.output(s, d);
+  }
+
+  /** 8.4.0: whole lines of a chat session to the page (none while a line is still coming). */
+  private deliver(s: Session, lines: string): void {
+    if (!s.chat || lines === '') return;
+    s.seq = s.chat.seq;
+    if (s.ws && s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify({ t: 'out', d: lines }));
+    this.vorgangSync.activity(s.userId);
+  }
+
+  /**
+   * Input of the page. 8.4.0: in a chat session only checked lines go through (see protocol.ts chatInput); refused
+   * ones are logged by their kind, never their content.
+   */
+  private input(s: Session, d: string): void {
+    const chat = s.chat;
+    if (!chat) return s.pty?.write(d);
+    const r = chatInput(d, (id) => (chat.open.has(id) ? { input: chat.open.get(id) } : null));
+    for (const why of r.refused) this.log(s, 'terminal.chat_refused', why);
+    for (const id of r.answered) chat.answered(id);
+    if (r.lines.length) s.pty?.write(`${r.lines.join('\n')}\n`);
+  }
+
   private exited(s: Session, code: number | null): void {
     if (s.exited !== undefined) return;
+    if (s.chat) {
+      this.deliver(s, s.chat.flush());
+      // 8.4.0: the Linux helper or its launcher is older than 8.4.0 and does not know `run-in` (found after the start).
+      if (s.runIn && code === 64 && s.chat.seq === 0) this.deliver(s, s.chat.note({ type: 'backsaide_error', error: 'helper_update' }));
+    }
     s.exited = code;
     this.log(s, 'terminal.end', `exit ${code === null ? 'signal' : code}`);
     if (s.ws && s.ws.readyState === s.ws.OPEN) {
@@ -648,12 +749,13 @@ export class TerminalService {
     s.lastPoll = Date.now();
     if (typeof body.input === 'string') {
       if (body.input.length > MAX_INPUT) throw new HttpError(413, 'too_large');
-      s.pty?.write(body.input);
+      this.input(s, body.input);
     }
-    if (typeof body.cols === 'number' && typeof body.rows === 'number') s.pty?.resize(clamp(body.cols, 20, 400, 80), clamp(body.rows, 5, 200, 24));
+    if (!s.chat && typeof body.cols === 'number' && typeof body.rows === 'number') s.pty?.resize(clamp(body.cols, 20, 400, 80), clamp(body.rows, 5, 200, 24));
     const since = typeof body.since === 'number' && Number.isInteger(body.since) && body.since >= 0 ? body.since : 0;
     const have = s.seq - s.out.length;
-    const out = since >= s.seq ? '' : s.out.slice(Math.max(0, since - have));
+    // 8.4.0: a chat session answers whole lines after the position (from 0: its replay).
+    const out = s.chat ? s.chat.since(since) : since >= s.seq ? '' : s.out.slice(Math.max(0, since - have));
     if (s.exited !== undefined && since >= s.seq) this.end(s, 'exited');
     return { out, seq: s.seq, exited: s.exited !== undefined, code: s.exited ?? null };
   }
@@ -734,12 +836,14 @@ export class TerminalService {
             s.everAttached = true;
             s.detachedAt = null;
             s.ws = ws;
-            if (s.out) ws.send(JSON.stringify({ t: 'out', d: s.out }));
+            // 8.4.0: a chat session replays its kept lines (whole lines, see chat.ts).
+            const replay = s.chat ? s.chat.replay() : s.out;
+            if (replay) ws.send(JSON.stringify({ t: 'out', d: replay }));
             if (s.exited !== undefined) this.exited(s, s.exited);
             return;
           }
-          if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= MAX_INPUT) s.pty?.write(m.d);
-          else if (m.t === 'resize' && typeof m.c === 'number' && typeof m.r === 'number') s.pty?.resize(clamp(m.c, 20, 400, 80), clamp(m.r, 5, 200, 24));
+          if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= MAX_INPUT) this.input(s, m.d);
+          else if (m.t === 'resize' && !s.chat && typeof m.c === 'number' && typeof m.r === 'number') s.pty?.resize(clamp(m.c, 20, 400, 80), clamp(m.r, 5, 200, 24));
         });
         // 7.1: a lost connection detaches (only if this socket still holds the session, not after a take-over).
         ws.on('close', () => {

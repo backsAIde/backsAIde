@@ -27,6 +27,12 @@ final class LocalStore {
     final Net net;
     final BlockSync sync;
     private Net.Cfg cfg;
+    /** 8.5.0: MAC addresses to wake the server from standby (kept with the sign-in). */
+    private String[] wakeMacs = new String[0];
+    /** 8.5.0: the Weckposten the server named ("" for none). */
+    private String weckposten = "";
+    /** 8.5.0: the networks the phone was in when the server answered (wake packets go only there). */
+    private String[] wakeNets = new String[0];
     /** The person the stored key belongs to (from /v3/me at sign-in; "" when unknown, e.g. a sign-in of 6.3). */
     private String user = "";
     /** The page is in front (the background sync then leaves the change lists to the page). */
@@ -55,17 +61,31 @@ final class LocalStore {
             if (t != null) {
                 JSONObject o = new JSONObject(t);
                 user = o.optString("user", "");
+                org.json.JSONArray w = o.optJSONArray("wake");
+                java.util.List<String> macs = new java.util.ArrayList<>();
+                for (int i = 0; w != null && i < w.length() && macs.size() < 8; i++) if (Wake.validMac(w.optString(i))) macs.add(w.optString(i));
+                wakeMacs = macs.toArray(new String[0]);
+                weckposten = Wake.validPosten(o.optString("weckposten", "")) ? o.optString("weckposten", "") : "";
+                org.json.JSONArray wn = o.optJSONArray("wakeNets");
+                java.util.List<String> nets = new java.util.ArrayList<>();
+                for (int i = 0; wn != null && i < wn.length() && nets.size() < 16; i++) if (wn.optString(i).matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) nets.add(wn.optString(i));
+                wakeNets = nets.toArray(new String[0]);
                 Net.Cfg base = new Net.Cfg(o.getString("server"), o.getString("token"), o.getString("dev"), o.optString("pin", ""), o.optString("secret", ""));
                 cfg = base;
                 // The installation proof goes with every request (made now for a sign-in of 6.3, with its device id).
                 String[] id = installation();
-                cfg = new Net.Cfg(base.server, base.token, base.dev, base.pin, base.secret, id[0].equals(base.dev) ? id[1] : "");
+                cfg = new Net.Cfg(base.server, base.token, base.dev, base.pin, base.secret, id[0].equals(base.dev) ? id[1] : "", o.optString("ausweis", ""));
             }
         } catch (Exception e) {
             cfg = null;
             quarantine(cfgFile);
         }
-        net = new Net(this::config, this::keepSecret);
+        net = new Net(this::config, this::keepSecret, new Wake(new Wake.Store() {
+            @Override public String[] macs() { return wakeMacs(); }
+            @Override public String posten() { return weckposten(); }
+            @Override public String[] nets() { return wakeNets(); }
+            @Override public void keep(String[] macs, String posten, String[] nets) { keepWake(macs, posten, nets); }
+        }), this::keepAusweis);
         sync = new BlockSync(net, blocks);
         takeOverLegacy();
     }
@@ -182,12 +202,32 @@ final class LocalStore {
 
     synchronized void setConfig(Net.Cfg c, String person) {
         try {
-            write(cfgFile, new JSONObject().put("server", c.server).put("token", c.token).put("dev", c.dev).put("pin", c.pin).put("secret", c.secret).put("user", person == null ? "" : person).toString(), AAD_CFG);
+            write(cfgFile, new JSONObject().put("server", c.server).put("token", c.token).put("dev", c.dev).put("pin", c.pin).put("secret", c.secret).put("ausweis", c.ausweis).put("wake", new JSONArray(java.util.Arrays.asList(wakeMacs))).put("weckposten", weckposten).put("wakeNets", new JSONArray(java.util.Arrays.asList(wakeNets))).put("user", person == null ? "" : person).toString(), AAD_CFG);
             cfg = c;
             user = person == null ? "" : person;
         } catch (Exception e) {
             android.util.Log.e("BSA", "cfg write failed: " + e);
         }
+    }
+
+    synchronized String[] wakeMacs() { return wakeMacs.clone(); }
+
+    synchronized String weckposten() { return weckposten; }
+
+    /** 8.5.0: what the server said about waking it (addresses and Weckposten); written once with the sign-in when it changed. */
+    synchronized String[] wakeNets() { return wakeNets.clone(); }
+
+    synchronized void keepWake(String[] macs, String posten, String[] nets) {
+        if (java.util.Arrays.equals(macs, wakeMacs) && posten.equals(weckposten) && java.util.Arrays.equals(nets, wakeNets)) return;
+        wakeMacs = macs.clone();
+        weckposten = posten;
+        wakeNets = nets.clone();
+        if (cfg != null) setConfig(cfg);
+    }
+
+    /** 8.5.0: the identity a sign-in from before 8.5.0 took over at its first contact. */
+    private synchronized void keepAusweis(String fp) {
+        if (cfg != null && cfg.ausweis.isEmpty()) setConfig(new Net.Cfg(cfg.server, cfg.token, cfg.dev, cfg.pin, cfg.secret, cfg.proof, fp));
     }
 
     /** A device secret from the server (approval with a code or pairing): kept with the sign-in. */

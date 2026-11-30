@@ -50,7 +50,7 @@ describe('block list on the computer', () => {
 
   test('a pairing from before 8.2 (no list) blocks Bash; a damaged list keeps only plain names', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'bsa-blocked-'));
-    const base = { url: 'https://x.example', pin: null, name: 'PC', device: 'd'.repeat(32), workdir: dir, max: 1, secrets: `plain:${Buffer.from(JSON.stringify({ token: 't', deviceSecret: null })).toString('base64')}` };
+    const base = { url: 'https://x.example', pin: null, ausweis: null, name: 'PC', device: 'd'.repeat(32), workdir: dir, max: 1, secrets: `plain:${Buffer.from(JSON.stringify({ token: 't', deviceSecret: null })).toString('base64')}` };
     await writeFile(join(dir, 'rechner.json'), JSON.stringify(base));
     assert.deepEqual((await loadConfig(dir))?.cfg.blocked, ['Bash']);
     await writeFile(join(dir, 'rechner.json'), JSON.stringify({ ...base, blocked: ['Edit', '--x', 7] }));

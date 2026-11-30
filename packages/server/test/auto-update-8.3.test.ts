@@ -118,3 +118,16 @@ test('nothing newer, an update already being checked, a too old Node.js or a fai
     assert.equal((await a.state()).last?.result, want);
   }
 });
+
+test('8.3.1: a test server may shorten the waiting time; the default stays 48 hours', async () => {
+  const at = '2026-12-01T14:00:00';
+  const fresh = fakeControl({ publishedAt: new Date(Date.parse(at) - 6 * 60_000).toISOString() });
+  const dir = await mkdtemp(join(tmpdir(), 'bsa-auto-'));
+  const normal = new AutoUpdate({ control: fresh.control, file: join(dir, 'a.json'), busy: () => false, now: () => Date.parse(at), hours: [0, 24] });
+  await normal.set(true, true);
+  assert.equal(await normal.tick(), 'waiting', 'six minutes are far below 48 hours');
+  const test = new AutoUpdate({ control: fresh.control, file: join(dir, 'b.json'), busy: () => false, now: () => Date.parse(at), hours: [0, 24], waitMs: 5 * 60_000 });
+  await test.set(true, true);
+  assert.equal(await test.tick(), 'installed');
+  assert.equal(AUTO_WAIT_MS, 48 * 3600 * 1000);
+});

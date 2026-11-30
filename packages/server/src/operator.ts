@@ -16,7 +16,7 @@ import { decrypt, encrypt } from './crypto/envelope.js';
  * users (legal check 6.0). A server whose operator confirmed an older version asks the
  * owner once to confirm the new one (`needsReconfirm`).
  */
-export const LEGAL_TEXT_VERSION = '2026-11-25-entwurf';
+export const LEGAL_TEXT_VERSION = '2026-11-30-entwurf';
 
 export interface OperatorPublic {
   kind: 'person' | 'company';

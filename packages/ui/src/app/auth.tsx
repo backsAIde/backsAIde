@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ApiError, api, nativeBridge, nativeLogin, nativePair } from '../api.js';
+import { ApiError, OTHER_SERVER, api, nativeBridge, nativeLogin, nativePair } from '../api.js';
 import { Confirm, DialogGrip, SaveFileButton, copyText } from '../common.js';
 import { fmtDate, t, tl, ts } from '../i18n.js';
 import { useMovable } from '../movable.js';
@@ -18,7 +18,11 @@ export const PIN_WRONG = 'Der Fingerabdruck passt nicht: Das ist nicht dein Serv
 /** The member already has the most keys a member may have (7.0; the server answers the pairing with 403 device_limit). */
 export const DEVICE_LIMIT = 'Für dein Benutzerkonto sind schon so viele Geräte und Claude-Anbindungen eingetragen, wie ein Mitglied haben darf. Sperre an einem anderen Gerät unter Menü, Schlüssel eines, das du nicht mehr brauchst, und lass dir dann einen neuen Koppelcode geben.';
 
+/** 8.5.0: the server could not show the Server-Ausweis the app expects (status 498). */
+export const OTHER_SERVER_TEXT = 'Das ist nicht dein backsAIde-Server: Er kann den gespeicherten Server-Ausweis nicht vorweisen. Es wurde nichts gesendet, weder Schlüssel noch Notizen. Prüfe die Adresse und dein Netz (fremdes WLAN?) und vergleiche den Ausweis mit dem in backsAIde am PC unter Menü › Über.';
+
 export function pairError(status: number): string {
+  if (status === OTHER_SERVER) return t(OTHER_SERVER_TEXT);
   if (status === 409) return t(NOT_SET_UP);
   if (status === 403) return t(DEVICE_LIMIT);
   if (status === 429) return t('Zu viele Versuche. Bitte eine Minute warten.');
@@ -277,6 +281,17 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   const [codeErr, setCodeErr] = useState('');
   const [err, setErr] = useState('');
   const [needCode, setNeedCode] = useState(false); // the server asks for a code from the authenticator app
+  // 8.3.1: whenever the code is asked for (first time or after a wrong one), the cursor goes into its field.
+  const totpField = useRef<HTMLInputElement>(null);
+  const [askCode, setAskCode] = useState(0);
+  const focusCode = (): void => setAskCode((n) => n + 1);
+  useEffect(() => {
+    if (askCode === 0) return;
+    const f = totpField.current;
+    if (!f) return;
+    f.focus();
+    f.select();
+  }, [askCode]);
   // 7.4.2 (UI review): one sign-in at a time (a double click would use a one-time code twice).
   const [busy, setBusy] = useState(false);
   const [pairBusy, setPairBusy] = useState(false);
@@ -384,10 +399,14 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
         await onDone();
       } else if (status === 460) {
         setNeedCode(true);
+        focusCode();
         setErr(t('Dieses Gerät ist neu. Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
-      } else if (status === 461) setErr(t('Der Code stimmt nicht.'));
+      } else if (status === 461) {
+        setErr(t('Der Code stimmt nicht.'));
+        focusCode();
+      }
       else if (status === 409) setErr(t(NOT_SET_UP));
-      else setErr(status === 495 ? ts(CERT_UNKNOWN) : status === 496 ? ts(PIN_WRONG) : status === 599 ? t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das WLAN.') : status === 429 ? t('Zu viele Versuche. Bitte eine Minute warten.') : status === 403 ? t('Das ist ein Reserveschlüssel. Er funktioniert nur im Browser, nicht in der App.') : t('Zugangsschlüssel nicht gültig.'));
+      else setErr(status === OTHER_SERVER ? t(OTHER_SERVER_TEXT) : status === 495 ? ts(CERT_UNKNOWN) : status === 496 ? ts(PIN_WRONG) : status === 599 ? t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das WLAN.') : status === 429 ? t('Zu viele Versuche. Bitte eine Minute warten.') : status === 403 ? t('Das ist ein Reserveschlüssel. Er funktioniert nur im Browser, nicht in der App.') : t('Zugangsschlüssel nicht gültig.'));
       return;
     }
     try {
@@ -398,8 +417,12 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
     } catch (x) {
       if (x instanceof ApiError && x.code === 'totp_required') {
         setNeedCode(true);
+        focusCode();
         setErr(t('Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
-      } else if (x instanceof ApiError && x.code === 'totp_invalid') setErr(t('Der Code stimmt nicht.'));
+      } else if (x instanceof ApiError && x.code === 'totp_invalid') {
+        setErr(t('Der Code stimmt nicht.'));
+        focusCode();
+      }
       else setErr(x instanceof ApiError ? waitText(x) : t('Server nicht erreichbar.'));
     }
   };
@@ -464,7 +487,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
         {needCode && (
           <>
             <label for="totp">{t('Code aus der Authenticator-App')}</label>
-            <input id="totp" type="text" inputMode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck={false} maxlength={20} value={totp} onInput={(e) => setTotp(e.currentTarget.value)} required />
+            <input ref={totpField} id="totp" type="text" inputMode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck={false} maxlength={20} value={totp} onInput={(e) => setTotp(e.currentTarget.value)} required />
           </>
         )}
         {err && <p class="err" role="alert">{err}</p>}

@@ -150,3 +150,28 @@ export class Throttle {
     return join(this.dir, 'throttle.json');
   }
 }
+
+/**
+ * 8.5.0: at most `max` requests per sender (IPv6 per /64) and `windowMs`, for public routes. One instance per route, so
+ * one route never slows another.
+ */
+export class SlidingLimit {
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(private readonly max: number, private readonly windowMs = 60_000) {}
+
+  allow(addr: string, now = Date.now()): boolean {
+    const k = senderOf(addr);
+    const recent = (this.hits.get(k) ?? []).filter((t) => now - t < this.windowMs);
+    const ok = recent.length < this.max;
+    if (ok) recent.push(now);
+    // Re-inserted at the end, so the oldest senders come first and are dropped first (security review 8.5.0, 12).
+    this.hits.delete(k);
+    this.hits.set(k, recent);
+    if (this.hits.size > 5000) for (const key of this.hits.keys()) {
+      if (this.hits.size <= 4000) break;
+      this.hits.delete(key);
+    }
+    return ok;
+  }
+}

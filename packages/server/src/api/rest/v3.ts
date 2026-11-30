@@ -16,6 +16,8 @@ import { MAX_USERS, MemberLimitError } from '../../app/users.js';
 import { parseMeldung } from '../../app/vorgaenge.js';
 import { CHAT_MAX_CHARS, ChatError } from '../../app/chat.js';
 import { VaultError } from '../../vault/vault.js';
+import { isKontrollwort } from '../../ausweis.js';
+import { wakeInfo } from '../../wake.js';
 import { vorgaengeAllowed, vorgaengeListeText, vorgangText } from '../mcp/tools.js';
 import { myTasks, taskOverview } from '../../app/assignments.js';
 import { clientAddress } from '../../netinfo.js';
@@ -30,7 +32,7 @@ import { ownsVault } from '../../vaults/acl.js';
 import { deflateRawSync } from 'node:zlib';
 import { statfs } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
-import { VERSION } from '../../version.generated.js';
+import { EDITION, VERSION } from '../../version.generated.js';
 import { QueryError, cleanTagName, toCsv, toHtmlDocument, toJsonRows, toMarkdown, toXlsxTable, type PropertyValue, type QueryResult } from '@backsaide/core';
 import { BaseBusy, BaseFailure, type BaseRequest } from '../../app/bases.js';
 import { QueryBusy, parseSort, type QueryRequest } from '../../app/query.js';
@@ -124,7 +126,7 @@ export function v3Routes(): Route[] {
           presence: c.service.users.user(c.auth.userId)?.presence !== false,
           // 7.2: false when the browser has no idle sign-out for this person (their confirmed choice, allowed by the admin).
           autoAbmeldung: !c.service.users.idleExempt(c.auth.userId),
-          // 7.4.2: true when an admin granted the person 30 minutes instead of 5 (the page waits as long as the server).
+          // 7.4.2: true when an admin granted the person 30 minutes instead of 10 (the page waits as long as the server).
           abmeldungLang: c.service.users.longIdleGranted(c.auth.userId),
           // 8.0.0: which modules are on for this person; an admin also learns whether the start suggestion is open.
           modules: c.service.users.modulesFor(c.auth.userId),
@@ -213,6 +215,35 @@ export function v3Routes(): Route[] {
       run: async (c) => {
         await c.service.users.markNewsSeen(c.auth.userId);
         json(c.res, 200, { ok: true, current: c.service.users.news.current });
+      },
+    },
+    // 8.5.0: how the person's own devices (the app) can wake this server from standby. Not for Claude keys.
+    { method: 'GET', path: '/v3/me/server-wake', noClaude: true, run: async (c) => json(c.res, 200, { ...wakeInfo(), weckposten: (await c.service.weckposten.list()).posten }) },
+    // 8.5.0: Weckposten: the computers this server may wake for the person's devices on the way (admin).
+    { method: 'GET', path: '/v3/admin/wecken', admin: true, noClaude: true, run: async (c) => json(c.res, 200, { ...(await c.service.weckposten.list()), own: wakeInfo() }) },
+    {
+      method: 'PUT', path: '/v3/admin/wecken', admin: true, noClaude: true, browserOnly: true,
+      run: async (c) => {
+        const b = await readObject(c.req);
+        try {
+          json(c.res, 200, await c.service.weckposten.set(b.macs, b.posten));
+        } catch {
+          throw new HttpError(400, 'bad_request', { field: 'macs', message: 'Bitte MAC-Adressen wie aa:bb:cc:dd:ee:ff (höchstens 10) und als Weckposten nur eine https-Adresse ohne Pfad.' });
+        }
+      },
+    },
+    // 8.5.0: the Kontrollwort for Claude's identity check. The page learns only whether one is set, never the word.
+    {
+      method: 'GET', path: '/v3/me/kontrollwort', noClaude: true,
+      run: async (c) => json(c.res, 200, { set: (await c.service.kontrollwort(c.auth.userId)) !== null }),
+    },
+    {
+      method: 'PUT', path: '/v3/me/kontrollwort', noClaude: true, browserOnly: true,
+      run: async (c) => {
+        const word = (await readObject(c.req)).word;
+        if (word !== null && !isKontrollwort(word)) throw new HttpError(400, 'invalid_kontrollwort');
+        await c.service.setKontrollwort(c.auth.userId, word);
+        json(c.res, 200, { ok: true, set: word !== null });
       },
     },
     {
@@ -335,7 +366,7 @@ export function v3Routes(): Route[] {
       },
     },
     {
-      // 7.4.2: the person asks the server owner for 30 minutes instead of 5 (antrag true), or withdraws the request or
+      // 7.4.2: the person asks the server owner for 30 minutes instead of 10 (antrag true), or withdraws the request or
       // gives the granted time back (false). Only an admin can grant it (PUT /v3/admin/users/<id>/lange-abmeldung).
       method: 'PUT', path: '/v3/me/auto-abmeldung/lang', noClaude: true, browserOnly: true, device: 'touch',
       run: async (c) => {
@@ -382,6 +413,7 @@ export function v3Routes(): Route[] {
         }
         json(c.res, 200, {
           version: VERSION,
+          edition: EDITION,
           startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
           platform: `${process.platform} ${process.arch}`,
           node: process.version,
@@ -392,7 +424,7 @@ export function v3Routes(): Route[] {
           devices: c.service.devices.devices().length,
           claudeOn: c.service.ext.store.admin.claudeOn ?? 'pc',
           sessions: term.counts(),
-          rechner: term.rechner.all().map((r) => ({ person: names.get(r.userId) ?? 'unbekannt', name: r.name, version: r.version, since: r.since, running: r.running, max: r.max })),
+          rechner: term.rechner.all().map((r) => ({ person: names.get(r.userId) ?? 'unbekannt', name: r.name, version: r.version, ...(r.edition ? { edition: r.edition } : {}), since: r.since, running: r.running, max: r.max })),
         });
       },
     },

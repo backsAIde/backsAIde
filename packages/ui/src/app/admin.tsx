@@ -10,6 +10,7 @@ import { CopyButton } from './auth.js';
 import { AdminApplications, useApplicationCount } from './apply.js';
 import { SicherungPanel, ZustandPanel, takeAdminTab } from './zustand.js';
 import { fmtDate, locale, t, ts } from '../i18n.js';
+import { versionLabel } from '../version.js';
 
 /**
  * Users, devices, vaults and rights for admins and vault owners. Everything is decided by the server again
@@ -152,6 +153,8 @@ function MasterKeyPanel({ say }: { say: Say }) {
 /** 7.4: what the server operator sees first: is the server well, who is on it, which computers run Claude. */
 interface OverviewData {
   version: string;
+  /** 8.4.0: "ja" for backsAIde J/A (older servers send nothing). */
+  edition?: string;
   startedAt: string;
   platform: string;
   node: string;
@@ -162,7 +165,7 @@ interface OverviewData {
   devices: number;
   claudeOn: 'pc' | 'pc-only' | 'server';
   sessions: { server: number; pc: number };
-  rechner: { person: string; name: string; version: string; since: string; running: number; max: number }[];
+  rechner: { person: string; name: string; version: string; edition?: string; since: string; running: number; max: number }[];
 }
 
 const gb = (n: number): string => `${(n / 1024 ** 3).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`;
@@ -194,7 +197,7 @@ function ServerOverview({ onTab }: { onTab(t: AdminTab): void }) {
   return (
     <div class="overview">
       <div class="stat-grid">
-        <div class="stat"><span class="stat-label">{t('Version')}</span><span class="stat-value">{d.version}</span><span class="muted tiny">{t('läuft seit {s}', { s: since(d.startedAt) })} · {d.platform}</span></div>
+        <div class="stat"><span class="stat-label">{t('Version')}</span><span class="stat-value">{versionLabel(d.version, d.edition)}</span><span class="muted tiny">{t('läuft seit {s}', { s: since(d.startedAt) })} · {d.platform}</span></div>
         <div class={`stat ${diskLow ? 'warn' : ''}`}><span class="stat-label">{t('Speicherplatz frei')}</span><span class="stat-value">{d.disk ? gb(d.disk.free) : '–'}</span><span class="muted tiny">{d.disk ? `${t('von {n}', { n: gb(d.disk.total) })}${diskLow ? t(', wird knapp') : ''}` : t('nicht lesbar')}</span></div>
         <div class="stat"><span class="stat-label">{t('Arbeitsspeicher frei')}</span><span class="stat-value">{gb(d.memory.free)}</span><span class="muted tiny">{t('von {n}', { n: gb(d.memory.total) })}</span></div>
         <button class="stat" onClick={() => onTab('users')}><span class="stat-label">{t('Personen')}</span><span class="stat-value">{d.people}</span><span class="muted tiny">{t('höchstens {n}', { n: d.maxMembers })}</span></button>
@@ -206,7 +209,7 @@ function ServerOverview({ onTab }: { onTab(t: AdminTab): void }) {
       {d.rechner.length === 0 ? <p class="muted">{t('Gerade ist kein Rechner verbunden.')}</p> : (
         <ul class="plain list">
           {d.rechner.map((r) => (
-            <li key={`${r.person}:${r.name}:${r.since}`} class="rechner-row"><span class="dot on" aria-hidden="true" /> <strong>{r.name}</strong> {t('von {p} · seit {s} · {n} von {m} Sitzungen · Agent {v}', { p: r.person, s: since(r.since), n: r.running, m: r.max, v: r.version })}</li>
+            <li key={`${r.person}:${r.name}:${r.since}`} class="rechner-row"><span class="dot on" aria-hidden="true" /> <strong>{r.name}</strong> {t('von {p} · seit {s} · {n} von {m} Sitzungen · Agent {v}', { p: r.person, s: since(r.since), n: r.running, m: r.max, v: versionLabel(r.version, r.edition) })}</li>
           ))}
         </ul>
       )}
@@ -329,7 +332,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
               </select>
             )}
             {u.devices === 0 && !u.owner && <button onClick={() => void api<{ code: string; expiresAt: number }>('POST', `/v3/users/${u.id}/pairing`).then((r) => setCode({ name: u.name, ...r })).catch((x) => say(errText(x)))}>{t('Koppelcode')}</button>}
-            {/* 7.4.2: the person's request for 30 minutes instead of 5 before the idle sign-out; the admin decides. */}
+            {/* 7.4.2: the person's request for 30 minutes instead of 10 before the idle sign-out; the admin decides. */}
             {u.langeAbmeldung === 'beantragt' && <>
               <small data-long-idle-request><strong>{t('Antrag: 30 Minuten bis zur Abmeldung')}</strong></small>
               <button class="primary" data-long-idle-grant onClick={() => void api('PUT', `/v3/admin/users/${u.id}/lange-abmeldung`, { frei: true }).then(() => { say(t('{n}: 30 Minuten freigeschaltet.', { n: u.name })); load(); }).catch((x) => say(errText(x)))}>{t('Freischalten')}</button>
@@ -337,7 +340,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
             </>}
             {u.langeAbmeldung === 'frei' && <>
               <small class="muted" data-long-idle-granted>{t('30 Minuten bis zur Abmeldung')}</small>
-              <button data-long-idle-revoke onClick={() => void api('PUT', `/v3/admin/users/${u.id}/lange-abmeldung`, { frei: false }).then(() => { say(t('{n}: wieder 5 Minuten.', { n: u.name })); load(); }).catch((x) => say(errText(x)))}>{t('Zurücknehmen')}</button>
+              <button data-long-idle-revoke onClick={() => void api('PUT', `/v3/admin/users/${u.id}/lange-abmeldung`, { frei: false }).then(() => { say(t('{n}: wieder 10 Minuten.', { n: u.name })); load(); }).catch((x) => say(errText(x)))}>{t('Zurücknehmen')}</button>
             </>}
             {/* 8.3.0: only the owner opens the home network for a person's cockpit sessions (off by default). */}
             {isOwner && (

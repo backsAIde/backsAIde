@@ -21,19 +21,24 @@ final class Net {
      * installation proof (6.4, review 6.3b M1: lets the server move this device to another key without a new device).
      */
     static final class Cfg {
-        final String server, token, dev, pin, secret, proof;
+        /** 8.5.0: ausweis is the fingerprint of the server's identity ("" for a sign-in from before 8.5.0, see {@link Ausweis}). */
+        final String server, token, dev, pin, secret, proof, ausweis;
         Cfg(String server, String token, String dev, String pin, String secret) {
-            this(server, token, dev, pin, secret, "");
+            this(server, token, dev, pin, secret, "", "");
         }
         Cfg(String server, String token, String dev, String pin, String secret, String proof) {
+            this(server, token, dev, pin, secret, proof, "");
+        }
+        Cfg(String server, String token, String dev, String pin, String secret, String proof, String ausweis) {
             this.server = server.endsWith("/") ? server.substring(0, server.length() - 1) : server;
             this.token = token;
             this.dev = dev;
             this.pin = pin == null ? "" : pin;
             this.secret = secret == null ? "" : secret;
             this.proof = proof == null ? "" : proof;
+            this.ausweis = Ausweis.valid(ausweis) ? ausweis : "";
         }
-        Cfg withSecret(String s) { return new Cfg(server, token, dev, pin, s, proof); }
+        Cfg withSecret(String s) { return new Cfg(server, token, dev, pin, s, proof, ausweis); }
     }
 
     interface CfgSource { Cfg get(); }
@@ -55,11 +60,62 @@ final class Net {
 
     private final CfgSource cfg;
     private final SecretSink sink;
+    /** 8.5.0: wakes the server from standby when it does not answer (null in tests that do not need it). */
+    private final Wake wake;
+    /** 8.5.0 (review, finding 3): keeps the identity a sign-in from before 8.5.0 takes over. */
+    interface AusweisSink { void adopt(String fingerprint); }
+    private final AusweisSink adopt;
+    private volatile boolean adoptTried;
     volatile boolean online;
 
     Net(CfgSource cfg, SecretSink sink) {
+        this(cfg, sink, null);
+    }
+
+    Net(CfgSource cfg, SecretSink sink, Wake wake) {
+        this(cfg, sink, wake, null);
+    }
+
+    Net(CfgSource cfg, SecretSink sink, Wake wake, AusweisSink adopt) {
         this.cfg = cfg;
         this.sink = sink;
+        this.wake = wake;
+        this.adopt = adopt;
+    }
+
+    /**
+     * 8.5.0: a sign-in from before 8.5.0 has no identity yet. Once per run it is asked for (first contact, like the
+     * Rechner agent); a server before 8.5.0 stays as it was. Answers the configuration to use, or null for another server.
+     */
+    private Cfg adopted(Cfg c) {
+        if (!c.ausweis.isEmpty() || adopt == null || adoptTried) return c;
+        Ausweis.Result r = Ausweis.check(c.server, c.pin, "");
+        if (r.verdict == Ausweis.Verdict.UNREACHABLE) return c;
+        adoptTried = true;
+        if (r.verdict == Ausweis.Verdict.OTHER_SERVER) return null;
+        if (r.verdict != Ausweis.Verdict.OK) return c;
+        adopt.adopt(r.fingerprint);
+        return new Cfg(c.server, c.token, c.dev, c.pin, c.secret, c.proof, r.fingerprint);
+    }
+
+    /** 8.5.0: after a request: the server answered (learn once how to wake it) or not (wake it, maybe say it is off). */
+    private String afterFailure(Exception e) {
+        boolean off = !(e instanceof Ausweis.OtherServer) && !Pinning.isCertProblem(e) && wake != null && wake.offline(System.currentTimeMillis());
+        return off ? "{\"error\":\"offline\",\"off\":true}" : "{\"error\":\"offline\"}";
+    }
+
+    private void afterSuccess(Cfg c) {
+        if (wake == null || !wake.online()) return;
+        Thread t = new Thread(() -> {
+            try {
+                Resp r = send(c, "GET", "/v3/me/server-wake", null, null);
+                if (r.code == 200) wake.learn(r.body);
+            } catch (Exception e) {
+                // asked again on the next run
+            }
+        }, "bsa-wake-info");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**
@@ -94,14 +150,23 @@ final class Net {
         Cfg c = cfg.get();
         if (c == null) return new Resp(401, "{\"error\":\"unauthorized\"}");
         if (!allowed(method, path)) return new Resp(400, "{\"error\":\"bad_path\"}");
+        c = adopted(c);
+        if (c == null) return new Resp(Ausweis.OTHER_SERVER, "{\"error\":\"other_server\"}");
         try {
             Resp r = send(c, method, path, body == null || body.isEmpty() ? null : body.getBytes(StandardCharsets.UTF_8), sink);
             online = true;
+            afterSuccess(c);
             return r;
         } catch (Exception e) {
             online = false;
-            return new Resp(Pinning.isCertProblem(e) ? (c.pin.isEmpty() ? 495 : 496) : OFFLINE, "{\"error\":\"offline\"}");
+            return new Resp(failure(c, e), afterFailure(e));
         }
+    }
+
+    /** The status for a failed request: 498 another server (8.5.0), 495/496 certificate, 599 out of reach. */
+    static int failure(Cfg c, Exception e) {
+        if (e instanceof Ausweis.OtherServer) return Ausweis.OTHER_SERVER;
+        return Pinning.isCertProblem(e) ? (c.pin.isEmpty() ? 495 : 496) : OFFLINE;
     }
 
     /**
@@ -116,10 +181,11 @@ final class Net {
             String name = java.net.URLEncoder.encode(fileName == null ? "Datei" : fileName, "UTF-8").replace("+", "%20");
             Resp r = send(c, "PUT", path, bytes, sink, "application/octet-stream", name);
             online = true;
+            afterSuccess(c);
             return r;
         } catch (Exception e) {
             online = false;
-            return new Resp(Pinning.isCertProblem(e) ? (c.pin.isEmpty() ? 495 : 496) : OFFLINE, "{\"error\":\"offline\"}");
+            return new Resp(failure(c, e), afterFailure(e));
         }
     }
 
@@ -128,8 +194,23 @@ final class Net {
         return send(c, method, path, body, sink, "application/json", null);
     }
 
+    /**
+     * 8.5.0: with a known identity the request goes only to the TLS key the identity check saw ({@link Ausweis#ensure}).
+     * A changed key (renewal) makes one new check; another server throws {@link Ausweis.OtherServer} and gets nothing.
+     */
     static Resp send(Cfg c, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName) throws IOException {
-        HttpURLConnection h = Pinning.open(c.server + path, c.pin);
+        if (c.ausweis.isEmpty()) return sendTo(c, null, method, path, body, sink, contentType, fileName);
+        try {
+            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName);
+        } catch (IOException e) {
+            if (!Pinning.isKeyChanged(e)) throw e;
+            Ausweis.forget();
+            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName);
+        }
+    }
+
+    private static Resp sendTo(Cfg c, String guard, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName) throws IOException {
+        HttpURLConnection h = Pinning.open(c.server + path, c.pin, c.pin.isEmpty() ? guard : null, null);
         try {
             h.setConnectTimeout(10_000);
             h.setReadTimeout(30_000);
@@ -179,7 +260,12 @@ final class Net {
         }
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
+    static byte[] readAll(InputStream in) throws IOException {
+        return readAll(in, MAX_BODY);
+    }
+
+    /** Reads an answer up to {@code max} bytes (more is an error). */
+    static byte[] readAll(InputStream in, int max) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         if (in == null) return b.toByteArray();
         try (InputStream i = in) {
@@ -187,7 +273,7 @@ final class Net {
             int n;
             while ((n = i.read(buf)) > 0) {
                 b.write(buf, 0, n);
-                if (b.size() > MAX_BODY) throw new IOException("answer too large");
+                if (b.size() > max) throw new IOException("answer too large");
             }
         }
         return b.toByteArray();
@@ -205,7 +291,7 @@ final class Net {
             if (r.code == 400 && r.body.contains("bad_device") && r.body.contains("unproven")) return 497;
             return r.code == 401 && r.body.contains("totp_required") ? 460 : r.code;
         } catch (Exception e) {
-            return Pinning.isCertProblem(e) ? (c.pin.isEmpty() ? 495 : 496) : OFFLINE;
+            return failure(c, e);
         }
     }
 
@@ -227,7 +313,7 @@ final class Net {
             byte[] body = new JSONObject().put("code", code == null ? "" : code.trim()).toString().getBytes(StandardCharsets.UTF_8);
             return send(c, "POST", "/v2/mfa/verify", body, sink).code;
         } catch (Exception e) {
-            return Pinning.isCertProblem(e) ? (c.pin.isEmpty() ? 495 : 496) : OFFLINE;
+            return failure(c, e);
         }
     }
 }

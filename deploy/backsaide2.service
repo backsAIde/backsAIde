@@ -51,6 +51,9 @@ RemoveIPC=true
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# 8.3.1: a forbidden system call fails with EPERM instead of killing the server without a word (SIGSYS; 8.3.0 and
+# earlier died this way on every update through the page, because fs.copyFile calls fchown).
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

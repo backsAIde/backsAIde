@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { freshOwnerCode, login, serverNote, state, watchConsole } from './util.js';
 
 /**
- * 7.1 cockpit on the scale of Agentic OS: steering keys and Claude's own commands, a renamed tab that keeps its name
+ * 7.1 cockpit at full scale: steering keys and Claude's own commands, a renamed tab that keeps its name
  * after a reload, the log of sent commands (also as a note), today's briefing from its note, and the skill package.
  * The test server runs terminals unisolated (admin switch, tests only); the tabs are command lines, not Claude Code.
  */

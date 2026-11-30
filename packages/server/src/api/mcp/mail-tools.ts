@@ -1,6 +1,6 @@
-import { MAIL_PENDING_LIMIT, MAIL_PENDING_TEXT, parseFrontMatter } from '@backsaide/core';
-import { MAIL_BATCH, mailService, MailError } from '../../mail/service.js';
-import { mailToNote, outgoingOf } from '../rest/mail.js';
+import { MAIL_PENDING_LIMIT, MAIL_PENDING_TEXT, parseFrontMatter, type MailAttachmentRef } from '@backsaide/core';
+import { MAIL_BATCH, MAIL_PART_BYTES, loadAll, mailService, MailError, splitAttachments, type LazyFile } from '../../mail/service.js';
+import { mailToNote, outgoingOf, resolveAttachments } from '../rest/mail.js';
 import { HttpError } from '../rest/util.js';
 import { newId } from '../../users/directory.js';
 import { VaultError } from '../../vault/vault.js';
@@ -99,7 +99,35 @@ const outgoingSchema = {
   subject: str('Subject'),
   text: str('Text'),
   inReplyTo: str('Message-ID of the mail this answers (optional, from mail_lesen)'),
+  attachments: {
+    type: 'array',
+    description: 'Attachments from the notes (optional): attachments of a vault this connection may read, as list_attachments shows them (hash, and vault name or id). At most 14 MB per mail; more is spread over several mails. A larger single file cannot be attached here: tell the person to send it from backsAIde, which offers a download link.',
+    items: { type: 'object', properties: { hash: str('Attachment hash (64 hex characters)'), vault: str('Vault name or id (optional; default: your personal vault)'), }, required: ['hash'] },
+  },
 };
+
+/**
+ * 8.5.0: Claude's attachment references, checked with this connection's own rights (a Claude key reads only what its
+ * rules allow), with the bytes.
+ */
+async function claudeAttachments(service: Service, ctx: ToolCtx, account: string, x: unknown): Promise<{ refs: MailAttachmentRef[]; files: LazyFile[] }> {
+  if (x === undefined || x === null) return { refs: [], files: [] };
+  if (!Array.isArray(x) || x.length > 30) throw new VaultError('attachments: a list of at most 30 attachments.');
+  const refs: MailAttachmentRef[] = [];
+  for (const a of x) {
+    const o = (typeof a === 'object' && a !== null ? a : {}) as Record<string, unknown>;
+    if (typeof o.hash !== 'string' || !/^[0-9a-f]{64}$/.test(o.hash)) throw new VaultError('attachments: each needs a hash (64 hex characters) from list_attachments.');
+    const name = typeof o.vault === 'string' && o.vault !== '' ? o.vault : undefined;
+    const v = service.vaults.find(ctx.who, name);
+    if (!v) throw new VaultError(name ? `No vault "${name}" for this connection. Call list_vaults.` : 'This connection sees no vault.');
+    // Security review 8.5.0 (finding 5): the file's own name, never one Claude chose (a scan could pass as "Rechnung.pdf").
+    refs.push({ vault: v.id, hash: o.hash, name: '' });
+  }
+  const files = await mailCall(() => resolveAttachments(service, ctx.who, account, refs.map((r) => ({ kind: 'vault' as const, ...r }))));
+  const { tooBig } = splitAttachments(files);
+  if (tooBig.length) throw new VaultError(`Too large for a mail (more than ${MAIL_PART_BYTES / 1024 / 1024} MB): ${tooBig.map((f) => f.filename).join(', ')}. Tell the person to send it from backsAIde, which offers a download link.`);
+  return { refs, files };
+}
 
 export const MAIL_TOOLS: Tool[] = [
   {
@@ -237,7 +265,8 @@ export const MAIL_TOOLS: Tool[] = [
     async run(service, a, ctx) {
       const acc = accountFor(service, ctx, a.account);
       const m = await outgoingArgs(a);
-      const folder = await mailCall(() => mailService(service).saveDraft(ctx.who.userId, acc, m));
+      const { files } = await claudeAttachments(service, ctx, acc, a.attachments);
+      const folder = await mailCall(async () => mailService(service).saveDraft(ctx.who.userId, acc, { ...m, attachments: await loadAll(files) }));
       return `Draft saved in "${folder}". It was not sent.`;
     },
   },
@@ -249,16 +278,18 @@ export const MAIL_TOOLS: Tool[] = [
     async run(service, a, ctx) {
       const acc = accountFor(service, ctx, a.account);
       const m = await outgoingArgs(a);
+      const { refs, files } = await claudeAttachments(service, ctx, acc, a.attachments);
       const account = service.users.mailAccount(ctx.who.userId, acc);
       // Review 8.2.0 M1: a hidden copy would be seen nowhere afterwards (not in "Gesendet"); it goes only through the
       // person's confirmation, where the page shows it.
       // Counter-check M1: the hourly limit counts mails, so a direct send also has few recipients.
-      if (account?.claudeSend === true && m.bcc.length === 0 && m.to.length + m.cc.length <= CLAUDE_DIRECT_RECIPIENTS) {
-        await mailCall(() => mailService(service).send(ctx.who.userId, acc, m, true));
-        return `Sent from ${account.address} to ${[...m.to, ...m.cc, ...m.bcc].join(', ')}.`;
+      // Review 8.5.0 (finding 5): a mail with attachments always waits for the person's click.
+      if (account?.claudeSend === true && refs.length === 0 && m.bcc.length === 0 && m.to.length + m.cc.length <= CLAUDE_DIRECT_RECIPIENTS) {
+        const n = await mailCall(() => mailService(service).sendParts(ctx.who.userId, acc, m, files, true));
+        return `Sent from ${account.address} to ${[...m.to, ...m.cc, ...m.bcc].join(', ')}${n > 1 ? ` in ${n} mails (attachments spread)` : ''}.`;
       }
       if (m.text.length > MAIL_PENDING_TEXT) throw new VaultError(`The text is too long to wait for confirmation (at most ${MAIL_PENDING_TEXT} characters). Leave a draft with mail_entwurf instead.`);
-      const ok = await service.users.addMailPending(ctx.who.userId, { id: newId(), account: acc, createdAt: new Date().toISOString(), ...m });
+      const ok = await service.users.addMailPending(ctx.who.userId, { id: newId(), account: acc, createdAt: new Date().toISOString(), to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, text: m.text, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo } : {}), ...(m.references?.length ? { references: m.references } : {}), ...(refs.length ? { attachments: refs } : {}) });
       if (!ok) throw new VaultError(`Already ${MAIL_PENDING_LIMIT} mails are waiting for the person's confirmation. The person sends or drops them in backsAIde (E-Mail, "Von Claude vorbereitet") first.`);
       return `Not sent yet${account?.claudeSend === true ? ` (a hidden copy, bcc, or more than ${CLAUDE_DIRECT_RECIPIENTS} recipients always need the person's confirmation)` : ''}:the mail waits in backsAIde (E-Mail, "Von Claude vorbereitet") until the person checks it and clicks "Senden". Tell the person.`;
     },

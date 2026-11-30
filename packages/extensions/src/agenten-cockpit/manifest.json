@@ -10,6 +10,7 @@
   "contributes": {
     "views": [{ "id": "cockpit", "title": "Agenten-Cockpit", "location": "tab" }],
     "settings": [
+      { "key": "oberflaeche", "type": "choice", "label": "Oberfläche", "options": ["Cockpit", "Agentic OS", "Jarvis"], "default": "Cockpit" },
       { "key": "schrift", "type": "number", "label": "Schriftgröße im Terminal", "default": 14, "min": 10, "max": 28 },
       { "key": "farben", "type": "choice", "label": "Farben des Terminals", "options": ["Dunkel", "Hell", "Kontrast", "Nacht"], "default": "Dunkel" },
       { "key": "start", "type": "choice", "label": "Beim Öffnen starten", "options": ["Claude Code", "Terminal", "Nichts"], "default": "Claude Code" },

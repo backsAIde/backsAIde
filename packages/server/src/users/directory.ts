@@ -48,7 +48,7 @@ export interface User {
    */
   autoAbmeldung?: false;
   /**
-   * 7.4.2: a longer idle limit for this person's browser sessions (30 minutes instead of 5). The person asks for it
+   * 7.4.2: a longer idle limit for this person's browser sessions (30 minutes instead of 10). The person asks for it
    * (`beantragt`), only an admin grants it (`frei`). Missing: the normal limit.
    */
   langeAbmeldung?: 'beantragt' | 'frei';

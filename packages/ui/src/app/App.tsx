@@ -3,7 +3,7 @@ import { endSession, takeIdleFlag } from '../session-end.js';
 import { LICENSE_ID, noteName, sourceUrlFor, type ModuleId } from '@backsaide/core';
 import { mod, setModules } from './modules.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ApiError, api, nativeBridge, onSessionIdle, onSessionLost } from '../api.js';
+import { ApiError, OTHER_SERVER_EVENT, SERVER_BACK_EVENT, SERVER_OFF_EVENT, api, nativeBridge, onSessionIdle, onSessionLost } from '../api.js';
 import { Confirm, when, type Say } from '../common.js';
 import { fmtDate, setLang, t, tl, ts } from '../i18n.js';
 import { readSettings, writeSettings, type UserSettings } from '../settings-model.js';
@@ -21,8 +21,10 @@ import { Workspace, useWorkspace } from '../workspace/state.js';
 import { WorkspaceView } from '../workspace/Workspace.js';
 import { KeysView, MfaRequired, ReserveMode } from './account.js';
 import { AdminView } from './admin.js';
-import { Login } from './auth.js';
+import { Login, OTHER_SERVER_TEXT } from './auth.js';
 import { BrandMark, branded } from './brand.js';
+// 8.4.0: agent-mark.standard.tsx in the standard edition (no agent mark), see scripts/edition.mjs.
+import { BrandGroup } from './agent-mark.js';
 import { AgentButton, useRechner } from './agent-button.js';
 import { AboutView, BACKUP_CHANGED, LegalText, LegalView, OperatorSetup, answerBackupOffer, offerText } from './about.js';
 import { requestAdminTab, zustandBannerChecks, zustandBannerText, type Report } from './zustand.js';
@@ -50,7 +52,7 @@ interface Me {
   vaults: VaultInfo[];
   /** 7.2: false when the browser has no idle sign-out for this person (decided by the server). */
   autoAbmeldung?: boolean;
-  /** 7.4.2: true when an admin granted the person 30 minutes instead of 5 (decided by the server). */
+  /** 7.4.2: true when an admin granted the person 30 minutes instead of 10 (decided by the server). */
   abmeldungLang?: boolean;
   /** 8.0.0: the modules on for the person; `modulesPending` for an admin while a fresh server waits for a start suggestion. */
   modules?: Partial<Record<ModuleId, boolean>>;
@@ -164,6 +166,23 @@ export function App() {
   const [keysTab, setKeysTab] = useState<KeysTab>('devices');
   const [legalDoc, setLegalDoc] = useState<LegalDoc>('impressum');
   const [banner, setBanner] = useState<string | null>(null);
+  // 8.5.0: the app refused the server (Server-Ausweis); stays until the page is reloaded.
+  const [otherServer, setOtherServer] = useState(false);
+  // 8.5.0: woken and still away: probably off.
+  const [serverOff, setServerOff] = useState(false);
+  useEffect(() => {
+    const on = (): void => setOtherServer(true);
+    const off = (): void => setServerOff(true);
+    const back = (): void => setServerOff(false);
+    window.addEventListener(OTHER_SERVER_EVENT, on);
+    window.addEventListener(SERVER_OFF_EVENT, off);
+    window.addEventListener(SERVER_BACK_EVENT, back);
+    return () => {
+      window.removeEventListener(OTHER_SERVER_EVENT, on);
+      window.removeEventListener(SERVER_OFF_EVENT, off);
+      window.removeEventListener(SERVER_BACK_EVENT, back);
+    };
+  }, []);
   const [idleOut, setIdleOut] = useState(takeIdleFlag);
   const [operator, setOperator] = useState<{ configured: boolean; operator: Operator | null } | null>(null);
   const [reconfirm, setReconfirm] = useState(false);
@@ -327,7 +346,7 @@ export function App() {
     void loadUnseenNews().then((n) => { if (n.length) setNews(n); });
   }, [phase, mfaOk, solo]);
 
-  // Browser only: the idle sign-out (7.2: idle.tsx, 5 minutes, 30 with a connected Claude Code terminal, warning first).
+  // Browser only: the idle sign-out (7.2: idle.tsx, 10 minutes (8.4.1), 30 with a connected Claude Code terminal, warning first).
   useEffect(() => {
     onSessionIdle(() => endSession({ minutes: null, terminals: TermLink.anyOpen() }));
     onSessionLost(phase === 'app' && !native ? () => endSession(false) : null);
@@ -510,7 +529,8 @@ export function App() {
   // so the middle reaches the top; elsewhere in the top bar. 7.4.5 (owner): the logo is back at the top, in the middle of
   // the top bar; 7.5.0 (owner): where the tab bar holds the menu, the logo has its own slim row above, in the middle.
   const inTabBar = page === 'notes' && ws !== null && !wsNarrow;
-  const brand = <BrandMark onHome={() => setPage('notes')} />;
+  // 8.4.0: while the Agenten-Cockpit shows a J/A surface, the agent's mark stands next to the logo.
+  const brand = <BrandGroup><BrandMark onHome={() => setPage('notes')} /></BrandGroup>;
   const topLeft = (
         <>
         <div class="top-left">
@@ -559,6 +579,8 @@ export function App() {
       )}
       <div class="banners">
         {/* 7.4.4: only the × closes the message, so its text can be selected and copied. */}
+        {otherServer && <div class="banner warn" role="alert"><span>{t(OTHER_SERVER_TEXT)}</span></div>}
+        {serverOff && !otherServer && <div class="banner warn" role="alert"><span>{t('Dein Server antwortet nicht, auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz. Deine Änderungen bleiben auf dem Handy und gehen raus, sobald er wieder da ist.')}</span></div>}
         {banner && <div class="banner say" role="status"><span>{banner}</span><button class="icon" aria-label={t('Meldung schließen')} onClick={() => setBanner(null)}>×</button></div>}
         {reserve?.usedAt && (
           <div class="banner warn" role="alert">

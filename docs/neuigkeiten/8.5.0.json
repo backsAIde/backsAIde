@@ -1,0 +1,26 @@
+{
+  "version": "8.5.0",
+  "date": "2026-11-30",
+  "kind": [
+    "security",
+    "features"
+  ],
+  "de": [
+    "Server-Ausweis: Die App und der Rechner-Agent prüfen vor jedem Senden, dass wirklich dein Server antwortet. Antwortet unter deiner Adresse ein anderer (etwa in einem fremden WLAN), geht nichts raus, weder Schlüssel noch Notizen, und du siehst eine rote Warnung. Ausweis: Menü › Über.",
+    "Kontrollwort für Claude: Unter Menü › Über legst du ein Kontrollwort fest und gibst es Claude in seinen Anweisungen. Claude prüft damit zu Beginn jeder Sitzung, dass es mit deinem Server spricht.",
+    "Selbstüberwachung: Der Server schaut in den öffentlichen Zertifikatslisten nach, ob jemand ein Zertifikat für seine Adresse bekommen hat. Ein fremdes meldet er unter Verwaltung › Zustand und über den Alarm.",
+    "E-Mail: Anhänge senden. Dateien vom Gerät oder aus deinen Notizen anhängen, beim Weiterleiten gehen die Anhänge mit. Mehr als 14 MB verteilt backsAIde auf mehrere Mails, jede Datei bleibt ganz. Eine einzelne größere Datei geht nach Rückfrage als Download-Link mit (7 Tage, jederzeit sperrbar).",
+    "Claude kann vorbereiteten Mails Anhänge aus deinen Notizen beilegen. Gesendet wird weiter erst nach deinem Klick.",
+    "Aufwecken: Schläft dein Server (Windows-PC, Mac, NAS), wecken ihn der Rechner-Agent und die App im Heimnetz von selbst. Antwortet er auch dann nicht, kommt eine Warnung. Unterwegs hilft ein Weckposten (ein zweites backsAIde-Gerät, das immer läuft) oder der Router.",
+    "Agenten-Cockpit: Eine Claude-Sitzung auf deinem PC übersteht jetzt einen Verbindungsabriss von bis zu 10 Minuten (vorher 2). Bitte den Rechner-Agenten auf 8.5.0 bringen."
+  ],
+  "en": [
+    "Server identity: before they send anything, the app and the Rechner agent check that your server really answers. If another one answers at your address (say in a foreign Wi-Fi), nothing goes out, neither key nor notes, and you see a red warning. Identity: Menu › About.",
+    "Check word for Claude: under Menu › About you set a check word and give it to Claude in its instructions. With it Claude checks at the start of every session that it talks to your server.",
+    "Self-monitoring: the server looks in the public certificate logs whether somebody got a certificate for its address. A foreign one is reported under Administration › Health and by the alarm.",
+    "E-mail: send attachments. Attach files from the device or from your notes; forwarding keeps the attachments. More than 14 MB is spread over several mails, every file whole. A single larger file goes as a download link after asking you (7 days, revocable at any time).",
+    "Claude can add attachments from your notes to prepared mails. They are still sent only on your click.",
+    "Waking: when your server sleeps (Windows PC, Mac, NAS), the Rechner agent and the app wake it in the home network. If it still does not answer, you get a warning. On the way a wake station (a second backsAIde device that always runs) or the router helps.",
+    "Agent cockpit: a Claude session on your PC now survives a lost connection of up to 10 minutes (before: 2). Please bring the Rechner agent to 8.5.0."
+  ]
+}

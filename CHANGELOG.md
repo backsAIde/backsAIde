@@ -8,6 +8,163 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [8.5.0] – 30.11.2026
+
+Wünsche des Inhabers vom 30.11.2026. Details, Sicherheitsprüfung und Grenzen: `docs/versionen/8.5.0.md`.
+Enthält alle Änderungen von 8.4.0 bis 8.4.2 (sie wurden nicht einzeln veröffentlicht).
+
+### Neu: Server-Ausweis (Sicherheit)
+- Jeder Server hat einen eigenen Ausweis-Schlüssel (ECDSA P-256), der ihn nie verlässt. Die verschlüsselte Kopie
+  (`ausweis.bin`) ist in der Sicherung und im Schlüsseltausch, die Klartextkopie (`ausweis.key`, 600) lässt den
+  gesperrten Server nach einem Neustart antworten. `GET /v2/ausweis?nonce=` unterschreibt eine Zufallszahl.
+- **Android-App:** prüft den Ausweis vor Kopplung, Anmeldung und jeder Anfrage mit Schlüssel. Danach geht jede
+  Anfrage nur an genau den TLS-Schlüssel, den der Server bei der Prüfung zeigte; eine Erneuerung des Zertifikats wird
+  neu geprüft. Antwortet ein anderer Server: nichts wird gesendet, rote Warnung (Status 498). Der QR-Code bringt den
+  Ausweis vom PC mit; Anmeldungen von vor 8.5.0 übernehmen ihn beim ersten Kontakt.
+- **Rechner-Agent:** dasselbe vor Kopplung, Verbindung, `status` und `trennen`; der Koppel-Text trägt
+  `ausweis:<Fingerabdruck>`.
+- **Claude:** Kontrollwort unter Menü › Über (verschlüsselt in den eigenen Einstellungen, die Seite sieht es nie) und
+  das Werkzeug `server_ausweis`; Claude vergleicht zu Beginn der Sitzung mit seinen eigenen Anweisungen.
+- **Selbstüberwachung:** neuer Check „Fremde Zertifikate“ (Zertifikats-Transparenz über crt.sh, alle 12 Stunden;
+  nach außen geht nur der Domainname). Ein Zertifikat für die eigene Adresse, das der Server nie gezeigt hat, ist rot
+  und löst den Alarm aus.
+
+### Neu: Anhänge beim Mail-Versand
+- Dateien vom Gerät (als verschlüsselter Anhang im Tresor, Ordner „Mail-Anhänge“) oder aus den Notizen anhängen;
+  Weiterleiten nimmt die Anhänge mit; Claude kann vorbereiteten Mails Anhänge aus den Notizen beilegen.
+- Höchstens 14 MB Anhänge je Mail (Anbieter zählen die kodierte Mail; 20 MB wären bei Outlook.com, iCloud, web.de und
+  GMX zu viel). Mehr geht automatisch in mehreren Mails („Teil 1 von N“), jede Datei ganz.
+- Eine einzelne größere Datei geht nach Rückfrage als Download-Link mit: 256 Bit Zufall, gespeichert nur als
+  Prüfsumme, 7 Tage (höchstens 30), sperrbar unter „Download-Links“, nur als Download ausgeliefert.
+- nodemailer ohne Datei- und Adresszugriff; Dateinamen ohne Pfad und Steuerzeichen.
+
+### Neu: Aufwecken aus dem Standby
+- Der Rechner-Agent und die App wecken einen schlafenden Server (Windows, Mac, NAS) im Heimnetz per Wake-on-LAN und
+  warnen nach 90 Sekunden: „vermutlich ganz aus oder ohne Netz“. Ein Pi schläft nie und wird nicht geweckt.
+- Weckposten: ein immer laufendes backsAIde-Gerät weckt eingetragene Rechner für Geräte unterwegs. Verwaltung ›
+  Zustand: Weck-Adressen, Weckposten, und unter Windows, ob die Netzwerkkarte das Wecken erlaubt.
+
+### Behoben
+- **Agenten-Cockpit:** Eine Claude-Sitzung auf dem PC übersteht einen Verbindungsabriss von bis zu 10 Minuten (vorher
+  2). Das Protokoll des Rechner-Agenten hat Datum und Uhrzeit.
+- Einrichtung: Der Text neben „öffentlich als Impressum zeigen“ zerfiel in Spalten.
+- Rechner-Agent: Änderungen an `rechner.json` laufen nacheinander und atomar (vorher konnte ein Leser eine halbe Datei
+  sehen).
+
+### Sicherheitsprüfung mit unabhängiger Gegenkontrolle (vor der Veröffentlichung behoben)
+- **Hoch:** Ein fremder Server konnte die Ausweis-Frage an den echten Server weiterreichen. Jetzt unterschreibt der
+  Ausweis auch den TLS-Schlüssel, den das Gerät sieht, und der Server nur für eigene Schlüssel (`/v2/ausweis?tls=`,
+  Nachricht v2). App und Agent reden danach nur mit genau diesem Schlüssel. Hinter einem Proxy fragt der Server ihn
+  direkt (127.0.0.1, der vertraute Proxy des NAS oder `BSA_TLS_PROBE`) oder liest `BSA_TLS_CERT_PUBLIC`; geht beides
+  nicht, warnt Verwaltung › Zustand. Test mit echtem Weiterleiter (ohne die Bindung rot).
+- Zertifikats-Transparenz zählt nur Zertifikate aus eigenen Dateien, nie, was unter der Adresse antwortete.
+- Download-Links: höchstens zwei Downloads gleichzeitig, nur über https, nur solange die Person die Datei lesen darf;
+  beim Entfernen einer Person enden ihre Links.
+- Claude kann Anhänge nicht umbenennen; Mails mit Anhängen warten immer auf den Klick; die Seite zeigt echte Namen und
+  Größen.
+- Nach einer Wiederherstellung wird `ausweis.key` beim ersten Entsperren neu geschrieben.
+- Das Kontrollwort bekommen nur Claude-Verbindungen, die den ganzen persönlichen Tresor lesen dürfen.
+- Weckposten antwortet, bevor er sendet; Weckpakete nur in Netzen, in denen der Server schon geantwortet hat.
+- Begrenzer verwerfen bei Überlast die ältesten Absender ohne Durchlauf je Anfrage.
+- Zweite unabhängige Prüfung: Der Rechner-Agent hält nur noch einen TLS-Schlüssel fest, für den eine
+  Zertifizierungsstelle bürgt oder der dem Fingerabdruck aus dem Koppel-Text entspricht (vorher konnte ein Weiterleiter
+  mit selbst gemachtem Zertifikat beim ersten Kontakt oder vor einem ungebundenen Server den Koppelcode bekommen; zwei
+  Funde hoch, nachgestellt und behoben). Einmal gebunden, keine ungebundene Antwort mehr; 409/404 halten den Agenten
+  nicht mehr an; Anhänge über eine Mail werden vor dem Laden abgelehnt.
+
+### Wichtig
+- Rechner-Agent auf 8.5.0 bringen (Ausweis-Prüfung, Aufwecken, längere Wartezeit).
+- Für die Prüfung durch Claude das Kontrollwort festlegen und den angezeigten Text in die Anweisungen von Claude
+  übernehmen. Ohne diese Regel in den eigenen Anweisungen prüft Claude nicht.
+- Grenze: Im Browser kann sich backsAIde nicht selbst prüfen; unterwegs die App nehmen.
+
+## [8.4.2] – 29.11.2026
+
+Gefunden beim Echttest von 8.4.1 auf dem Linux-Testserver. Details: `docs/versionen/8.4.2.md`.
+
+### Behoben
+- **Rechner-Agent beendete sich unbemerkt**, wenn der Server neu startete (etwa für ein Update) und gerade keine
+  Claude-Sitzung lief: Der Zeitgeber für den nächsten Verbindungsversuch hielt Node nicht am Leben (`unref`). Jetzt
+  bleibt der Agent und verbindet sich wieder. Test `rechner-bleibt-8.4.2` (echter Prozess; mit dem alten Code rot).
+- **Falsche Meldung „Die Verbindung von Claude zu deinen Notizen ließ sich nicht einrichten“**, wenn der
+  Rechner-Agent weg und Claude Code auf dem Server nicht installiert ist. Der Server versucht es dann nicht mehr auf
+  sich selbst, sondern antwortet `claude_nowhere`; das Cockpit sagt genau das und was zu tun ist. Die Projektliste
+  meldet in dem Fall „Claude kann nirgends starten“. Test `claude-nirgends-8.4.2`.
+
+### Dokumentation
+- Anleitung, Agenten-Anleitung und Handbuch-Quelle: Tipp, KI-Helfern die Regel mitzugeben, bei Updates oder Änderungen
+  einer Software nie vorhandene Notizen von backsAIde, Obsidian oder anderen Second-Brain-Programmen anzufassen.
+
+### Quelltext
+
+- Der öffentliche Quelltext ist genau der der Standard-Fassung; die erzeugten Dateien (Oberfläche, Hinweise, Lizenztexte, App) werden darin neu gebaut. Lizenzhinweise im Programm nennen nur, was es enthält.
+
+## [8.4.1] – 29.11.2026
+
+Fehlerbehebungen aus dem ersten Echttest von 8.4.0 auf einem Linux-Testserver hinter nginx. Details:
+`docs/versionen/8.4.1.md`.
+
+### Geändert
+- **Abmeldung im Browser nach 10 statt 5 Minuten** ohne Eingabe (Wunsch des Inhabers). Der Server wartet 12 Minuten,
+  damit er nie vor der Seite abläuft. Texte in Oberfläche, Anleitung, Datenschutzhinweis und Handbuch-Quellen
+  angepasst; Test `idle-zeiten-8.4.1` prüft beide Werte und die Texte.
+
+
+### Behoben
+- Startvorschläge der Einrichtung waren Ovale (alle Schaltflächen sind seit 7.4.2 Pillen); der Text lief in den
+  gekrümmten Rand. Jetzt Karten mit 14 px Eckenradius und mehr Innenabstand.
+
+- Agenten-Cockpit: klare Texte für einen abgelehnten Authenticator-Code (`code_invalid`, `too_many_attempts`, `code_required`).
+- `rechner koppeln https://<Adresse> --pin <Pin>` scheiterte bei einem Zertifikat von Let's Encrypt („unable to get
+  local issuer certificate“). Die Vertrauensliste enthält jetzt die gesendete Kette und die öffentlichen Wurzeln; der
+  Pin bindet die Verbindung weiter an genau einen Schlüssel.
+- `install-agenten-cockpit.sh --update`: Der Hinweis „Claude Code nicht gefunden“ sagt jetzt, dass er nur gilt, wenn
+  Claude auf dem Server selbst laufen soll.
+
+### Geprüft, kein Fehler im Server
+- „Geister-Sitzungen“: Eine auf dem PC beendete Claude-Sitzung trägt der Server sofort aus, auch wenn sie endete,
+  während die Verbindung weg war (neuer Test `rechner-ende-8.4.1`, echter Prozessabbruch im Browser-Test).
+
+## [8.4.0] – 29.11.2026
+
+### Neu
+
+- **Schalter für die Fassung beim Bau** (`BACKSAIDE_EDITION`, `scripts/edition.mjs`); der öffentliche Quelltext ist die Standard-Fassung. Feld `edition` in `/v2/health`.
+- **Update bleibt in seiner Fassung:** Die Fassung ist im Manifest signiert (`sig3`), eine andere wird nie installiert. Die Release-Dateien behalten die Namen, nach denen 8.3.x fragt.
+
+### Behoben
+- Cockpit auf Servern ohne Agenten-Ordner („Claude nur am PC“): Hinweis statt 503-Fehlern.
+- Sicherheitsprüfung 8.4.0: N1 (Sitzungsgrenze bei parallelen Starts).
+
+### Rechtliches
+
+- `LEGAL_TEXT_VERSION` 2026-11-29.
+
+### Wichtig
+- Pi und Linux: einmal `sudo backsaide-systemteile` (neuer Helfer, führt `install-agenten-cockpit.sh --update` aus).
+
+
+## [8.3.1] – 28.11.2026
+
+### Behoben
+- **Update über die Oberfläche auf Pi und Linux:** „Jetzt installieren“ brach lautlos ab. Die Rückfall-Kopie des alten
+  Programms entstand mit `fs.copyFile`, das `fchown` aufruft; die Dienstdateien verbieten `@chown`, und der Kernel
+  beendete den Prozess sofort (SIGSYS). Kopiert wird jetzt durch Lesen und Schreiben (`plaincopy.ts`, auch in Sicherung
+  und Datenbank-Ausweichweg). Nachgewiesen auf dem Pi unter der echten Härtung: alter Code getötet, neuer installiert.
+- Dienstdateien: `SystemCallErrorNumber=EPERM`, ein verbotener Systemaufruf meldet einen Fehler statt den Server zu
+  beenden.
+
+### Neu
+- Zwei-Faktor-Code: Der Cursor springt in das Code-Feld, sobald der Code verlangt wird (Anmeldung nach dem Schlüssel
+  und nach einem falschen Code, der falsche Code ist dann markiert), ebenso beim Verbinden von Claude und beim Einschalten
+  der Zwei-Faktor-Anmeldung. Browser-Test `packages/ui/e2e/v-8.3.1.spec.ts`.
+- Test-Schalter `BSA_AUTO_UPDATE_TEST=1` (nur Testserver): automatisches Update mit 5 Minuten Wartezeit, zu jeder
+  Uhrzeit. Ohne ihn bleibt es bei 48 Stunden und 3 bis 5 Uhr.
+
+### Wichtig
+- Server mit 8.2.x oder 8.3.0 auf Pi oder Linux brauchen einmal die Zusatzeinstellung aus `docs/versionen/8.3.1.md`
+  (oder den Installer), danach klappt das Update über die Oberfläche.
+
 ## [8.3.0] – 28.11.2026
 
 ### Neu

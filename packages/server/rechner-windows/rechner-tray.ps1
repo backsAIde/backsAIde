@@ -113,14 +113,15 @@ function Confirm-Box([string]$text) {
   [System.Windows.Forms.MessageBox]::Show($text, $title, 'YesNo', 'Question') -eq 'Yes'
 }
 
-# The pairing text from backsAIde: "backsAIde-Rechner <address> <code> [<fingerprint>]". Returns $null when anything
+# The pairing text from backsAIde: "backsAIde-Rechner <address> <code> [<fingerprint>] [ausweis:<identity>]" (the
+# identity since 8.5.0). Returns $null when anything
 # looks wrong. The address is reduced to scheme://host[:port]: no user part before "@" (a host could hide behind it),
 # no path, query or fragment, https only (http only on this computer, for tests).
 function ConvertFrom-PairText([string]$text) {
   if (-not $text) { return $null }
   if ($text -match '[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]') { return $null }
   $parts = @($text.Trim() -split '\s+')
-  if ($parts.Count -lt 3 -or $parts.Count -gt 4 -or $parts[0] -ne 'backsAIde-Rechner') { return $null }
+  if ($parts.Count -lt 3 -or $parts.Count -gt 5 -or $parts[0] -ne 'backsAIde-Rechner') { return $null }
   $u = $null
   if (-not [Uri]::TryCreate($parts[1], [UriKind]::Absolute, [ref]$u)) { return $null }
   $local = $u.Host -eq 'localhost' -or $u.Host -eq '127.0.0.1' -or $u.Host -eq '[::1]'
@@ -128,14 +129,19 @@ function ConvertFrom-PairText([string]$text) {
   if ($u.UserInfo -or $u.AbsolutePath -ne '/' -or $u.Query -or $u.Fragment -or $parts[1] -match '[\@]') { return $null }
   $code = $parts[2]
   if ($code -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{3,19}$') { return $null }
-  $pin = if ($parts.Count -eq 4) { $parts[3] } else { '' }
-  if ($pin -and $pin -notmatch '^[A-Za-z0-9_-]{43}$') { return $null }
-  return @{ url = "$($u.Scheme)://$($u.Authority)"; host = $u.Authority; code = $code; pin = $pin; text = $text.Trim() }
+  $pin = ''; $ausweis = ''
+  foreach ($w in @($parts | Select-Object -Skip 3)) {
+    if ($w -match '^ausweis:([A-Za-z0-9_-]{43})$') { if ($ausweis) { return $null }; $ausweis = $Matches[1] }
+    elseif ($w -match '^[A-Za-z0-9_-]{43}$') { if ($pin) { return $null }; $pin = $w }
+    else { return $null }
+  }
+  return @{ url = "$($u.Scheme)://$($u.Authority)"; host = $u.Authority; code = $code; pin = $pin; ausweis = $ausweis; text = $text.Trim() }
 }
 
 function Invoke-Pair($p, [bool]$allowBash = $false) {
   $a = @('rechner', 'koppeln', $p.url, $p.code)
   if ($p.pin) { $a += @('--pin', $p.pin) }
+  if ($p.ausweis) { $a += @('--ausweis', $p.ausweis) }
   # 8.2 (security review 8.2, D3): Bash (commands on this PC) stays blocked for Claude unless allowed here.
   if ($allowBash) { $a += @('--erlauben', 'Bash') }
   $r = Invoke-Node $a
@@ -283,9 +289,14 @@ $timer.add_Tick({
   if ($alive) {
     $tray.Icon = $iconOn
     $tray.Text = 'backsAIde Rechner: läuft'
-    $itemStatus.Text = (Get-LastStatus)
+    $st = Get-LastStatus
+    $itemStatus.Text = $st
     $itemStop.Enabled = $true
     $script:fails = 0
+    # 8.5.0: the agent woke the server and it still does not answer: say it once (until it is back).
+    if ($st -match 'nicht nach dem Aufwecken') {
+      if (-not $script:offShown) { $script:offShown = $true; $tray.ShowBalloonTip(10000, $title, 'Dein backsAIde-Server antwortet nicht, auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz. Der Agent versucht es weiter.', 'Warning') }
+    } else { $script:offShown = $false }
     return
   }
   $tray.Icon = $iconOff

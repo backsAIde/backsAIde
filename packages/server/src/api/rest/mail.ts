@@ -1,5 +1,9 @@
 import { MAIL_ACCOUNT_LIMIT, MAIL_MESSAGE_ID, MAIL_PROVIDERS, mailAccountView, mailAddressOk, mailIdOk, mailPasswordOk, mailServerOk, mailTextOk, type MailAccount } from '@backsaide/core';
-import { MailError, mailService, type Outgoing } from '../../mail/service.js';
+import { MAIL_PART_BYTES, MailError, cleanAttachmentName, loadAll, mailService, splitAttachments, type LazyFile, type Outgoing } from '../../mail/service.js';
+import { LINK_DAYS_DEFAULT, LINK_DAYS_MAX } from '../../mail/links.js';
+import { publicBase } from '../../netinfo.js';
+import type { Service } from '../../service.js';
+import type { Principal } from '../../app/vaults.js';
 import { mailDocument, mailDocumentHeaders } from '../../mail/html.js';
 import { VaultError } from '../../vault/vault.js';
 import type { Call, Route } from './router.js';
@@ -53,6 +57,79 @@ export function outgoingOf(b: Record<string, unknown>): Outgoing {
   const inReplyTo = typeof b.inReplyTo === 'string' && MSGID.test(b.inReplyTo) ? b.inReplyTo : undefined;
   const references = Array.isArray(b.references) ? b.references.filter((r): r is string => typeof r === 'string' && MSGID.test(r)).slice(-30) : [];
   return { to, cc, bcc, subject, text, ...(inReplyTo ? { inReplyTo } : {}), ...(references.length ? { references } : {}) };
+}
+
+/** 8.5.0: an attachment of an outgoing mail: an attachment of a vault, or one of the mail being forwarded. */
+type AttachRef = { kind: 'vault'; vault: string; hash: string; name: string } | { kind: 'mail'; folder: string; uid: number; n: number };
+const MAX_ATTACH = 30;
+
+export function attachRefsOf(x: unknown): AttachRef[] {
+  if (x === undefined || x === null) return [];
+  if (!Array.isArray(x) || x.length > MAX_ATTACH) throw new HttpError(400, 'bad_request', { field: 'attachments', message: `Höchstens ${MAX_ATTACH} Anhänge.` });
+  return x.map((a: unknown): AttachRef => {
+    const o = (typeof a === 'object' && a !== null ? a : {}) as Record<string, unknown>;
+    if (typeof o.hash === 'string' && /^[0-9a-f]{64}$/.test(o.hash) && typeof o.vault === 'string' && /^[0-9a-f]{16}$/.test(o.vault)) return { kind: 'vault', vault: o.vault, hash: o.hash, name: typeof o.name === 'string' ? o.name.slice(0, 200) : '' };
+    if (typeof o.mail === 'object' && o.mail !== null) {
+      const m = o.mail as Record<string, unknown>;
+      const n = m.n;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 1000) throw new HttpError(400, 'bad_request', { field: 'attachments' });
+      return { kind: 'mail', folder: folderOf(m.folder), uid: uidOf(m.uid), n };
+    }
+    throw new HttpError(400, 'bad_request', { field: 'attachments' });
+  });
+}
+
+/** A resolved attachment; `from` says where a file too big for a mail can be linked from. */
+type Resolved = LazyFile & { from?: { vault: string; hash: string } };
+
+const gone = (): HttpError => new HttpError(404, 'not_found', { field: 'attachments', message: 'Einen der Anhänge gibt es nicht mehr.' });
+
+/**
+ * 8.5.0: the attachments, with the rights of the caller: a vault attachment only when the caller may read it (also a
+ * Claude key, with its own rules), a forwarded one only from the caller's own mailbox. A vault file is known by its
+ * size here and read only when its mail goes out.
+ */
+export async function resolveAttachments(service: Service, who: Principal, account: string, refs: AttachRef[]): Promise<Resolved[]> {
+  const out: Resolved[] = [];
+  for (const r of refs) {
+    if (r.kind === 'vault') {
+      if (!service.vaults.sees(who, r.vault) || !service.vaults.canReadFile(who, r.hash)) throw new HttpError(404, 'not_found', { field: 'attachments', message: 'Einen der Anhänge gibt es nicht oder er ist für dich nicht lesbar.' });
+      const meta = service.files.meta(r.hash);
+      if (!meta) throw gone();
+      const hash = r.hash;
+      out.push({ filename: cleanAttachmentName(r.name || service.vaults.fileNameFor(who, meta)), contentType: meta.mime, size: meta.size, load: async () => (await service.files.get(hash))?.data ?? Promise.reject(gone()), from: { vault: r.vault, hash } });
+    } else {
+      // The parsed mail is in memory anyway (the mailbox cache).
+      const f = await mailService(service).attachment(who.userId, account, r.folder, r.uid, r.n).catch(mailFail);
+      out.push({ filename: cleanAttachmentName(f.filename), contentType: f.contentType, size: f.content.length, load: () => Promise.resolve(f.content) });
+    }
+  }
+  return out;
+}
+
+/**
+ * 8.5.0: files above the mail limit become download links (only with the person's consent, `links: true`), named at the
+ * end of the text. Without consent: 413 `needs_link` with the names, so the page can ask.
+ */
+export async function linkTooBig(c: { service: Service; req: import('node:http').IncomingMessage }, userId: string, files: Resolved[], consent: unknown, days: unknown): Promise<{ attach: Resolved[]; note: string }> {
+  const { tooBig } = splitAttachments(files);
+  if (!tooBig.length) return { attach: files, note: '' };
+  const names = tooBig.map((f) => f.filename);
+  if (consent !== true) throw new HttpError(413, 'needs_link', { files: names, limitMb: MAIL_PART_BYTES / 1024 / 1024, message: `Zu groß für eine Mail: ${names.join(', ')}. Diese Dateien können als Download-Link mitgehen.` });
+  const base = publicBase(c.req);
+  if (!base || !base.startsWith('https://')) throw new HttpError(400, 'bad_request', { message: 'Download-Links gehen nur, wenn der Server unter einer https-Adresse aus dem Internet erreichbar ist (BSA_PUBLIC_URL setzen).' });
+  if (tooBig.some((f) => !f.from)) throw new HttpError(413, 'too_large', { message: 'Ein weitergeleiteter Anhang ist zu groß für eine Mail. Lege ihn zuerst als Notiz ab und hänge ihn von dort an.' });
+  if (!c.service.links.ready) throw new HttpError(503, 'locked');
+  const d = typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= LINK_DAYS_MAX ? days : LINK_DAYS_DEFAULT;
+  const lines: string[] = [];
+  let until = 0;
+  for (const f of tooBig) {
+    const made = await c.service.links.create({ userId, vault: f.from!.vault, hash: f.from!.hash, name: f.filename, size: f.size, days: d });
+    until = made.record.expires;
+    lines.push(`${f.filename} (${Math.max(1, Math.round(f.size / 1024 / 1024))} MB): ${base}/v2/link/${made.token}`);
+  }
+  const date = new Date(until).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return { attach: files.filter((f) => !tooBig.includes(f)), note: `\n\nZu groß für die Mail, zum Herunterladen bis ${date}:\n${lines.join('\n')}` };
 }
 
 function accountOf(c: Call, b: Record<string, unknown>, id: string): MailAccount {
@@ -142,7 +219,16 @@ export function mailRoutes(): Route[] {
     {
       // 8.2.0: mails Claude prepared, waiting for the person's click.
       method: 'GET', path: '/v3/me/mail/pending', module: 'mail', noClaude: true, browserOnly: true,
-      run: (c) => json(c.res, 200, { pending: c.service.users.mailPending(c.auth.userId) }),
+      // 8.5.0 (security review, finding 5): the attachments with their real names and sizes, as the person may read them.
+      run: (c) => json(c.res, 200, {
+        pending: c.service.users.mailPending(c.auth.userId).map((p) => ({
+          ...p,
+          ...(p.attachments ? { attachments: p.attachments.map((a) => {
+            const meta = c.service.vaults.canReadFile(c.principal, a.hash) ? c.service.files.meta(a.hash) : null;
+            return { ...a, name: meta ? c.service.vaults.fileNameFor(c.principal, meta) : '(nicht lesbar)', size: meta?.size ?? 0 };
+          }) } : {}),
+        })),
+      }),
     },
     {
       // Sends a prepared mail as it is (the page showed it); taken out first, so it goes out at most once.
@@ -153,7 +239,11 @@ export function mailRoutes(): Route[] {
         const p = await c.service.users.takeMailPending(c.auth.userId, c.params[0] ?? '');
         if (!p) throw new HttpError(404, 'not_found', { message: 'Diese Mail wartet nicht mehr (schon gesendet, verworfen oder abgelaufen).' });
         try {
-          await mail(c).send(c.auth.userId, p.account, outgoingOf(p as unknown as Record<string, unknown>));
+          // 8.5.0: attachments with the rights of the person who clicks; a file above the limit only with their consent.
+          const files = await resolveAttachments(c.service, c.principal, p.account, (p.attachments ?? []).map((r) => ({ kind: 'vault' as const, ...r })));
+          const m = outgoingOf(p as unknown as Record<string, unknown>);
+          const { attach, note } = await linkTooBig(c, c.auth.userId, files, b.links, b.linkDays);
+          await mail(c).sendParts(c.auth.userId, p.account, { ...m, text: m.text + note }, attach);
         } catch (e) {
           // Not sent: it waits again, so nothing is lost.
           await c.service.users.addMailPending(c.auth.userId, p, true).catch(() => undefined);
@@ -245,7 +335,10 @@ export function mailRoutes(): Route[] {
     {
       method: 'POST', path: new RegExp(`^/v3/me/mail/${ACC}/draft$`), module: 'mail', noClaude: true, browserOnly: true,
       run: async (c) => {
-        const folder = await mail(c).saveDraft(c.auth.userId, c.params[0] ?? '', outgoingOf(await readObject(c.req))).catch(mailFail);
+        const b = await readObject(c.req);
+        const acc = c.params[0] ?? '';
+        const files = await resolveAttachments(c.service, c.principal, acc, attachRefsOf(b.attachments));
+        const folder = await mail(c).saveDraft(c.auth.userId, acc, { ...outgoingOf(b), attachments: await loadAll(files) }).catch(mailFail);
         json(c.res, 200, { ok: true, folder });
       },
     },
@@ -255,7 +348,24 @@ export function mailRoutes(): Route[] {
       run: async (c) => {
         const b = await readObject(c.req);
         if (b.confirm !== true) throw new HttpError(400, 'bad_request', { field: 'confirm' });
-        await mail(c).send(c.auth.userId, c.params[0] ?? '', outgoingOf(b)).catch(mailFail);
+        const acc = c.params[0] ?? '';
+        const m = outgoingOf(b);
+        // 8.5.0: attachments; a file above the mail limit only as a download link (with consent), several large files in parts.
+        const files = await resolveAttachments(c.service, c.principal, acc, attachRefsOf(b.attachments));
+        const { attach, note } = await linkTooBig(c, c.auth.userId, files, b.links, b.linkDays);
+        const mails = await mail(c).sendParts(c.auth.userId, acc, { ...m, text: m.text + note }, attach).catch(mailFail);
+        json(c.res, 200, { ok: true, mails, links: note !== '' });
+      },
+    },
+    // 8.5.0: the person's download links (from mails), and revoking one.
+    {
+      method: 'GET', path: '/v3/me/mail/links', module: 'mail', noClaude: true, browserOnly: true,
+      run: (c) => json(c.res, 200, { links: c.service.links.ready ? c.service.links.mine(c.auth.userId).map((r) => ({ id: r.id, name: r.name, size: r.size, created: new Date(r.created).toISOString(), expires: new Date(r.expires).toISOString(), downloads: r.downloads })) : [] }),
+    },
+    {
+      method: 'DELETE', path: /^\/v3\/me\/mail\/links\/([0-9a-f]{64})$/, module: 'mail', noClaude: true, browserOnly: true,
+      run: async (c) => {
+        if (!(await c.service.links.revoke(c.auth.userId, c.params[0] ?? ''))) throw new HttpError(404, 'not_found');
         json(c.res, 200, { ok: true });
       },
     },

@@ -153,7 +153,8 @@ describe('Claude starts in the project folder on the person\'s computer', () => 
     assert.equal(await realpath(await cwdOf(open.body.id as string)), await realpath(join(cfg.workdir, 'Kalender-App')));
     const list = await b.call(web, 'GET', `/v3/vaults/${vault}/ext/cockpit-test/projects`);
     assert.equal(list.status, 200);
-    assert.deepEqual(list.body, { place: 'pc', names: ['Kalender-App'] });
+    assert.deepEqual({ place: list.body.place, names: list.body.names }, { place: 'pc', names: ['Kalender-App'] });
+    assert.equal(typeof list.body.serverAgents, 'boolean');
   });
 
   test('without a project: started in the work folder itself', async () => {

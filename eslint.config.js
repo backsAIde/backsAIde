@@ -8,5 +8,5 @@ export default tseslint.config(
   { files: ['packages/server/src/cli.ts', 'packages/server/src/importvault.ts', 'packages/server/src/ext/cli.ts', 'packages/server/src/rechner/agent.ts'], rules: { 'no-console': 'off' } },
   // HTTP tests read loosely typed JSON responses; production code stays free of any.
   { files: ['**/test/**/*.ts'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
-  { ignores: ['**/dist/**', '**/dist-types/**', '**/dist-web/**', '**/*.generated.ts', 'packages/android/**', '**/node_modules/**'] },
+  { ignores: ['**/dist/**', '**/dist-types/**', '**/dist-web/**', '**/*.generated.ts', 'packages/android/**', 'packages/extensions/vendor/**', '**/node_modules/**'] },
 );

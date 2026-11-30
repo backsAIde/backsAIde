@@ -1,7 +1,7 @@
 import { WorkspaceStore } from './app/workspace.js';
 import { VorgangStore } from './app/vorgaenge.js';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupError, Pause } from './backup.js';
 import { CryptoError } from './crypto/envelope.js';
@@ -10,6 +10,10 @@ import { rekeyDataDir } from './crypto/rotate-master.js';
 import { MfaStore } from './mfa.js';
 import { DeviceRegistry, WEB_USER, deviceIdFor, webUserDevice } from './devices/registry.js';
 import { OperatorStore, type OperatorPublic } from './operator.js';
+import { AusweisStore, KONTROLLWORT_KEY, isKontrollwort } from './ausweis.js';
+import { TlsPins } from './tlspins.js';
+import { LinkStore } from './mail/links.js';
+import { Weckposten } from './weckposten.js';
 import type { Pairings } from './pairing.js';
 import type { Throttle } from './throttle.js';
 import { FileStore, type FileLimits } from './vault/files.js';
@@ -74,7 +78,8 @@ export interface ServiceOptions {
 }
 
 export const EMERGENCY_DELAY_MS = 48 * 60 * 60 * 1000;
-const WEB_IDLE_MS = 10 * 60 * 1000;
+/** 8.4.1: the page signs out after 10 minutes (idle.tsx IDLE_MS); the server's limit is a little longer, so it never ends first. */
+export const WEB_IDLE_MS = 12 * 60 * 1000;
 const OWNER_MFA_KEY = 'mfa:server';
 /** An old key of a member (6.0 or older) unused this long is revoked (review 6.1, IR-7). */
 export const STALE_KEY_MS = 30 * 24 * 3600 * 1000;
@@ -126,6 +131,14 @@ export class Service {
   private readonly vorgangListeners = new Set<(userId: string) => void>();
 
   readonly operator: OperatorStore;
+  /** 8.5.0: the identity key clients check before they send a secret. */
+  readonly ausweis: AusweisStore;
+  /** 8.5.0: the TLS keys this server answers with (bound Server-Ausweis, CT check). Configured at start (cli.ts). */
+  readonly tlsPins = new TlsPins();
+  /** 8.5.0: download links for files too large for a mail. */
+  readonly links: LinkStore;
+  /** 8.5.0: wakes listed computers of the home network for the person's devices on the way. */
+  readonly weckposten: Weckposten;
   /** Second factor of the owner (first admin); further users have their own (`users.mfaFor`). */
   readonly mfa: MfaStore;
   publicServerId: string | null = null;
@@ -149,6 +162,9 @@ export class Service {
     // 7.4.2: the longer idle limit an admin granted to the person.
     this.keys.longIdleGranted = (userId) => this.usersInst?.longIdleGranted(userId) ?? false;
     this.operator = new OperatorStore(opts.dataDir);
+    this.ausweis = new AusweisStore(opts.dataDir);
+    this.links = new LinkStore(opts.dataDir);
+    this.weckposten = new Weckposten(opts.dataDir);
     this.mfa = new MfaStore(opts.dataDir, opts.mfaNow);
     this.keys.hooks = {
       attach: (k, next) => this.attach(k, next ?? null),
@@ -276,6 +292,7 @@ export class Service {
       oldMasterKeys: () => { const m = this.keys.masterKey; return m && this.keys.keystore ? this.keys.keystore.retiredMasters(m) : []; },
       failedSignIns: () => this.throttle.recentFailures(),
       ownerRechner: () => (this.isLocked || !this.extInst ? null : this.extInst.terminal.rechner.all().some((r) => r.userId === this.users.owner().id)),
+      ownCerts: () => this.tlsPins.certs(),
       ...this.opts.zustand,
     });
     return this.zustandInst;
@@ -286,6 +303,7 @@ export class Service {
   private async loadPublic(): Promise<boolean> {
     await mkdir(this.opts.dataDir, { recursive: true });
     await this.operator.loadPublic();
+    await this.ausweis.loadLocal();
     await this.keys.throttle.load();
     this.publicServerId = await readFile(join(this.opts.dataDir, 'server-id.txt'), 'utf8').then((t) => t.trim() || null, () => null);
     return this.keys.loadKeystore();
@@ -301,7 +319,12 @@ export class Service {
   }
 
   restoreFromBackup(code: string, key: string, body: AsyncIterable<unknown>, client: string): Promise<'ok' | 'rate-limited' | 'done' | 'wrong_key' | 'busy' | BackupError['code'] | null> {
-    return this.keys.restoreFromBackup(code, key, body, client, () => this.operator.loadPublic());
+    return this.keys.restoreFromBackup(code, key, body, client, async () => {
+      await this.operator.loadPublic();
+      // 8.5.0 (security review, finding 7): not the identity of the machine the backup came from: wait for the unlock.
+      await rm(join(this.opts.dataDir, 'ausweis.key'), { force: true });
+      await this.ausweis.loadLocal();
+    });
   }
 
   /** First start: creates the keystore and returns the first access token (shown once). */
@@ -495,6 +518,8 @@ export class Service {
         // Still license.bin on disk (the format of 6.9 and before); the fields of the former licence stay untouched.
         const devices = await DeviceRegistry.open(join(dir, 'license.bin'), master);
         await this.operator.open(master);
+        await this.ausweis.open(master);
+        await this.links.open(master);
         await this.mfa.open(master);
         let directory = await Directory.open(dir, master);
         if (!directory) {
@@ -882,6 +907,8 @@ export class Service {
     const u = this.users.user(id);
     if (!u) return;
     if (u.mfaFile === 'mfa.bin') throw new CryptoError('the owner cannot be removed');
+    // 8.5.0 (security review, finding 6): the person's download links stop working at once.
+    await this.links.revokeAll(id).catch(() => undefined);
     // Review 7.2 (finding 4): the person's terminals end first and the cockpit's last reading of their logs is waited
     // for, so nothing writes Vorgänge for them after they are gone (the store refuses that too).
     await this.extInst?.terminal.endUser(id);
@@ -981,7 +1008,8 @@ export class Service {
         return { tresor: vault, ...(r.noteId ? { notiz: path ?? r.noteId } : { ordner: path ?? '' }), rolle: r.role };
       }),
       claude: this.vaults.dir.claude.filter((r) => devices.some((d) => d.keyId === r.keyId)).map((r) => ({ verbindung: r.keyId, tresor: vaultName(r.vaultId), ordner: r.folder, recht: r.access })),
-      einstellungen: await this.users.getSettings(userId),
+      // 8.5.0: the Kontrollwort itself stays out of the file (it is a recognition word, kept only for Claude's check).
+      einstellungen: { ...(await this.getSettings(userId)), ...((await this.kontrollwort(userId)) ? { kontrollwort: 'festgelegt' } : {}) },
       // 7.2: Vorgänge (shared work state), for the person in full with their histories. An admin's copy names only how
       // many there are, not their content.
       vorgaenge: forAdmin ? { anzahl: (await this.vorgaenge.list(userId)).length } : await this.vorgaenge.all(userId),
@@ -1206,7 +1234,7 @@ export class Service {
     return { an: !this.users.idleExempt(userId), gewaehlt: u?.autoAbmeldung !== false, erlaubt: this.users.idleOptOutAllowed(), zweiFaktor: (await this.users.mfaFor(userId)).enabled, lang: u?.langeAbmeldung ?? 'aus' };
   }
 
-  /** 7.4.2: the person asks for 30 minutes instead of 5, or withdraws the request / gives the time back. Logged. */
+  /** 7.4.2: the person asks for 30 minutes instead of 10, or withdraws the request / gives the time back. Logged. */
   async requestLongIdle(userId: string, ask: boolean): Promise<void> {
     const before = this.users.user(userId)?.langeAbmeldung;
     // Security review 7.4.2: no write when nothing changes (asking again, withdrawing nothing).
@@ -1298,12 +1326,38 @@ export class Service {
     return this.operator.setPublish(k, publish);
   }
 
-  getSettings(userId?: string): Promise<Record<string, unknown>> {
-    return this.users.getSettings(userId ?? this.users.owner().id);
+  /** The settings the page sees: without the Kontrollwort (8.5.0), which only Claude's identity check reads. */
+  async getSettings(userId?: string): Promise<Record<string, unknown>> {
+    const rest = await this.users.getSettings(userId ?? this.users.owner().id);
+    delete rest[KONTROLLWORT_KEY];
+    return rest;
   }
 
-  setSettings(value: unknown, userId?: string): Promise<void> {
-    return this.users.setSettings(userId ?? this.users.owner().id, value);
+  /** The page writes its settings as a whole; the Kontrollwort it never saw stays as it is. */
+  async setSettings(value: unknown, userId?: string): Promise<void> {
+    const id = userId ?? this.users.owner().id;
+    const word = (await this.users.getSettings(id))[KONTROLLWORT_KEY];
+    const next = typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : value;
+    if (typeof next === 'object' && next !== null) {
+      delete (next as Record<string, unknown>)[KONTROLLWORT_KEY];
+      if (typeof word === 'string') (next as Record<string, unknown>)[KONTROLLWORT_KEY] = word;
+    }
+    return this.users.setSettings(id, next);
+  }
+
+  /** 8.5.0: the person's Kontrollwort for Claude's identity check, or null. */
+  async kontrollwort(userId: string): Promise<string | null> {
+    const w = (await this.users.getSettings(userId))[KONTROLLWORT_KEY];
+    return typeof w === 'string' && isKontrollwort(w) ? w : null;
+  }
+
+  /** 8.5.0: sets (or with null removes) the Kontrollwort. */
+  async setKontrollwort(userId: string, word: string | null): Promise<void> {
+    if (word !== null && !isKontrollwort(word)) throw new CryptoError('invalid kontrollwort');
+    const s = await this.users.getSettings(userId);
+    if (word === null) delete s[KONTROLLWORT_KEY];
+    else s[KONTROLLWORT_KEY] = word;
+    await this.users.setSettings(userId, s);
   }
 
   /** Writes the index snapshots and stops their timers (server shutdown, tests). */

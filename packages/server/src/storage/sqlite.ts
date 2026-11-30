@@ -1,4 +1,5 @@
-import { chmod, copyFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, rename, rm, writeFile } from 'node:fs/promises';
+import { plainCopy } from '../plaincopy.js';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { decrypt, encrypt } from '../crypto/envelope.js';
@@ -227,7 +228,8 @@ export async function snapshotSqlite(src: string, dst: string, load: SqliteLoade
       db = null;
       await rm(dst, { force: true });
       if (isDamaged(e)) {
-        await copyFile(src, dst);
+        // 8.3.1: not fs.copyFile (killed the hardened service, see plaincopy.ts).
+        await plainCopy(src, dst);
         await chmod(dst, 0o600).catch(() => undefined);
         return;
       }
