@@ -8,6 +8,20 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [8.5.1] – 30.11.2026
+
+Fehlerbehebung. Details: `docs/versionen/8.5.1.md`.
+
+### Behoben
+- **Rechner-Agent 8.5.0 verband sich nicht mehr** und wurde vom Symbol immer wieder neu gestartet: Absturz beim Lesen
+  der Zertifikatskette (`X509Certificate` mit leerem Eintrag) unter dem mitgelieferten Node.js 24.20. Die Kette wird
+  jetzt zuerst gelesen, ein leerer Eintrag beendet sie.
+- **Ältere Server galten als „nicht erreichbar“:** Ein Server vor 8.5.0 beantwortet die Ausweis-Frage mit 401 statt
+  404. Agent und Android-App werten 401 jetzt als Server ohne Ausweis; mit bekanntem Ausweis wird ein solcher Server
+  weiter abgelehnt.
+- **Sicherheitsprüfung 8.5.1:** `rechner status` schickte bei gespeichertem Ausweis und einer Fehlerantwort (etwa 503)
+  den Schlüssel trotzdem. Jetzt geht nur nach bestätigtem Ausweis etwas raus, wie beim Verbinden.
+
 ## [8.5.0] – 30.11.2026
 
 Wünsche des Inhabers vom 30.11.2026. Details, Sicherheitsprüfung und Grenzen: `docs/versionen/8.5.0.md`.

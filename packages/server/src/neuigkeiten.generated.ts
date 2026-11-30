@@ -3,6 +3,21 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "8.5.1",
+    "date": "2026-11-30",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Rechner-Agent: Version 8.5.0 verband sich nicht mehr mit dem Server und startete immer wieder neu. Behoben, bitte den Rechner-Agenten auf 8.5.1 bringen.",
+      "App und Rechner-Agent verbinden sich wieder mit Servern, die noch eine ältere Version als 8.5.0 haben."
+    ],
+    "en": [
+      "Rechner agent: version 8.5.0 no longer connected to the server and kept restarting. Fixed, please bring the Rechner agent to 8.5.1.",
+      "The app and the Rechner agent connect again to servers that still run a version older than 8.5.0."
+    ]
+  },
+  {
     "version": "8.5.0",
     "date": "2026-11-30",
     "kind": [

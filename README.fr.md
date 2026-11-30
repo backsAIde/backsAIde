@@ -10,6 +10,17 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>8.5.1</b> (30.11.2026) : l'agent Rechner se connecte de nouveau</summary>
+
+- **Agent Rechner :** la version 8.5.0 ne se connectait plus au serveur et redémarrait sans cesse. Corrigé, merci
+  d'installer l'agent Rechner 8.5.1.
+- **Serveurs plus anciens :** l'app et l'agent Rechner se connectent de nouveau aux serveurs antérieurs à 8.5.0.
+- Revue de sécurité : `rechner status` n'envoie la clé qu'après confirmation de l'identité du serveur.
+  Détails dans `docs/versionen/8.5.1.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>8.5.0</b> (30.11.2026) : identité du serveur, pièces jointes, réveil depuis la veille</summary>
 
 - **Identité du serveur :** avant tout envoi, l'app et l'agent Rechner vérifient que c'est bien ton serveur qui répond.

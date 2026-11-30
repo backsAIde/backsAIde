@@ -331,7 +331,8 @@ export async function checkAusweis(base: string, pin: string | null, expected: s
     return /fingerprint/.test(e instanceof Error ? e.message : '') ? { verdict: 'other_server' } : { verdict: 'unreachable' };
   }
   if (r.status === 409) return { verdict: 'not_my_tls' };
-  if (r.status === 404) return { verdict: 'old_server' };
+  // 8.5.1: a server before 8.5.0 answers an unknown /v2 path with 401 (8.3.0 on the Pi), not 404.
+  if (r.status === 404 || r.status === 401) return { verdict: 'old_server' };
   // Security review 8.5.0 (finding 8): a proxy's error or maintenance page is no verdict; only a valid other identity is.
   if (r.status !== 200) return { verdict: r.status === 400 ? 'bad_answer' : 'unreachable' };
   let answer: unknown;
@@ -998,7 +999,9 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
       console.error(AUSWEIS_FAIL);
       return 1;
     }
-    const r = await call(loaded.cfg.url, id?.verdict === 'ok' ? id.pin : loaded.cfg.pin, 'GET', '/v3/me/rechner', deviceHeaders(loaded.cfg, loaded.secrets)).catch(() => null);
+    // 8.5.1 (review 8.5.1): with a stored identity the key goes out only after it was confirmed; "not reachable"
+    // (a 5xx, an error page) sends nothing, as in the connect loop.
+    const r = !id || id.verdict === 'ok' ? await call(loaded.cfg.url, id?.verdict === 'ok' ? id.pin : loaded.cfg.pin, 'GET', '/v3/me/rechner', deviceHeaders(loaded.cfg, loaded.secrets)).catch(() => null) : null;
     console.log(`Server: ${loaded.cfg.url}\nName: ${loaded.cfg.name}\nArbeitsordner: ${loaded.cfg.workdir}\nHöchstens ${loaded.cfg.max} Sitzungen\nFür Claude gesperrt: ${loaded.cfg.blocked.join(', ') || 'nichts'}\nClaude Code: ${findClaude() ?? 'NICHT GEFUNDEN'}`);
     console.log(r ? (r.status === 200 ? `Server antwortet: ${r.text}` : `Server antwortet mit HTTP ${r.status}`) : 'Server nicht erreichbar.');
     return 0;

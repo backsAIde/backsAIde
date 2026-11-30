@@ -20,7 +20,8 @@ let known: { pin: string; pem: string[] } | null = null;
 /** The certificates the server sent, leaf first (each once). */
 function chainOf(leaf: DetailedPeerCertificate): X509Certificate[] {
   const out: X509Certificate[] = [];
-  for (let c: DetailedPeerCertificate | undefined = leaf; c && out.length < 10; c = c.issuerCertificate) {
+  // 8.5.1: an entry without raw bytes (an empty object) ends the chain instead of throwing in X509Certificate.
+  for (let c: DetailedPeerCertificate | undefined = leaf; c?.raw && out.length < 10; c = c.issuerCertificate) {
     const x = new X509Certificate(c.raw);
     if (out.some((o) => o.fingerprint256 === x.fingerprint256)) break;
     out.push(x);
@@ -36,8 +37,11 @@ function chainOf(leaf: DetailedPeerCertificate): X509Certificate[] {
 export function fetchCert(host: string, port: number, pin: string): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const s = connect({ host, port, servername: /^[\d.:]+$/.test(host) ? undefined : host, rejectUnauthorized: false }, () => {
+      // 8.5.1 (Rechner-Agent crash on the Surface, 30.11.2026): Node 24.20 hands back an empty chain object when
+      // getPeerX509Certificate() was called first, so the chain is read before the leaf.
+      const detailed = s.getPeerCertificate(true);
       const x = s.getPeerX509Certificate();
-      const chain = x ? chainOf(s.getPeerCertificate(true)) : [];
+      const chain = x ? chainOf(detailed) : [];
       s.destroy();
       if (!x) return reject(new Error('no certificate'));
       if (spkiPin(x) !== pin) return reject(new Error('fingerprint does not match: this is not your backsAIde server'));

@@ -108,4 +108,13 @@ public class AusweisTest {
         assertTrue(Ausweis.valid("A".repeat(43)));
         assertEquals("", new Net.Cfg("https://x", "t", "d", "", "", "", "falsch").ausweis);
     }
+
+    /** 8.5.1: the Pi on 8.3.0 answers /v2/ausweis with 401; that is an old server, not one out of reach. */
+    @Test
+    public void a401IsAnOldServer() {
+        assertTrue(Ausweis.isOldServer(401));
+        assertTrue(Ausweis.isOldServer(404));
+        assertFalse(Ausweis.isOldServer(502));
+        assertFalse(Ausweis.isOldServer(200));
+    }
 }

@@ -8,6 +8,17 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>8.5.1</b> (30.11.2026): Rechner-Agent verbindet sich wieder</summary>
+
+- **Rechner-Agent:** 8.5.0 verband sich nicht mehr mit dem Server und startete immer wieder neu. Behoben, bitte den
+  Rechner-Agenten auf 8.5.1 bringen.
+- **Ältere Server:** App und Rechner-Agent verbinden sich wieder mit Servern vor 8.5.0.
+- Sicherheitsprüfung: `rechner status` schickt den Schlüssel nur noch nach bestätigtem Server-Ausweis.
+  Details in `docs/versionen/8.5.1.md`.
+
+</details>
+
+<details>
 <summary><b>8.5.0</b> (30.11.2026): Server-Ausweis, Mail-Anhänge, Aufwecken aus dem Standby</summary>
 
 - **Server-Ausweis:** Die App und der Rechner-Agent prüfen vor jedem Senden, dass wirklich dein Server antwortet.

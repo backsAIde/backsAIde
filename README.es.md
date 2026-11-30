@@ -10,6 +10,17 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>8.5.1</b> (30.11.2026): el agente Rechner vuelve a conectarse</summary>
+
+- **Agente Rechner:** la versión 8.5.0 ya no se conectaba al servidor y se reiniciaba una y otra vez. Corregido,
+  instala el agente Rechner 8.5.1.
+- **Servidores anteriores:** la app y el agente Rechner vuelven a conectarse a servidores anteriores a 8.5.0.
+- Revisión de seguridad: `rechner status` solo envía la clave tras confirmar la identidad del servidor.
+  Detalles en `docs/versionen/8.5.1.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>8.5.0</b> (30.11.2026): identidad del servidor, adjuntos de correo, despertar desde el modo de espera</summary>
 
 - **Identidad del servidor:** antes de enviar nada, la app y el agente Rechner comprueban que responde de verdad tu

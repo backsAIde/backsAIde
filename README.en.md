@@ -8,6 +8,17 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>8.5.1</b> (30.11.2026): the Rechner agent connects again</summary>
+
+- **Rechner agent:** 8.5.0 no longer connected to the server and kept restarting. Fixed, please bring the Rechner
+  agent to 8.5.1.
+- **Older servers:** the app and the Rechner agent connect again to servers before 8.5.0.
+- Security review: `rechner status` sends the key only after the server identity was confirmed.
+  Details in `docs/versionen/8.5.1.md` (German).
+
+</details>
+
+<details>
 <summary><b>8.5.0</b> (30.11.2026): server identity, mail attachments, waking from standby</summary>
 
 - **Server identity:** before they send anything, the app and the Rechner agent check that your server really answers.

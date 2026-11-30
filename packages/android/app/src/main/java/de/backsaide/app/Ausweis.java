@@ -114,7 +114,7 @@ final class Ausweis {
             h.setInstanceFollowRedirects(false);
             int code = h.getResponseCode();
             if (code == 409) return new Result(Verdict.OTHER_SERVER, "", "");
-            if (code == 404) return new Result(Verdict.OLD_SERVER, "", leaf);
+            if (isOldServer(code)) return new Result(Verdict.OLD_SERVER, "", leaf);
             // A proxy's error page is no verdict; only a valid other identity is (review 8.5.0, finding 8).
             if (code != 200) return new Result(code == 400 ? Verdict.BAD_ANSWER : Verdict.UNREACHABLE, "", "");
             Result r = judge(new String(Net.readAll(h.getInputStream(), 16384), StandardCharsets.UTF_8), nonce, leaf, expected == null ? "" : expected);
@@ -125,6 +125,11 @@ final class Ausweis {
         } finally {
             if (h != null) h.disconnect();
         }
+    }
+
+    /** 8.5.1: a server before 8.5.0 answers an unknown /v2 path with 401 (8.3.0 on the Pi), not 404. */
+    static boolean isOldServer(int code) {
+        return code == 404 || code == 401;
     }
 
     private static String cServer = "", cFp = "", cLeaf = "";
