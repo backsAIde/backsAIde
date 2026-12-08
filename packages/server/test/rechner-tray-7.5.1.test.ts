@@ -14,7 +14,7 @@ const tray = readFileSync(fileURLToPath(new URL('../rechner-windows/rechner-tray
 test('a successful pairing stops the running agent before it starts it again', () => {
   const body = /function Invoke-Pair\(\$p[^)]*\) \{([\s\S]*?)\n\}/.exec(tray)?.[1] ?? '';
   // 8.2 (D3): Bash stays blocked unless the box in the pairing window is ticked (unticked by default).
-  assert.match(body, /if \(\$allowBash\) \{ \$a \+= @\('--erlauben', 'Bash'\) \}/);
+  assert.match(body, /if \(\$allowBash\) \{ \$a \+= @\('--erlauben', 'Bash,PowerShell,Monitor'\) \}/);
   assert.match(tray, /\$bash\.Checked = \$false/);
   const ok = /if \(\$r\.code -eq 0\) \{([\s\S]*?)return \$true/.exec(body)?.[1] ?? '';
   // 8.2.1: the restart sits in one helper (also used by "Neu starten"): it must stop before it starts.
@@ -27,7 +27,7 @@ test('a successful pairing stops the running agent before it starts it again', (
 });
 
 test('8.2.1: the tray switches Bash with one change, unchecked unless the stored list allows it', () => {
-  assert.match(tray, /'rechner', 'werkzeuge', \$\(if \(\$allow\) \{ '--erlauben' \} else \{ '--sperren' \}\), 'Bash'/);
+  assert.match(tray, /'rechner', 'werkzeuge', \$\(if \(\$allow\) \{ '--erlauben' \} else \{ '--sperren' \}\), 'Bash,PowerShell,Monitor'/);
   assert.match(tray, /\$itemBash\.Checked = \$p -and -not \(Test-BashBlocked\)/);
   const t = /function Test-BashBlocked \{([\s\S]*?)\n\}/.exec(tray)?.[1] ?? '';
   assert.match(t, /return \$true\s*$/, 'unreadable or missing list counts as blocked');

@@ -23,6 +23,31 @@ export function SyncStatus() {
   return <span class="sync" role="status">{text}</span>;
 }
 
+/**
+ * 9.0.0 (app audit P1.2): the app has no footer; the state of the background sync is a dot in the top bar, its words
+ * in the tooltip and for screen readers (green connected, grey offline, red when the key was refused).
+ */
+export function SyncDot() {
+  const [s, setS] = useState<{ cls: string; text: string } | null>(null);
+  useEffect(() => {
+    const nb = nativeBridge();
+    if (!nb) return;
+    const tick = (): void => {
+      void nb.status().then((x) => {
+        if (!x.configured) return setS(null);
+        if (x.error === 'auth' || x.revoked) return setS({ cls: 'bad', text: t('Zugang gesperrt, Abgleich angehalten') });
+        const waiting = x.pending ? `, ${x.pending === 1 ? t('{n} Notiz wartet auf das Senden', { n: x.pending }) : t('{n} Notizen warten auf das Senden', { n: x.pending })}` : '';
+        setS({ cls: x.online ? 'on' : 'off', text: `${x.online ? t('Verbunden') : t('Offline')}${waiting}` });
+      });
+    };
+    tick();
+    const timer = window.setInterval(tick, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!s) return null;
+  return <span class={`sync-dot ${s.cls}`} role="img" aria-label={s.text} title={s.text} />;
+}
+
 export function Overview({ notes }: { notes: { path: string; content: string }[] }) {
   const o = useMemo(() => buildOverview(notes), [notes]);
   const [pick, setPick] = useState<string | null>(null);

@@ -26,7 +26,7 @@ export interface AuditEntry {
   count?: number;
 }
 
-const SECURITY = new Set(['enabled', 'disabled', 'restricted', 'approval', 'terminal.start', 'terminal.end', 'run.start', 'run.end', 'run.stopped', 'secret.set', 'secret.deleted', 'claude-secrets', 'terminal.reattach', 'agent.key', 'terminal.orphan', 'terminal.file', 'session.auto-signout', 'session.auto-signout.policy', 'session.auto-signout.refused']);
+const SECURITY = new Set(['enabled', 'disabled', 'restricted', 'approval', 'terminal.start', 'terminal.end', 'run.start', 'run.end', 'run.stopped', 'secret.set', 'secret.deleted', 'claude-secrets', 'terminal.reattach', 'agent.key', 'terminal.orphan', 'terminal.file', 'session.auto-signout', 'session.auto-signout.policy', 'session.auto-signout.refused', 'server.restart']);
 
 /** Is this kind of entry kept for good (security log)? */
 export const isSecurityEntry = (what: string): boolean => SECURITY.has(what);

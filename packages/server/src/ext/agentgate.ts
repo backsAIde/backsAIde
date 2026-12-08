@@ -263,6 +263,7 @@ export class AgentGate {
       if (!rec) return;
       await this.store.update((s) => {
         delete s.rechnerDevices[keyId];
+        if (s.rechnerFirst?.[rec.userId] === keyId) delete s.rechnerFirst[rec.userId];
       });
       // The notes key only the server held goes without a new user key; the device key (a person's step) changes it.
       await this.service.replaceServerKey(rec.mcpKeyId).catch(() => undefined);
@@ -280,6 +281,28 @@ export class AgentGate {
       return;
     }
     for (const keyId of Object.keys(this.store.state.rechnerDevices)) if (!ids.has(keyId)) await this.forgetRechner(keyId, false).catch(() => undefined);
+  }
+
+  /**
+   * 8.7.0: the person's Rechner-Agents in the order a new cockpit session tries them: the one the person put first,
+   * then the others in pairing order (oldest first). Owner's decision 06.12.2026: Surface first, then the Werkstatt-PC.
+   */
+  rechnerOrder(userId: string): string[] {
+    const mine = Object.entries(this.store.state.rechnerDevices).filter(([, r]) => r.userId === userId).map(([k]) => k);
+    const first = this.store.state.rechnerFirst?.[userId];
+    return first !== undefined && mine.includes(first) ? [first, ...mine.filter((k) => k !== first)] : mine;
+  }
+
+  /** 8.7.0: puts one of the person's own Rechner-Agents first (null: back to pairing order). */
+  async setRechnerFirst(userId: string, keyId: string | null): Promise<void> {
+    if (keyId !== null && this.rechnerOwner(keyId) !== userId) throw new ExtError('not_found');
+    await this.store.update((s) => {
+      const m = s.rechnerFirst ?? (Object.create(null) as Record<string, string>);
+      if (keyId === null) delete m[userId];
+      else Object.defineProperty(m, userId, { value: keyId, enumerable: true, writable: true, configurable: true });
+      s.rechnerFirst = m;
+    });
+    await this.store.audit({ user: userId, ext: '', vault: '', what: 'agent.key', detail: keyId === null ? 'rechner order reset' : 'rechner put first' });
   }
 
   /** The MCP configuration Claude Code gets with `--mcp-config` (server "backsaide", HTTP, the person's gate secret). */

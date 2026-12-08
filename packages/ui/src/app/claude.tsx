@@ -218,7 +218,7 @@ export function ClaudeConnectConfirm({ say }: { say: Say }) {
       <h3>{t('Anmeldung bestätigen')}</h3>
       <p class="muted">{t('Zeigt dir die Anmeldeseite von Claude einen Code? Gib ihn hier ein, dann brauchst du dort keinen Schlüssel.')}</p>
       {!info ? (
-        <form class="row" onSubmit={(e) => { e.preventDefault(); void check(); }}>
+        <form class="inline-form" onSubmit={(e) => { e.preventDefault(); void check(); }}>
           <input aria-label={t('Code von der Anmeldeseite')} name="claude-code" autocomplete="off" autocapitalize="characters" spellcheck={false} maxLength={12} placeholder="ABCD-EFGH" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
           <button class="primary" type="submit" disabled={busy || !code.trim()}>{t('Prüfen')}</button>
         </form>
@@ -230,7 +230,7 @@ export function ClaudeConnectConfirm({ say }: { say: Say }) {
           <p class="muted">{info.client ? t('Anfrage von: {n} (angemeldet am {d})', { n: info.client.name, d: fmtDate(info.client.registeredAt) }) : t('Anfrage von: unbekanntes Programm (nicht auf diesem Server angemeldet)')}</p>
           <p class="muted">{t('Anmeldeseite geöffnet in: {b}', { b: info.browser || t('unbekannter Browser') })} · {t('Internetadresse: {a}', { a: info.address })} · {t('vor {s} Sekunden', { s: ago })}</p>
           {!info.sameNetwork && <p class="warn">{ts('Die Anmeldeseite wurde von einer anderen Internetadresse aus geöffnet als dieses Gerät. Bist du nicht selbst gerade an diesem anderen Gerät: Ablehnen.')}</p>}
-          <form class="row" onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
+          <form class="inline-form" onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
             {/* 8.3.1: the cursor is in the code field at once (the warnings above stay to be read). */}
             <input autoFocus aria-label={t('Code aus der Authenticator-App')} name="claude-totp" autocomplete="one-time-code" inputMode="numeric" pattern="[0-9 ]*" maxLength={7} placeholder="123456" value={totp} onInput={(e) => setTotp(e.currentTarget.value)} />
             <button class="primary" type="submit" disabled={busy || totp.replace(/\s+/g, '').length !== 6}>{t('Claude verbinden')}</button>

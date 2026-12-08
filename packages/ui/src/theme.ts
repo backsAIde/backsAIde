@@ -1,3 +1,5 @@
+import { inApp, native, nativeCall } from './native.js';
+
 /** Look and feel. Stored on the server per installation (never in browser storage), applied through CSS variables. */
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
@@ -18,10 +20,35 @@ export interface Appearance {
   uiSize: number;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { mode: 'auto', accent: null, noteFont: 'sans', density: 'cozy', radius: 8, noteSize: 16, uiSize: 15 };
+/** 9.0.0: notes in Source Serif 4 and 6 px corners by default ("Papier mit Lila"). */
+export const DEFAULT_APPEARANCE: Appearance = { mode: 'auto', accent: null, noteFont: 'serif', density: 'cozy', radius: 6, noteSize: 16, uiSize: 15 };
 
-/** 7.2: the default accent, the violet of the logo, per theme (the same values as --accent in styles.css; 7.4 calmer violet). */
-export const DEFAULT_ACCENT = { light: '#6e56cf', dark: '#a594f9' } as const;
+/** The default accent per theme (the same values as --accent in styles.css; 9.0.0 "Papier mit Lila"). */
+export const DEFAULT_ACCENT = { light: '#5746AF', dark: '#A594F9' } as const;
+
+/**
+ * 9.0.0: the colour tokens of styles.css as data, for code that cannot read CSS variables (extension frames such as the
+ * Agenten-Cockpit, the Android shell). test/tokens-9.0.test.ts checks that both stay the same and meet WCAG contrast.
+ */
+export const PALETTE = {
+  light: {
+    bg: '#F7F5EC', surface: '#FFFCF0', 'surface-2': '#F2F0E5', raised: '#FFFDF7', text: '#1C1B1A', muted: '#62615C',
+    line: '#DAD8CE', 'line-strong': '#878580', accent: '#5746AF', 'accent-hover': '#46378F', 'on-accent': '#FFFCF0',
+    'accent-soft': '#ECE8F6', 'accent-text': '#46378F', focus: '#6E56CF', danger: '#AF3029', 'danger-soft': '#F9E4E0',
+    'danger-text': '#8E2620', warn: '#A84F0C', 'warn-soft': '#F7EDCB', ok: '#17784A', 'ok-soft': '#E3F3EA',
+    'ok-fill': '#17784A', 'on-ok-fill': '#FFFCF0', 'warn-fill': '#A84F0C', 'on-warn-fill': '#FFFCF0',
+    'alarm-fill': '#8A1C15', 'on-alarm-fill': '#FFFCF0', 'alarm-rim': '#8A1C15', 'code-bg': '#F2F0E5',
+  },
+  dark: {
+    bg: '#111014', surface: '#1A191E', 'surface-2': '#232228', raised: '#2B2A30', text: '#EDEDED', muted: '#AAA5B8',
+    line: '#3A3840', 'line-strong': '#7D7A87', accent: '#A594F9', 'accent-hover': '#B9AAFF', 'on-accent': '#100F0F',
+    'accent-soft': '#2A2342', 'accent-text': '#C4B8FF', focus: '#A594F9', danger: '#EC7468', 'danger-soft': '#3B1219',
+    'danger-text': '#FF9592', warn: '#FFB224', 'warn-soft': '#26242B', ok: '#3DD68C', 'ok-soft': '#13291F',
+    'ok-fill': '#126A40', 'on-ok-fill': '#EDEDED', 'warn-fill': '#94450A', 'on-warn-fill': '#EDEDED',
+    'alarm-fill': '#7E1A12', 'on-alarm-fill': '#EDEDED', 'alarm-rim': '#EDEDED', 'code-bg': '#16151A',
+  },
+} as const;
+export type TokenName = keyof typeof PALETTE.light;
 
 /** Presets besides the default. 7.2: the former blue default is one of them, the old violet preset went with the new default. */
 export const ACCENTS: { name: string; value: string }[] = [
@@ -34,10 +61,11 @@ export const ACCENTS: { name: string; value: string }[] = [
 /** Accent colours of earlier versions (brown and pink tones). They are dropped when loaded, the default takes over. */
 const RETIRED_ACCENTS = new Set(['#c47a3d', '#a64b6b', '#e0a15f']);
 
+/** 9.0.0: the note fonts point at the font tokens of styles.css (Source Serif 4, Source Sans 3, system mono). */
 const FONTS: Record<NoteFont, string> = {
-  serif: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
-  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-  mono: "ui-monospace, 'Cascadia Code', Consolas, monospace",
+  serif: 'var(--font-read)',
+  sans: 'var(--font-ui)',
+  mono: 'var(--font-mono)',
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -69,20 +97,26 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 const toHex = (r: number, g: number, b: number): string => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-const mix = (hex: string, target: number, t: number): string => {
-  const n = parseInt(hex.slice(1), 16);
-  return toHex(...([(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v + (target - v) * t) as [number, number, number]));
+/** A colour moved towards another one by t (0 to 1), channel by channel. */
+const tint = (hex: string, to: string, t: number): string => {
+  const a = parseInt(hex.slice(1), 16);
+  const b = parseInt(to.slice(1), 16);
+  return toHex(...([16, 8, 0].map((s) => ((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) as [number, number, number]));
 };
 
-/** Surfaces the accent has to stand out from (same as the CSS tokens). */
-const SURFACE = { light: '#ffffff', dark: '#1a1e26' };
+/** Surfaces the accent has to stand out from (the cards, --surface in styles.css). */
+export const SURFACE = { light: PALETTE.light.surface, dark: PALETTE.dark.surface } as const;
+
+/** Moves a colour towards white (dark) or black (light) until it is readable (4.5:1) on the given background. */
+function readableOn(hex: string, bg: string, dark: boolean): string {
+  let out = hex;
+  for (let t = 0.05; contrast(out, bg) < 4.5 && t <= 1; t += 0.05) out = tint(hex, dark ? '#ffffff' : '#000000', t);
+  return out;
+}
 
 /** Moves an accent colour towards white (dark) or black (light) until it is readable (4.5:1) on the surface. */
 export function readableAccent(hex: string, dark: boolean): string {
-  const bg = dark ? SURFACE.dark : SURFACE.light;
-  let out = hex;
-  for (let t = 0.05; contrast(out, bg) < 4.5 && t <= 1; t += 0.05) out = mix(hex, dark ? 255 : 0, t);
-  return out;
+  return readableOn(hex, dark ? SURFACE.dark : SURFACE.light, dark);
 }
 
 /** Readable text colour (dark or light) on top of an accent colour. */
@@ -90,28 +124,80 @@ export function onAccent(hex: string): string {
   return contrast(hex, '#ffffff') >= 4.5 ? '#FFFFFF' : '#14181F';
 }
 
+/**
+ * 9.0.0 (app audit P1.3): the phone's day/night mode as the Android app reports it (bridge `status` field `night` at the
+ * start, `window.__bsaTheme(mode)` on every change). The WebView's prefers-color-scheme can stay "light" while the phone
+ * is in night mode, so "Automatisch" follows this value in the app. Null in a browser (there the media query decides).
+ */
+let phoneNight: boolean | null = null;
+/** The appearance applied last (to apply it again when the phone changes its mode). */
+let lastApplied: { a: Appearance; root: HTMLElement } | null = null;
+/** The theme told to the app last, so the same one is not sent again and again. */
+let lastSent: 'light' | 'dark' | null = null;
+
+const systemDark = (): boolean => (phoneNight !== null ? phoneNight : typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+/** Tells the app which theme the page shows (system bars in the page's colour); only inside the app. */
+function reportTheme(force = false): void {
+  if (!inApp()) return;
+  const mode = shownTheme();
+  if (!force && mode === lastSent) return;
+  lastSent = mode;
+  void nativeCall('theme', { mode }).catch(() => undefined);
+}
+
+/** The app reports the phone's mode: "Automatisch" follows it at once; the page answers with the theme it shows. */
+export function setPhoneNight(night: boolean): void {
+  phoneNight = night;
+  if (lastApplied) applyAppearance(lastApplied.a, lastApplied.root);
+  reportTheme(true);
+}
+
+/** Inside the app: reads the phone's mode once at the start (bridge `status`), then the app calls `__bsaTheme`. */
+export function watchPhoneTheme(): void {
+  if (!inApp()) return;
+  void native.status().then((s) => { if (typeof s.night === 'boolean') setPhoneNight(s.night); else reportTheme(true); });
+}
+
+declare global {
+  interface Window {
+    /** Called by the Android app with the phone's day/night mode (MainActivity, Palette.themeScript). */
+    __bsaTheme?: ((mode: 'light' | 'dark') => void) | undefined;
+  }
+}
+// Defined as early as possible (module load): the app calls it when the page has loaded and on every mode change.
+if (typeof window !== 'undefined') window.__bsaTheme = (mode) => setPhoneNight(mode === 'dark');
+
 export function applyAppearance(a: Appearance, root: HTMLElement = document.documentElement): void {
-  root.dataset.theme = a.mode;
+  // In the app with a known phone mode, "Automatisch" is resolved here (the WebView's media query may be stale).
+  root.dataset.theme = a.mode === 'auto' && phoneNight !== null ? (phoneNight ? 'dark' : 'light') : a.mode;
   root.dataset.density = a.density;
   root.style.setProperty('--radius', `${a.radius}px`);
   root.style.setProperty('--note-font', FONTS[a.noteFont]);
   root.style.setProperty('--note-size', `${a.noteSize}px`);
   root.style.setProperty('--ui-size', `${a.uiSize}px`);
   if (a.accent) {
-    const dark = a.mode === 'dark' || (a.mode === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+    const dark = a.mode === 'dark' || (a.mode === 'auto' && systemDark());
     const c = readableAccent(a.accent, dark);
+    const soft = tint(c, dark ? SURFACE.dark : SURFACE.light, dark ? 0.8 : 0.86);
     root.style.setProperty('--accent', c);
     root.style.setProperty('--on-accent', onAccent(c));
+    // 9.0.0: hover, tint and the violet text of quiet controls follow an own accent too (readable on the tint).
+    root.style.setProperty('--accent-hover', tint(c, dark ? '#ffffff' : '#000000', 0.15));
+    root.style.setProperty('--accent-soft', soft);
+    root.style.setProperty('--accent-text', readableOn(c, soft, dark));
+    root.style.setProperty('--focus', c);
   } else {
-    root.style.removeProperty('--accent');
-    root.style.removeProperty('--on-accent');
+    for (const v of ['--accent', '--on-accent', '--accent-hover', '--accent-soft', '--accent-text', '--focus']) root.style.removeProperty(v);
   }
   // 7.4.4: the browser bar colour follows the chosen theme (two theme-color metas from build-ui.mjs, light and dark).
   if (typeof document !== 'undefined' && root === document.documentElement) {
     for (const m of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][data-scheme]')) {
       const scheme = m.dataset.scheme ?? 'light';
-      m.media = a.mode === 'auto' ? `(prefers-color-scheme: ${scheme})` : scheme === a.mode ? 'all' : 'not all';
+      m.media = a.mode === 'auto' && phoneNight === null ? `(prefers-color-scheme: ${scheme})` : scheme === shownTheme() ? 'all' : 'not all';
     }
+    lastApplied = { a, root };
+    reportTheme();
   }
 }
 
@@ -119,6 +205,6 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
 export function shownTheme(): 'light' | 'dark' {
   const mode = document.documentElement.dataset.theme;
   if (mode === 'dark') return 'dark';
-  if (mode === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+  if (mode === 'auto' && systemDark()) return 'dark';
   return 'light';
 }

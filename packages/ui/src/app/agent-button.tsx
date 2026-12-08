@@ -47,10 +47,10 @@ export function AgentButton({ onOpen }: { onOpen(): void }) {
   const text = rechnerText(state);
   const dot = state?.rechner ? 'on' : state?.claudeStarts === 'server' ? 'srv' : '';
   return (
+    // 9.0.0 (app audit P2.7): the word "Agent" always shows, the dot beside it says whether the computer is there.
     <button class="agent-btn" title={text} aria-label={text} onClick={onOpen}>
       <span class={`dot ${dot}`} aria-hidden="true" />
-      <span class="tb-ico" aria-hidden="true">✦</span>
-      <span class="tb-label">{t('Agent')}</span>
+      <span class="agent-word">{t('Agent')}</span>
     </button>
   );
 }

@@ -262,7 +262,11 @@ final class LocalStore {
             cfgFile.delete();
             operatorFile.delete();
             blocks.wipe();
-            if (sealer instanceof KeystoreSealer) KeystoreSealer.deleteKeys();
+            if (sealer instanceof KeystoreSealer) {
+                KeystoreSealer.deleteKeys();
+                // 8.6.0: the screen-lock key belongs to this sign-in too (the server forgets it with the device).
+                FingerKey.delete();
+            }
         }
     }
 

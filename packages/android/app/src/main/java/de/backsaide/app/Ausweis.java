@@ -116,14 +116,51 @@ final class Ausweis {
             if (code == 409) return new Result(Verdict.OTHER_SERVER, "", "");
             if (isOldServer(code)) return new Result(Verdict.OLD_SERVER, "", leaf);
             // A proxy's error page is no verdict; only a valid other identity is (review 8.5.0, finding 8).
-            if (code != 200) return new Result(code == 400 ? Verdict.BAD_ANSWER : Verdict.UNREACHABLE, "", "");
+            if (code != 200) {
+                log("identity check: HTTP " + code);
+                return new Result(code == 400 ? Verdict.BAD_ANSWER : Verdict.UNREACHABLE, "", "");
+            }
             Result r = judge(new String(Net.readAll(h.getInputStream(), 16384), StandardCharsets.UTF_8), nonce, leaf, expected == null ? "" : expected);
             return r.verdict == Verdict.OK ? new Result(Verdict.OK, r.fingerprint, leaf) : r;
         } catch (Exception e) {
+            // 8.7.0: the reason goes to the Android log (class and message of the whole cause chain, nothing secret).
+            log("identity check failed: " + describe(e));
             // A pinned TLS key that changed in between is another server or a renewal: the next request asks again.
             return new Result(Pinning.isKeyChanged(e) ? Verdict.UNREACHABLE : pin != null && !pin.isEmpty() && Pinning.isCertProblem(e) ? Verdict.OTHER_SERVER : Verdict.UNREACHABLE, "", "");
         } finally {
             if (h != null) h.disconnect();
+        }
+    }
+
+    /**
+     * 8.7.0: class and message of an exception and its causes, for the Android log. Query strings (the nonce) and every
+     * long run of key-like characters (keys, tokens, device secrets, nonces, fingerprints) are cut out, control characters
+     * become spaces, at most 5 causes and 600 characters.
+     */
+    static String describe(Throwable e) {
+        StringBuilder b = new StringBuilder();
+        int depth = 0;
+        for (Throwable t = e; t != null && depth < 5; t = t.getCause() == t ? null : t.getCause(), depth++) {
+            if (depth > 0) b.append(" <- ");
+            b.append(t.getClass().getName());
+            String m = t.getMessage();
+            if (m != null && !m.isEmpty()) b.append(": ").append(clean(m));
+        }
+        return b.length() > 600 ? b.substring(0, 600) + "..." : b.toString();
+    }
+
+    private static String clean(String m) {
+        return m.replaceAll("\\?[^\\s\"']*", "?[...]")
+                .replaceAll("[A-Za-z0-9_+/=\\-]{20,}", "[...]")
+                .replaceAll("\\p{Cntrl}", " ");
+    }
+
+    /** Android log, tag BSA (adb logcat -s BSA); silent where there is no Android (the JVM tests). */
+    private static void log(String msg) {
+        try {
+            android.util.Log.w("BSA", msg);
+        } catch (Throwable ignored) {
+            // no Android log here
         }
     }
 

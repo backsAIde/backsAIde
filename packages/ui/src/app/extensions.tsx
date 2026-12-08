@@ -1,11 +1,13 @@
 import type { Manifest, SettingDef } from '@backsaide/core';
 import { useEffect, useState } from 'preact/hooks';
-import { ApiError, api } from '../api.js';
+import { ApiError, api, nativeBridge } from '../api.js';
 import { Confirm, Dialog, Hint, useConfirm, type Say } from '../common.js';
 import type { VaultInfo } from '../workspace/source.js';
 import { permissionText } from './ext-labels.js';
 import { t, tl } from '../i18n.js';
+import { Icon } from '../icons.js';
 import { branded } from './brand.js';
+import { browserOnlyText } from './browser-only.js';
 
 /**
  * Extensions of a vault (6.9): the restricted mode, our own catalogue with the permission dialog (the vault owner
@@ -32,7 +34,14 @@ interface VaultList {
 }
 
 const reload = (): void => void window.dispatchEvent(new CustomEvent('bsa-ext-reload'));
-const errText = (e: unknown): string => (e instanceof ApiError ? (e.code === 'admin_approval_required' ? t('Erst muss der Server-Admin die besonderen Rechte dieser Erweiterung für dich freigeben.') : t('Abgelehnt ({c}).', { c: e.code })) : t('Keine Verbindung zum Server.'));
+/** 9.0.0 (app audit P1.4): the switches only work in a browser; the app says where instead of showing the raw code. */
+const BROWSER_PLACE = 'Einstellungen › Erweiterungen';
+const errText = (e: unknown): string => {
+  if (!(e instanceof ApiError)) return t('Keine Verbindung zum Server.');
+  if (e.code === 'admin_approval_required') return t('Erst muss der Server-Admin die besonderen Rechte dieser Erweiterung für dich freigeben.');
+  if (e.code === 'browser_only') return browserOnlyText(BROWSER_PLACE);
+  return t('Abgelehnt ({c}).', { c: e.code });
+};
 
 export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; say: Say; admin: boolean }) {
   const [list, setList] = useState<VaultList | null>(null);
@@ -46,6 +55,8 @@ export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; sa
     return () => window.removeEventListener('bsa-ext-reload', load);
   }, [vault.id]);
   if (!list) return <p class="muted">{t('Lade …')}</p>;
+  // 9.0.0 (app audit P1.4): the server refuses every switch on this page from the app; they are shown, but locked.
+  const app = nativeBridge() !== undefined;
   const setRestricted = async (on: boolean): Promise<void> => {
     try {
       await api('PUT', `/v3/vaults/${vault.id}/extensions/restricted`, { on });
@@ -69,10 +80,11 @@ export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; sa
     <div class="ext-settings">
       <h3>{t('Erweiterungen')}</h3>
       <Hint>{branded(t('Erweiterungen laufen abgeschottet: Im Browser in einem eigenen Rahmen ohne Zugriff auf die Seite, auf dem Server in einer Sandbox. Sie dürfen nur, was du hier bestätigst, und nie mehr als du selbst. Zur Zeit gibt es nur die mitgelieferten Erweiterungen von backsAIde.'))}</Hint>
+      {app && <p class="info" data-ext-browser-only>{browserOnlyText(BROWSER_PLACE)}</p>}
       <CockpitSteps list={list} admin={admin} />
       <div class="field">
-        <label>
-          <input type="checkbox" checked={list.restricted} disabled={!list.owner} onChange={(e) => (e.currentTarget.checked ? void setRestricted(true) : setRestrictAsk(true))} /> {t('Eingeschränkter Modus (keine Erweiterung läuft in diesem Tresor)')}
+        <label class="check">
+          <input type="checkbox" checked={list.restricted} disabled={!list.owner || app} onChange={(e) => (e.currentTarget.checked ? void setRestricted(true) : setRestrictAsk(true))} /> {t('Eingeschränkter Modus (keine Erweiterung läuft in diesem Tresor)')}
         </label>
         {!list.owner && <p class="muted">{t('Nur Besitzer dieses Tresors können Erweiterungen ein- und ausschalten.')}</p>}
       </div>
@@ -80,27 +92,29 @@ export function ExtensionsSettings({ vault, say, admin }: { vault: VaultInfo; sa
         {list.extensions.map((r) => (
           <li key={r.manifest.id} class="ext-item" data-ext={r.manifest.id}>
             <div class="ext-head">
-              <strong>{r.manifest.name}</strong> <span class="muted">{r.manifest.version} · {r.manifest.author}</span>
-              {r.highPrivilege.length > 0 && <span class="badge warn">{t('besondere Rechte')}</span>}
+              <strong>{r.manifest.name}</strong> <span class="muted">{r.manifest.version} · {branded(r.manifest.author)}</span>
+              {r.highPrivilege.length > 0 && <span class="badge alarm">{t('besondere Rechte')}</span>}
               {r.enabled && !r.current && <span class="badge warn">{t('neue Rechte, bitte neu bestätigen')}</span>}
             </div>
-            <p>{r.manifest.description}</p>
+            <p>{branded(r.manifest.description)}</p>
             {list.owner && !list.restricted && (
-              r.enabled && r.current
-                ? <button type="button" onClick={() => void toggle(r, false)}>{t('Ausschalten')}</button>
-                : <button type="button" class="primary" disabled={!r.approvedForMe} title={r.approvedForMe ? '' : t('Der Server-Admin muss die besonderen Rechte erst freigeben.')} onClick={() => setAsk(r)}>{t('Einschalten …')}</button>
+              <div class="actions">
+                {r.enabled && r.current
+                  ? <button type="button" disabled={app} onClick={() => void toggle(r, false)}>{t('Ausschalten')}</button>
+                  : <button type="button" class="primary" disabled={!r.approvedForMe || app} title={app ? browserOnlyText(BROWSER_PLACE) : r.approvedForMe ? '' : t('Der Server-Admin muss die besonderen Rechte erst freigeben.')} onClick={() => setAsk(r)}>{t('Einschalten …')}</button>}
+              </div>
             )}
             {r.enabled && r.current && r.manifest.contributes.settings.length > 0 && <ExtSettingsForm vaultId={vault.id} manifest={r.manifest} say={say} />}
             {r.enabled && r.current && r.manifest.permissions.some((x) => x.startsWith('secret:')) && (
               <label class="ext-claude-secrets">
-                <input type="checkbox" checked={r.claudeSecrets} onChange={(e) => void api('PUT', `/v3/me/extensions/${r.manifest.id}/claude-secrets`, { allow: e.currentTarget.checked }).then(load).catch((err) => say(errText(err)))} /> {t('Claude darf Geheimnisse dieser Erweiterung nutzen')}
+                <input type="checkbox" checked={r.claudeSecrets} disabled={app} onChange={(e) => void api('PUT', `/v3/me/extensions/${r.manifest.id}/claude-secrets`, { allow: e.currentTarget.checked }).then(load).catch((err) => say(errText(err)))} /> {t('Claude darf Geheimnisse dieser Erweiterung nutzen')}
               </label>
             )}
           </li>
         ))}
       </ul>
-      <SecretsSection say={say} />
-      {admin && <AdminExtensions say={say} terminal={list.terminal} rows={list.extensions} />}
+      <SecretsSection say={say} app={app} />
+      {admin && <AdminExtensions say={say} terminal={list.terminal} rows={list.extensions} app={app} />}
       {ask && <PermissionDialog row={ask} onClose={() => setAsk(null)} onOk={() => { const r = ask; setAsk(null); void toggle(r, true); }} />}
       {restrictAsk && <Confirm text={t('Eingeschränkten Modus ausschalten? Danach laufen die Erweiterungen, die du einzeln einschaltest.')} okText={t('Ausschalten')} onClose={() => setRestrictAsk(false)} onOk={() => { setRestrictAsk(false); void setRestricted(false); }} />}
     </div>
@@ -118,14 +132,14 @@ function CockpitSteps({ list, admin }: { list: VaultList; admin: boolean }) {
   if (on && !list.restricted) return null;
   const step = (done: boolean, text: string, who: string) => (
     <li class={done ? 'done' : ''}>
-      <span aria-hidden="true">{done ? '✓' : '○'}</span> {text} <span class="muted">({who}{done ? `, ${t('erledigt')}` : ''})</span>
+      <span class={done ? 'step-mark done' : 'step-mark'} aria-hidden="true">{done ? <Icon name="check" size={14} /> : null}</span> {text} <span class="muted">({who}{done ? `, ${t('erledigt')}` : ''})</span>
     </li>
   );
   return (
     <div class="card cockpit-steps" data-cockpit-steps>
       <h4>{t('So kommst du zum Agenten-Cockpit')}</h4>
       <ol>
-        {step(!list.restricted, t('Hier oben den Haken bei „Eingeschränkter Modus“ entfernen.'), t('Besitzer des Tresors'))}
+        {step(!list.restricted, t('Direkt hierunter den Haken bei „Eingeschränkter Modus“ entfernen.'), t('Besitzer des Tresors'))}
         {step(row.approvedForMe, admin ? t('Weiter unten bei „Server-Admin: besondere Rechte“ beim Agenten-Cockpit den Haken bei dir setzen.') : t('Der Server-Admin gibt dir die besonderen Rechte des Agenten-Cockpits frei.'), t('Server-Admin'))}
         {step(on, t('Beim Agenten-Cockpit auf „Einschalten …“ klicken und die Rechte bestätigen.'), t('du'))}
       </ol>
@@ -146,7 +160,7 @@ export function PermissionDialog({ row, onOk, onClose }: { row: Row; onOk(): voi
       </ul>
       {perms.some((p) => p.high) && <p class="warn">{t('Besondere Rechte wirken nur für Personen, für die der Server-Admin sie freigegeben hat. Jede Terminal-Sitzung und jeder Programmlauf wird protokolliert.')}</p>}
       <p class="muted">{tl('Bedingungen für Erweiterungen (Entwurf): siehe Hilfe, „Erweiterungen“.')}</p>
-      <div class="row">
+      <div class="actions">
         <button type="button" class="primary" data-autofocus onClick={onOk}>{t('Rechte bestätigen und einschalten')}</button>
         <button type="button" onClick={onClose}>{t('Abbrechen')}</button>
       </div>
@@ -183,7 +197,7 @@ function ExtSettingsForm({ vaultId, manifest, say }: { vaultId: string; manifest
   );
 }
 
-function SecretsSection({ say }: { say: Say }) {
+function SecretsSection({ say, app }: { say: Say; app: boolean }) {
   const [names, setNames] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
@@ -210,11 +224,11 @@ function SecretsSection({ say }: { say: Say }) {
     <section class="ext-secrets">
       <h4>{t('Meine Geheimnisse für Erweiterungen')}</h4>
       <Hint>{t('Ein Geheimnis (z. B. ein API-Schlüssel) liegt verschlüsselt auf dem Server. Eine Erweiterung nennt nur seinen Namen; der Server setzt den Wert in ihre Anfragen an die erlaubten Adressen ein. Der Wert wird nie wieder angezeigt.')}</Hint>
-      <ul>{names.map((n) => <li key={n}><code>{n}</code> <button type="button" aria-label={t('Geheimnis {n} löschen', { n })} onClick={() => void drop(n)}>{t('Löschen')}</button></li>)}</ul>
-      <div class="row">
+      <ul>{names.map((n) => <li key={n}><code>{n}</code> <button type="button" disabled={app} aria-label={t('Geheimnis {n} löschen', { n })} onClick={() => void drop(n)}>{t('Löschen')}</button></li>)}</ul>
+      <div class="inline-form">
         <input aria-label={t('Name des Geheimnisses')} aria-describedby="secret-hint" autocapitalize="none" spellcheck={false} autocomplete="off" placeholder="name" value={name} pattern="[a-z0-9_-]{1,40}" onInput={(e) => setName(e.currentTarget.value)} />
         <input aria-label={t('Wert des Geheimnisses')} type="password" autocomplete="off" placeholder={t('Wert')} value={value} onInput={(e) => setValue(e.currentTarget.value)} />
-        <button type="button" disabled={!nameOk || value === ''} onClick={() => void add()}>{t('Speichern')}</button>
+        <button type="button" disabled={!nameOk || value === '' || app} onClick={() => void add()}>{t('Speichern')}</button>
       </div>
       {/* 7.4.4: says why "Speichern" is still grey */}
       {(name !== '' || value !== '') && (!nameOk || value === '') && <p id="secret-hint" class="tiny muted" role="status">{!nameOk ? t('Der Name darf nur Kleinbuchstaben, Ziffern, - und _ enthalten (höchstens 40 Zeichen).') : t('Bitte noch den Wert eingeben.')}</p>}
@@ -231,7 +245,7 @@ interface AdminState {
   limits?: { maxPerUser: number; maxSessions: number; auto: boolean; autoMax: number; freeMb: number; minFreeMb: number; running: number };
 }
 
-function AdminExtensions({ say, terminal, rows }: { say: Say; terminal: VaultList['terminal']; rows: Row[] }) {
+function AdminExtensions({ say, terminal, rows, app }: { say: Say; terminal: VaultList['terminal']; rows: Row[]; app: boolean }) {
   const [st, setSt] = useState<AdminState | null>(null);
   const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
   const [audit, setAudit] = useState<{ at: string; user: string; ext: string; what: string; detail: string; count?: number }[] | null>(null);
@@ -278,7 +292,7 @@ function AdminExtensions({ say, terminal, rows }: { say: Say; terminal: VaultLis
             const send = (users: string[]): void => void put(`/v3/admin/extensions/${r.manifest.id}/approval`, { users, perms: r.highPrivilege });
             return (
               <label key={u.id}>
-                <input type="checkbox" checked={on && !stale} onChange={() => send(on && !stale ? list.filter((x) => x !== u.id) : [...new Set([...list, u.id])])} /> {u.name}
+                <input type="checkbox" checked={on && !stale} disabled={app} onChange={() => send(on && !stale ? list.filter((x) => x !== u.id) : [...new Set([...list, u.id])])} /> {u.name}
                 {stale && <span class="warn"> {t('neue Rechte, erneut freigeben')}</span>}
               </label>
             );
@@ -286,7 +300,7 @@ function AdminExtensions({ say, terminal, rows }: { say: Say; terminal: VaultLis
         </fieldset>
       ))}
       <div class="field">
-        <label><input type="checkbox" checked={st.admin.unisolated} onChange={(e) => (e.currentTarget.checked ? setUnisolatedAsk(true) : void put('/v3/admin/extensions/settings', { unisolated: false }))} /> {t('Terminal und Programme ohne Trennung der Personen erlauben')}</label>
+        <label class="check"><input type="checkbox" checked={st.admin.unisolated} disabled={app} onChange={(e) => (e.currentTarget.checked ? setUnisolatedAsk(true) : void put('/v3/admin/extensions/settings', { unisolated: false }))} /> {t('Terminal und Programme ohne Trennung der Personen erlauben')}</label>
         <p class="muted">{t('Nur für einen Server mit einer einzigen Person. Alles läuft dann mit den Rechten des Server-Programms, auch mit Zugriff auf dessen Daten.')}</p>
       </div>
       {st.limits && (
@@ -296,17 +310,17 @@ function AdminExtensions({ say, terminal, rows }: { say: Say; terminal: VaultLis
             {t('Jetzt laufen {n} von höchstens {m}, je Person höchstens {p}. Freier Arbeitsspeicher: {f} MB', { n: st.limits.running, m: st.limits.maxSessions, p: st.limits.maxPerUser, f: st.limits.freeMb })}
             {st.limits.minFreeMb > 0 ? t(' (unter {m} MB startet keine neue Sitzung)', { m: st.limits.minFreeMb }) : ''}.
           </p>
-          <label><input type="checkbox" checked={st.limits.auto} onChange={(e) => void put('/v3/admin/extensions/settings', { sessionsAuto: e.currentTarget.checked })} /> {t('Grenze automatisch nach dem Arbeitsspeicher (dieser Server trägt {n})', { n: st.limits.autoMax })}</label>
-          <div class="row">
-            <label>{t('Je Person')} <input type="number" min="0" max="100" value={st.admin.maxPerUser} aria-label={t('Sitzungen je Person')} onChange={(e) => void put('/v3/admin/extensions/settings', { maxPerUser: Number(e.currentTarget.value) })} /></label>
-            <label>{t('Insgesamt höchstens')} <input type="number" min="0" max="100" value={st.admin.maxSessions} aria-label={t('Sitzungen insgesamt')} onChange={(e) => void put('/v3/admin/extensions/settings', { maxSessions: Number(e.currentTarget.value) })} /></label>
+          <label class="check"><input type="checkbox" checked={st.limits.auto} disabled={app} onChange={(e) => void put('/v3/admin/extensions/settings', { sessionsAuto: e.currentTarget.checked })} /> {t('Grenze automatisch nach dem Arbeitsspeicher (dieser Server trägt {n})', { n: st.limits.autoMax })}</label>
+          <div class="field-line">
+            <label>{t('Je Person')} <input type="number" min="0" max="100" value={st.admin.maxPerUser} aria-label={t('Sitzungen je Person')} disabled={app} onChange={(e) => void put('/v3/admin/extensions/settings', { maxPerUser: Number(e.currentTarget.value) })} /></label>
+            <label>{t('Insgesamt höchstens')} <input type="number" min="0" max="100" value={st.admin.maxSessions} aria-label={t('Sitzungen insgesamt')} disabled={app} onChange={(e) => void put('/v3/admin/extensions/settings', { maxSessions: Number(e.currentTarget.value) })} /></label>
           </div>
           <p class="muted">{t('Jede Sitzung mit Claude Code braucht einige hundert MB. Eine geschlossene Ansicht lässt ihre Sitzungen 30 Minuten weiterlaufen, damit man zurückkehren kann.')}</p>
         </div>
       )}
       <div class="field">
         <h5>{t('Wo Claude Code läuft (Agenten-Cockpit)')}</h5>
-        <select aria-label={t('Wo Claude Code läuft')} value={st.admin.claudeOn ?? 'pc'} onChange={(e) => void put('/v3/admin/extensions/settings', { claudeOn: e.currentTarget.value })}>
+        <select aria-label={t('Wo Claude Code läuft')} disabled={app} value={st.admin.claudeOn ?? 'pc'} onChange={(e) => void put('/v3/admin/extensions/settings', { claudeOn: e.currentTarget.value })}>
           <option value="pc">{t('Auf dem eigenen Rechner der Person, wenn er verbunden ist, sonst auf diesem Server')}</option>
           <option value="pc-only">{t('Nur auf dem eigenen Rechner der Person (dieser Server startet kein Claude)')}</option>
           <option value="server">{t('Immer auf diesem Server')}</option>
@@ -314,14 +328,14 @@ function AdminExtensions({ say, terminal, rows }: { say: Say; terminal: VaultLis
         <p class="muted">{t('Auf dem eigenen Rechner (Rechner-Agent) rechnet der PC der Person; der Server reicht nur die Ein- und Ausgabe weiter. So können viele gleichzeitig arbeiten, ohne den Server zu belasten.')}</p>
       </div>
       <h5>{t('Freigegebene Programme')}</h5>
-      <ul>{Object.entries(st.admin.programs).map(([k, v]) => <li key={k}><code>{k}</code> = <code>{v}</code> <button type="button" onClick={() => { const next = { ...st.admin.programs }; delete next[k]; void put('/v3/admin/extensions/settings', { programs: next }); }}>{t('Entfernen')}</button></li>)}</ul>
-      <div class="row">
+      <ul>{Object.entries(st.admin.programs).map(([k, v]) => <li key={k}><code>{k}</code> = <code>{v}</code> <button type="button" disabled={app} onClick={() => { const next = { ...st.admin.programs }; delete next[k]; void put('/v3/admin/extensions/settings', { programs: next }); }}>{t('Entfernen')}</button></li>)}</ul>
+      <div class="inline-form">
         <input aria-label={t('Programmname')} placeholder="claude" value={prog.name} onInput={(e) => setProg({ ...prog, name: e.currentTarget.value })} />
         <input aria-label={t('Pfad des Programms')} placeholder="/usr/local/bin/claude" value={prog.path} onInput={(e) => setProg({ ...prog, path: e.currentTarget.value })} />
-        <button type="button" disabled={!prog.name || !prog.path} onClick={() => void put('/v3/admin/extensions/settings', { programs: { ...st.admin.programs, [prog.name]: prog.path } }).then(() => setProg({ name: '', path: '' }))}>{t('Hinzufügen')}</button>
+        <button type="button" disabled={!prog.name || !prog.path || app} onClick={() => void put('/v3/admin/extensions/settings', { programs: { ...st.admin.programs, [prog.name]: prog.path } }).then(() => setProg({ name: '', path: '' }))}>{t('Hinzufügen')}</button>
       </div>
       <p class="muted">{t('Unter Linux gilt zusätzlich die Liste in /etc/backsaide/allowed-programs.')}</p>
-      <div class="row">
+      <div class="inline-form">
         <button type="button" onClick={() => showAudit(auditKind)}>{t('Protokoll zeigen')}</button>
         <select aria-label={t('Art der Einträge')} value={auditKind} onChange={(e) => showAudit(e.currentTarget.value as 'all' | 'security' | 'refusals')}>
           <option value="all">{t('Alles')}</option>

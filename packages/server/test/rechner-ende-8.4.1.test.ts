@@ -9,7 +9,7 @@ import { loadConfig, pairRechner, RechnerAgent } from '../src/rechner/agent.js';
 import { extBoot, type ExtBooted, type TestExtension, type Who } from './support/ext-boot.js';
 
 /**
- * 8.4.1 (found on linux7, 29.11.2026: "Eine Claude-Sitzung ist zu Ende" on the PC, the cockpit still listed a session and
+ * 8.4.1 (found on Linux test server, 29.11.2026: "Eine Claude-Sitzung ist zu Ende" on the PC, the cockpit still listed a session and
  * a chat surface took it after a reload): a session whose program really ends on the person's computer leaves the server's
  * list, for a terminal and for a chat, while the agent is connected and when it ended while the connection was down.
  * The program here ends itself (process.exit), as Claude Code does, not through the cockpit.

@@ -4,8 +4,9 @@ import { EMPTY_PINNWAND, emptyAnsicht, joinPath as coreJoin, noteName } from '@b
 import { shownTheme } from '../theme.js';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ApiError, api, type FileInfo } from '../api.js';
-import { Confirm, Prompt, Tabs, type Say } from '../common.js';
+import { ApiError, api, nativeBridge, type FileInfo } from '../api.js';
+import { Icon, type IconName } from '../icons.js';
+import { Confirm, Loading, Prompt, Tabs, type Say } from '../common.js';
 import { t } from '../i18n.js';
 import { notePathFromInput } from '../notepath.js';
 import { prefsOf, type UserSettings, type VaultPrefs, type ViewMode } from '../settings-model.js';
@@ -22,7 +23,8 @@ import { ChatModel } from './chat.js';
 import { ChatPane, useChat } from './ChatPane.js';
 import type { VaultInfo } from './source.js';
 import { NoteView, renderContext, type NoteActions } from './NoteView.js';
-import { Palette } from './Palette.js';
+import { Palette, type PaletteItem } from './Palette.js';
+import { findIndex, findMatches, pickFunctions, switcherAction, switcherStart } from '../app/find.js';
 import { LinksPane, OutlinePane, SearchPane, TagsPane } from './Panes.js';
 import { BookmarksPane, OutgoingPane, RecentPane } from './Panes65.js';
 import { PagePreview } from './Preview.js';
@@ -100,13 +102,43 @@ function LazyPdf(p: PdfProps) {
 /** 7.4: the last agent ask of the top bar that was handled (module wide, so a new vault does not open it again). */
 let agentHandled = 0;
 
-export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined }: {
+/** 8.8.0: where the last touch began (one finger at a time), for closing a drawer with a swipe. */
+let swipeFrom = { x: 0, y: 0 };
+/**
+ * 8.8.0 (phone test): a drawer closes with a swipe towards its own edge, the way it came in: clearly sideways (twice as
+ * far as up or down, at least 60 px), so scrolling the list inside it never closes it. Also the menu of the top bar.
+ */
+export function swipeToClose(towards: 'left' | 'right', close: () => void) {
+  return {
+    onTouchStart: (e: TouchEvent): void => {
+      const p = e.touches[0];
+      // Two fingers (zoom) never count as a swipe.
+      swipeFrom = p && e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : { x: NaN, y: NaN };
+    },
+    onTouchEnd: (e: TouchEvent): void => {
+      const p = e.changedTouches[0];
+      // Not while a finger is still down or text is being selected (dragging a selection handle sideways).
+      if (!p || e.touches.length > 0 || !(window.getSelection()?.isCollapsed ?? true)) return;
+      const dx = p.clientX - swipeFrom.x;
+      const dy = p.clientY - swipeFrom.y;
+      if (Math.abs(dx) >= 60 && Math.abs(dx) > 2 * Math.abs(dy) && (towards === 'left' ? dx < 0 : dx > 0)) close();
+    },
+  };
+}
+/** 8.8.0: the same for the Notizen button of the top bar (back from the cockpit to the notes). */
+let notesHandled = 0;
+/** 8.8.0: the same for the logo (back to the start). */
+let homeHandled = 0;
+
+export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined }: {
   ws: Workspace;
   settings: UserSettings;
   onSettings(s: UserSettings): void;
   readOnly: boolean;
   say: Say;
   appCommands: Command[];
+  /** 8.6.0: single settings the search finds besides the commands (app/find.ts). */
+  findCommands?: Command[];
   /** 6.6: the vaults (share and capture choose one), and what the app hands over (direct link, share, capture). */
   vaults?: VaultInfo[];
   intent?: FlowIntent | null;
@@ -114,6 +146,10 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   onSwitchVault?(id: string, intent: FlowIntent): void;
   /** 7.4: the agent button of the top bar: a new number opens the Agenten-Cockpit; the bar learns whether it exists. */
   agentAsk?: number;
+  /** 8.8.0: raised by the Notizen button: an extension view in front gives way to the last note (or the note list). */
+  notesAsk?: number;
+  /** 8.8.0: counts taps on the logo: on a phone the drawers close and the last note comes to the front. */
+  homeAsk?: number;
   onAgentAvailable?(on: boolean): void;
   /** 7.4.2: menu/vault and the agent button of the app, shown at the ends of the tab bar (no top bar on a wide screen). */
   topLeft?: ComponentChildren;
@@ -137,6 +173,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   const [left, setLeftSide] = useState<Side>(kept?.left ?? { ...DEFAULT_LEFT, open: narrow ? false : settings.leftOpen });
   const [right, setRightSide] = useState<Side>(kept?.right ?? { ...DEFAULT_RIGHT, open: narrow ? false : settings.rightOpen });
   const [ribbon, setRibbon] = useState<{ hidden: string[]; show: boolean }>(kept?.ribbon ?? { hidden: [], show: true });
+  // 9.0.0: the ribbon with its names next to the symbols (for this page session).
+  const [ribbonWide, setRibbonWide] = useState(false);
   const [graph, setGraph] = useState<GraphSettings>(kept?.graph ?? DEFAULT_GRAPH);
   ws.ui = { left, right, ribbon, graph };
   const [work, setWork] = useState<WorkState | null>(null);
@@ -167,7 +205,9 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   const setRight = (tab: RightTab): void => setRightSide((s) => ({ ...s, tab }));
   const setLeftOpen = (f: boolean | ((o: boolean) => boolean)): void => setLeftSide((s) => ({ ...s, open: typeof f === 'function' ? f(s.open) : f }));
   const setRightOpen = (f: boolean | ((o: boolean) => boolean)): void => setRightSide((s) => ({ ...s, open: typeof f === 'function' ? f(s.open) : f }));
-  const flows = useFlows({ ws, prefs: prefs.flows, newFolder: prefs.newNoteFolder, locale: settings.language === 'en' ? 'en' : 'de', canWrite: vaultWrite, say, editors: editors.current, vaults, intent, onIntentDone, onSwitchVault });
+  // 9.0.0 (design audit P3.7, F5): a link to a note that is not there names it and offers to create it.
+  const [missing, setMissing] = useState<string | null>(null);
+  const flows = useFlows({ ws, prefs: prefs.flows, newFolder: prefs.newNoteFolder, locale: settings.language === 'en' ? 'en' : 'de', canWrite: vaultWrite, say, editors: editors.current, vaults, intent, onIntentDone, onSwitchVault, onMissing: setMissing });
   const leftOpen = left.open;
   const rightOpen = right.open;
   // 6.9: the extensions running for this person in this vault (none in restricted mode).
@@ -605,6 +645,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       setLeftOpen(true);
     },
     rename: (path) => setAsk({ kind: 'rename', path }),
+    createNote: vaultWrite ? (path) => void create(dirOf(path), noteName(path)) : undefined,
     more: noteMenu,
     openPdf,
     editorReady: (path, h) => {
@@ -637,24 +678,28 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   };
 
   const cockpitView = extHost?.views('tab').find((v) => v.extId === 'agenten-cockpit' && v.id === 'cockpit');
-  const ribbonAll: { id: string; label: string; icon: string; module?: ModuleId; run(): void }[] = [
-    { id: 'switcher', label: t('Schnellwechsler'), icon: '⌕', run: () => setPalette('switcher') },
-    { module: 'graph', id: 'graph', label: t('Graph öffnen'), icon: '◎', run: () => ws.openView('graph') },
-    { module: 'mail', id: 'mail', label: t('E-Mail öffnen'), icon: '✉', run: () => ws.openView('mail') },
-    { module: 'graph', id: 'local-graph', label: t('Lokalen Graph öffnen'), icon: '◉', run: () => ws.openView('local-graph', { newGroup: !narrow }) },
-    { id: 'random', label: t('Zufällige Notiz'), icon: '⚄', run: randomNote },
-    { id: 'home', label: t('Startseite öffnen'), icon: '⌂', run: () => (work?.homepage ? openHome(work) : setAsk({ kind: 'homepage' })) },
-    { id: 'bookmarks', label: t('Lesezeichen'), icon: '☆', run: () => { setLeft('bookmarks'); setLeftOpen(true); } },
-    { id: 'recent', label: t('Zuletzt geöffnet'), icon: '◷', run: () => { setLeft('recent'); setLeftOpen(true); } },
-    { id: 'workspaces', label: t('Arbeitsbereiche'), icon: '⊞', run: () => setAsk({ kind: 'workspaces' }) },
-    { id: 'palette', label: t('Befehle'), icon: '⌘', run: () => setPalette('commands') },
-    { module: 'vorlagen', id: 'daily', label: t('Tagesnotiz von heute öffnen'), icon: '▦', run: () => void flows.openPeriodic(new Date(), 'daily') },
-    { module: 'vorlagen', id: 'calendar', label: t('Kalender'), icon: '▤', run: () => { setRight('calendar'); setRightOpen(true); } },
-    { module: 'vorlagen', id: 'capture', label: t('Schnell erfassen'), icon: '✎', run: () => flows.commands.find((c) => c.id === 'quick-capture')?.run() },
-    { module: 'helfer', id: 'read-aloud', label: t('Vorlesen'), icon: '♪', run: () => (reader.speaking ? reader.stop() : readAloud()) },
+  // 9.0.0 (design audit P2.7): one set of SVG symbols (Lucide) instead of characters of different fonts.
+  const ribbonAll: { id: string; label: string; icon: IconName; module?: ModuleId; run(): void }[] = [
+    { id: 'switcher', label: t('Schnellwechsler'), icon: 'search', run: () => setPalette('switcher') },
+    { module: 'graph', id: 'graph', label: t('Graph öffnen'), icon: 'graph', run: () => ws.openView('graph') },
+    { module: 'mail', id: 'mail', label: t('E-Mail öffnen'), icon: 'mail', run: () => ws.openView('mail') },
+    { module: 'graph', id: 'local-graph', label: t('Lokalen Graph öffnen'), icon: 'link', run: () => ws.openView('local-graph', { newGroup: !narrow }) },
+    { id: 'random', label: t('Zufällige Notiz'), icon: 'shuffle', run: randomNote },
+    { id: 'home', label: t('Startseite öffnen'), icon: 'home', run: () => (work?.homepage ? openHome(work) : setAsk({ kind: 'homepage' })) },
+    { id: 'bookmarks', label: t('Lesezeichen'), icon: 'bookmark', run: () => { setLeft('bookmarks'); setLeftOpen(true); } },
+    { id: 'recent', label: t('Zuletzt geöffnet'), icon: 'clock', run: () => { setLeft('recent'); setLeftOpen(true); } },
+    { id: 'workspaces', label: t('Arbeitsbereiche'), icon: 'grid', run: () => setAsk({ kind: 'workspaces' }) },
+    { id: 'palette', label: t('Befehle'), icon: 'list', run: () => setPalette('commands') },
+    { module: 'vorlagen', id: 'daily', label: t('Tagesnotiz von heute öffnen'), icon: 'calendar-day', run: () => void flows.openPeriodic(new Date(), 'daily') },
+    { module: 'vorlagen', id: 'calendar', label: t('Kalender'), icon: 'calendar', run: () => { setRight('calendar'); setRightOpen(true); } },
+    { module: 'vorlagen', id: 'capture', label: t('Schnell erfassen'), icon: 'pen', run: () => flows.commands.find((c) => c.id === 'quick-capture')?.run() },
+    { module: 'helfer', id: 'read-aloud', label: t('Vorlesen'), icon: 'volume', run: () => (reader.speaking ? reader.stop() : readAloud()) },
     // 7.4: the agent (Agenten-Cockpit) moved to the top bar.
   ];
   const ribbonItems = ribbonAll.filter((r) => mod(r.module));
+  // 9.0.0 (app audit P2.8): the app has neither Strg nor ⌘: no key hints there.
+  const inApp = nativeBridge() !== undefined;
+  const keyHint = (id: string): string => (inApp || !hotkeys[id] ? '' : ` (${hotkeyLabel(hotkeys[id] ?? '')})`);
   const openCockpit = (): void => {
     if (cockpitView) ws.openView('ext', { path: `${cockpitView.extId}/${cockpitView.id}`, title: cockpitView.title });
   };
@@ -666,6 +711,40 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       openCockpit();
     }
   }, [agentAsk, cockpitView !== undefined]);
+  /** 8.8.0: on a phone the tab row hides while the cockpit is in front (more room for the terminal). */
+  const cockpitInFront = (g: { tabs: Tab[]; active: number }): boolean => {
+    const tab = g.tabs[g.active];
+    return !!cockpitView && tab?.kind === 'ext' && tab.path === `${cockpitView.extId}/${cockpitView.id}`;
+  };
+  const rowHidden = narrow && !!ws.groups[ws.g] && cockpitInFront(ws.groups[ws.g]!);
+  // A keyboard or screen reader in the tab row when it hides does not fall back to the top of the page.
+  useEffect(() => {
+    if (rowHidden && document.activeElement?.closest('.tabs-open')) document.querySelector<HTMLButtonElement>('.group.on .tabbar button.icon')?.focus();
+  }, [rowHidden]);
+  useEffect(() => {
+    if (notesAsk <= notesHandled) return;
+    notesHandled = notesAsk;
+    const g = ws.groups[ws.g];
+    if (!g || isNoteTab(g.tabs[g.active])) return;
+    const last = g.tabs.map((x) => isNoteTab(x)).lastIndexOf(true);
+    if (last >= 0) ws.selectTab(last, ws.g);
+    else {
+      setLeft('files');
+      setLeftOpen(true);
+    }
+  }, [notesAsk]);
+  useEffect(() => {
+    if (homeAsk <= homeHandled) return;
+    homeHandled = homeAsk;
+    // Only on a phone: there drawers cover the note and the cockpit hides the tab row. A wide screen keeps its layout.
+    if (!narrow) return;
+    setLeftOpen(false);
+    setRightOpen(false);
+    const g = ws.groups[ws.g];
+    if (!g || isNoteTab(g.tabs[g.active])) return;
+    const last = g.tabs.map((x) => isNoteTab(x)).lastIndexOf(true);
+    if (last >= 0) ws.selectTab(last, ws.g);
+  }, [homeAsk]);
 
   const commands: Command[] = useMemo(() => ([
     { id: 'switcher', name: t('Schnellwechsler: Notiz öffnen'), run: () => setPalette('switcher') },
@@ -732,6 +811,13 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
 
   commandsRef.current = commands;
   const hotkeys = effectiveHotkeys(settings.hotkeys);
+  // 8.6.0: one search for everything: functions and single settings that fit the words, shown above the notes.
+  // The names and words are folded once per list and language; the matches of the search pane once per query.
+  const fnIndex = useMemo(() => findIndex([...commands.filter((c) => c.id !== 'switcher' && c.id !== 'palette'), ...findCommands]), [commands, findCommands, settings.language]);
+  const settingsIndex = useMemo(() => findIndex(findCommands), [findCommands, settings.language]);
+  const queryMatches = useMemo(() => findMatches(query, fnIndex), [fnIndex, query]);
+  const functionsFor = (q: string): Command[] => pickFunctions(findMatches(q, fnIndex));
+  const runFunction = (id: string): void => [...commands, ...findCommands].find((c) => c.id === id)?.run();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -818,7 +904,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
     if (c) actions.openLink(x, c, false);
   };
   const leftPane = (
-    <aside class={`side left ${narrow ? 'drawer' : ''}`} aria-label={t('Linke Seitenleiste')} style={narrow ? undefined : { width: `${left.width}px` }}>
+    <aside class={`side left ${narrow ? 'drawer' : ''}`} aria-label={t('Linke Seitenleiste')} {...(narrow ? swipeToClose('left', () => setLeftOpen(false)) : {})} style={narrow ? undefined : { width: `${left.width}px` }}>
       {/* 7.2: the sidebar is split: its tabs above, the short list of Vorgänge below (share kept with the layout). */}
       <SplitPane split={left.split ?? DEFAULT_SPLIT} onSplit={(x) => setLeftSide((s) => ({ ...s, split: x }))} bottom={!mod('cockpit') ? null :
         <VorgaengePane reload={vgReload} current={ws.activeTab?.kind === 'vorgang' ? ws.activeTab.path : null} onOpen={(v) => {
@@ -828,7 +914,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       } top={<>
       <Tabs<LeftTab> label={t('Linke Seitenleiste')} tabs={LEFT.map((id) => ({ id, label: leftTabLabel[id] }))} value={leftTab} onChange={setLeft} />
       {leftTab === 'files' && <FileExplorer ws={ws} canWrite={vaultWrite} onNewNote={(f) => setAsk({ kind: 'new-note', folder: f })} onNewFolder={(f) => setAsk({ kind: 'new-folder', folder: f })} onRename={(p) => setAsk({ kind: 'rename', path: p })} onRenameFolder={ws.source.canMove ? (p) => setAsk({ kind: 'rename-folder', path: p }) : undefined} onExport={(folder) => setAsk({ kind: 'export', what: folder ? { kind: 'folder', path: folder } : { kind: 'vault' } })} onMove={(p, folder) => void move(p, folder ? `${folder}/${p.split('/').pop() ?? p}` : (p.split('/').pop() ?? p))} />}
-      {leftTab === 'search' && <SearchPane ws={ws} query={query} onQuery={setQuery} onBookmark={(q) => setAsk({ kind: 'bookmark', item: { type: 'search', query: q }, title: '' })} />}
+      {leftTab === 'search' && <SearchPane ws={ws} query={query} onQuery={setQuery} functions={pickFunctions(queryMatches)} onFunction={(id) => { if (narrow) setLeftOpen(false); runFunction(id); }} onBookmark={(q) => setAsk({ kind: 'bookmark', item: { type: 'search', query: q }, title: '' })} />}
       {leftTab === 'tags' && <TagsPane ws={ws} canRename={vaultWrite && ws.source.live} onRename={(tag) => setAsk({ kind: 'tag', tag })} />}
       {leftTab === 'bookmarks' && <BookmarksPane ws={ws} list={bookmarks} onChange={(l) => saveWork({ bookmarks: l })} onOpen={openBookmark} />}
       {leftTab === 'recent' && <RecentPane ws={ws} />}
@@ -837,7 +923,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
     </aside>
   );
   const rightPane = (
-    <aside class={`side right ${narrow ? 'drawer' : ''}`} aria-label={t('Rechte Seitenleiste')} style={narrow ? undefined : { width: `${right.width}px` }}>
+    <aside class={`side right ${narrow ? 'drawer' : ''}`} aria-label={t('Rechte Seitenleiste')} {...(narrow ? swipeToClose('right', () => setRightOpen(false)) : {})} style={narrow ? undefined : { width: `${right.width}px` }}>
       <Tabs<RightTab> label={t('Rechte Seitenleiste')} tabs={rightTabs.map((id) => ({ id, label: rightTabLabel[id] }))} value={rightTab} onChange={setRight} />
       {rightTab === 'links' && <LinksPane ws={ws} onOpenMissing={openMissing} />}
       {rightTab === 'outgoing' && <OutgoingPane ws={ws} canWrite={vaultWrite} say={say} onOpenMissing={openMissing} />}
@@ -853,7 +939,11 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       return gi === 0 ? (
         <div class="welcome">
           <h2>{ws.source.vault.name}</h2>
-          <p class="muted">{t(ws.notes.size === 1 ? '{n} Notiz.' : '{n} Notizen.', { n: ws.notes.size.toLocaleString(settings.language === 'en' ? 'en' : 'de') })} {t('Öffne eine Notiz links, mit dem Schnellwechsler ({a}) oder über die Befehle ({b}).', { a: hotkeyLabel(hotkeys.switcher ?? ''), b: hotkeyLabel(hotkeys.palette ?? '') })}</p>
+          {/* 9.0.0 (design audit F8, app audit P2.8, P3.2): the way to a note that is really on screen; no Strg in the
+              app; while the first sync runs no "0 Notizen". */}
+          {!ws.loaded ? <Loading text={t('Notizen werden geholt …')} /> : <p class="muted">{t(ws.notes.size === 1 ? '{n} Notiz.' : '{n} Notizen.', { n: ws.notes.size.toLocaleString(settings.language === 'en' ? 'en' : 'de') })} {inApp
+            ? t('Öffne eine Notiz über das Ordnersymbol oder die Suche.')
+            : t('Öffne eine Notiz in der Dateiliste links, mit dem Schnellwechsler ({a}) oder über die Befehle ({b}).', { a: hotkeyLabel(hotkeys.switcher ?? ''), b: hotkeyLabel(hotkeys.palette ?? '') })}</p>}
           {vaultWrite && <button class="primary" onClick={() => setAsk({ kind: 'new-note', folder: prefs.newNoteFolder })}>+ {t('Neue Notiz')}</button>}
           {!vaultWrite && <p class="muted">{t('Du kannst in diesem Tresor nur lesen.')}</p>}
         </div>
@@ -894,14 +984,25 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   return (
     <div class={`ws ${leftOpen ? 'l-open' : ''} ${rightOpen ? 'r-open' : ''} ${narrow ? 'narrow' : ''} ${ribbon.show && !narrow ? 'with-ribbon' : ''} ${full ? 'full' : ''}`}>
       {ribbon.show && !narrow && (
-        <nav class="ribbon" aria-label={t('Werkzeugleiste')} onContextMenu={(e) => { e.preventDefault(); setAsk({ kind: 'ribbon' }); }}>
-          {ribbonItems.filter((r) => !ribbon.hidden.includes(r.id)).map((r) => <button key={r.id} class="icon" title={r.label} aria-label={r.label} onClick={r.run}>{r.icon}</button>)}
+        <nav class={`ribbon ${ribbonWide ? 'wide' : ''}`} aria-label={t('Werkzeugleiste')} onContextMenu={(e) => { e.preventDefault(); setAsk({ kind: 'ribbon' }); }}>
+          {ribbonItems.filter((r) => !ribbon.hidden.includes(r.id)).map((r) => <button key={r.id} class="icon" title={r.label} aria-label={r.label} onClick={r.run}><Icon name={r.icon} />{ribbonWide && <span class="ribbon-label" aria-hidden="true">{r.label}</span>}</button>)}
+          {/* 9.0.0 (counter-check 8): the names of the symbols can be shown next to them. */}
+          <button class="icon ribbon-toggle" aria-expanded={ribbonWide} aria-label={ribbonWide ? t('Beschriftung ausblenden') : t('Beschriftung zeigen')} title={ribbonWide ? t('Beschriftung ausblenden') : t('Beschriftung zeigen')} onClick={() => setRibbonWide((w) => !w)}><Icon name={ribbonWide ? 'arrow-left' : 'chevron-right'} />{ribbonWide && <span class="ribbon-label" aria-hidden="true">{t('Beschriftung ausblenden')}</span>}</button>
         </nav>
       )}
       {leftOpen && leftPane}
       {leftOpen && !narrow && <Resizer side="left" width={left.width} onWidth={(w) => setLeftSide((s) => ({ ...s, width: w }))} />}
       {narrow && (leftOpen || rightOpen) && <div class="scrim" onClick={() => { setLeftOpen(false); setRightOpen(false); }} aria-hidden="true" />}
       <main class={`ws-main split-${ws.split} groups-${ws.groups.length}`} id="main">
+        {missing && (
+          <div class="info missing-note" role="status">
+            <span>{t('Die Notiz „{n}“ gibt es nicht (mehr).', { n: missing })}</span>
+            <span class="actions">
+              <button class="primary" onClick={() => { const n = missing; setMissing(null); void create(n.includes('/') ? '' : prefs.newNoteFolder, n); }}>{t('Neue Notiz mit diesem Namen')}</button>
+              <button class="link" onClick={() => setMissing(null)}>{t('Schließen')}</button>
+            </span>
+          </div>
+        )}
         {ws.groups.map((g, gi) => {
           const on = gi === ws.g;
           if (narrow && !on) return null;
@@ -911,12 +1012,14 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
             <section key={gi} class={`group ${on ? 'on' : ''} ${g.stacked ? 'stacked' : ''}`} aria-label={t('Tab-Gruppe {n}', { n: gi + 1 })} onMouseDown={() => ws.focusGroup(gi)} onFocusCapture={() => { if (ws.g !== gi) ws.focusGroup(gi); }}>
               <div class="tabbar" role="group" aria-label={t('Offene Notizen')}>
                 {firstG && !full && topLeft && <div class="tb-slot tb-slot-left">{topLeft}</div>}
-                {(firstG || narrow) && <button class="icon" aria-label={t('Linke Seitenleiste')} aria-pressed={leftOpen} title={`${t('Linke Seitenleiste')} (${hotkeyLabel(hotkeys['toggle-left'] ?? '')})`} onClick={() => setLeftOpen((o) => { saveLayout(!o, rightOpen); return !o; })}>☰</button>}
-                {(firstG || narrow) && <button class="icon" aria-label={t('Zurück')} title={t('Zurück')} disabled={!on || !ws.canBack()} onClick={() => ws.goBack()}>←</button>}
-                {(firstG || narrow) && <button class="icon" aria-label={t('Vorwärts')} title={t('Vorwärts')} disabled={!on || !ws.canForward()} onClick={() => ws.goForward()}>→</button>}
+                {(firstG || narrow) && <button class="icon" aria-label={t('Linke Seitenleiste')} aria-pressed={leftOpen} title={`${t('Linke Seitenleiste')}${keyHint('toggle-left')}`} onClick={() => setLeftOpen((o) => { saveLayout(!o, rightOpen); return !o; })}><Icon name={narrow ? 'folder' : 'panel-left'} /></button>}
+                {(firstG || narrow) && <button class="icon" aria-label={t('Zurück')} title={t('Zurück')} disabled={!on || !ws.canBack()} onClick={() => ws.goBack()}><Icon name="arrow-left" /></button>}
+                {(firstG || narrow) && <button class="icon" aria-label={t('Vorwärts')} title={t('Vorwärts')} disabled={!on || !ws.canForward()} onClick={() => ws.goForward()}><Icon name="arrow-right" /></button>}
                 {/* 7.4.2 (UI review): the tabs like other tab lists: arrows and Home/End choose, Delete closes the tab; only
                     the chosen tab is in the Tab order, its close cross stays reachable by mouse, Delete or Ctrl+W. */}
-                <div class="tabs-open" role="tablist" aria-label={t('Tabs')} onKeyDown={(e) => {
+                {/* 8.8.0: on a phone the cockpit in front hides the tab row (more room for the terminal); the Notizen
+                    button of the top bar leads back to the notes. */}
+                <div class="tabs-open" role="tablist" hidden={narrow && cockpitInFront(g)} aria-label={t('Tabs')} onKeyDown={(e) => {
                   const k = e.key;
                   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Delete'].includes(k) || g.tabs.length === 0) return;
                   e.preventDefault();
@@ -937,12 +1040,12 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
                   ))}
                 </div>
                 <TabGroupMenu ws={ws} gi={gi} onBookmark={bookmarkActive} />
-                {(lastG || narrow) && <button class="icon" aria-label={t('Schnellwechsler')} title={`${t('Notiz öffnen')} (${hotkeyLabel(hotkeys.switcher ?? '')})`} onClick={() => setPalette('switcher')}>⌕</button>}
-                {(lastG || narrow) && <button class="icon" aria-label={t('Befehle')} title={`${t('Befehle')} (${hotkeyLabel(hotkeys.palette ?? '')})`} onClick={() => setPalette('commands')}>⌘</button>}
-                {(lastG || narrow) && <button class="icon" aria-label={t('Rechte Seitenleiste')} title={t('Rechte Seitenleiste')} aria-pressed={rightOpen} onClick={() => setRightOpen((o) => { saveLayout(leftOpen, !o); return !o; })}>⧉</button>}
+                {(lastG || narrow) && <button class="icon" aria-label={t('Schnellwechsler')} title={`${t('Notiz öffnen')}${keyHint('switcher')}`} onClick={() => setPalette('switcher')}><Icon name="search" /></button>}
+                {(lastG || narrow) && <button class="icon" aria-label={t('Befehle')} title={`${t('Befehle')}${keyHint('palette')}`} onClick={() => setPalette('commands')}><Icon name="list" /></button>}
+                {(lastG || narrow) && <button class="icon" aria-label={t('Rechte Seitenleiste')} title={t('Rechte Seitenleiste')} aria-pressed={rightOpen} onClick={() => setRightOpen((o) => { saveLayout(leftOpen, !o); return !o; })}><Icon name="panel-right" /></button>}
                 {/* 7.5: the chat button with the number of unread messages (the chat tab of the right sidebar). */}
-                {(lastG || narrow) && chat && (!chatOnScreen || narrow) && <button class={`icon chat-btn ${unread > 0 ? 'has-unread' : ''}`} aria-label={unread > 0 ? t('Chat, {n} ungelesen', { n: unread }) : t('Chat')} title={t('Chat des Tresors')} onClick={() => { setRight('chat'); setRightOpen(true); }}>💬{unread > 0 && <span class="chat-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</button>}
-                {(on || narrow) && <button class={`icon full-btn ${full ? 'on' : ''}`} aria-pressed={full} aria-label={t('Vollbild')} title={full ? t('Vollbild beenden') : t('Vollbild: nur dieser Bereich, alles andere ausgeblendet (F11 zusätzlich für den ganzen Bildschirm)')} onClick={() => { ws.focusGroup(gi); setFull((f) => !f); }}>{full ? '⤡' : '⛶'}</button>}
+                {(lastG || narrow) && chat && (!chatOnScreen || narrow) && <button class={`icon chat-btn ${unread > 0 ? 'has-unread' : ''}`} aria-label={unread > 0 ? t('Chat, {n} ungelesen', { n: unread }) : t('Chat')} title={t('Chat des Tresors')} onClick={() => { setRight('chat'); setRightOpen(true); }}><Icon name="chat" />{unread > 0 && <span class="chat-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</button>}
+                {(on || narrow) && <button class={`icon full-btn ${full ? 'on' : ''}`} aria-pressed={full} aria-label={t('Vollbild')} title={full ? t('Vollbild beenden') : t('Vollbild: nur dieser Bereich, alles andere ausgeblendet (F11 zusätzlich für den ganzen Bildschirm)')} onClick={() => { ws.focusGroup(gi); setFull((f) => !f); }}><Icon name={full ? 'minimize' : 'maximize'} /></button>}
                 {/* Split one above the other: the agent stays in the top bar of the first group, not in the middle. */}
                 {(ws.split === 'col' ? firstG : lastG) && !full && topRight && <div class="tb-slot tb-slot-right">{topRight}</div>}
               </div>
@@ -964,13 +1067,24 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
         <Palette
           label={t('Schnellwechsler')}
           placeholder={t('Notiz suchen oder neuen Namen tippen …')}
-          items={(q) => switchMatches(q, [...ws.notes.values()].map((n) => ({ path: n.path, aliases: ws.view.aliases(n.path) })), ws.recent).map((m) => ({ id: m.path, label: m.alias ? `${m.alias}` : m.name, detail: m.alias ? `→ ${m.path}` : dirOf(m.path) }))}
+          items={(q) => {
+            const notes = switchMatches(q, [...ws.notes.values()].map((n) => ({ path: n.path, aliases: ws.view.aliases(n.path) })), ws.recent).map((m): PaletteItem => ({ id: m.path, kind: 'note', label: m.alias ? `${m.alias}` : m.name, detail: m.alias ? `→ ${m.path}` : dirOf(m.path) }));
+            const fns = functionsFor(q);
+            if (!fns.length) return notes;
+            // With functions on top, Enter no longer makes a new note on its own: the last item offers it.
+            const name = q.trim();
+            const make: PaletteItem[] = vaultWrite && !notes.some((n) => n.label.toLowerCase() === name.toLowerCase()) ? [{ id: '', kind: 'new', label: t('Neue Notiz „{n}“ anlegen', { n: name }), group: t('Notizen') }] : [];
+            return [...fns.map((c): PaletteItem => ({ id: c.id, kind: 'fn', label: c.name, group: t('Funktionen'), ...(c.where ? { detail: c.where } : {}) })), ...notes.map((n) => ({ ...n, group: t('Notizen') })), ...make];
+          }}
+          startAt={switcherStart}
           empty={(q) => (q.trim() && vaultWrite ? t('Enter legt „{n}“ neu an', { n: q.trim() }) : t('Keine Notiz gefunden'))}
           footer={t('↑↓ wählen · Enter öffnen · Strg+Enter in neuem Tab · Esc schließen')}
           onClose={() => setPalette(null)}
           onPick={(it, q, newTab) => {
             setPalette(null);
-            if (it.id) ws.open(it.id, newTab);
+            const act = switcherAction(it);
+            if (act === 'fn') runFunction(it.id);
+            else if (act === 'open') ws.open(it.id, newTab);
             else if (vaultWrite && q.trim()) void create(prefs.newNoteFolder, q.trim());
           }}
         />
@@ -979,12 +1093,16 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
         <Palette
           label={t('Befehle')}
           placeholder={t('Befehl suchen …')}
-          items={(q) => commands.filter((c) => !c.when || c.when()).filter((c) => c.name.toLowerCase().includes(q.toLowerCase().trim())).map((c) => ({ id: c.id, label: c.name, ...(hotkeys[c.id] ? { hint: hotkeyLabel(hotkeys[c.id] ?? '') } : {}) }))}
+          items={(q) => [
+            ...commands.filter((c) => !c.when || c.when()).filter((c) => c.name.toLowerCase().includes(q.toLowerCase().trim())).map((c) => ({ id: c.id, label: c.name, ...(hotkeys[c.id] ? { hint: hotkeyLabel(hotkeys[c.id] ?? '') } : {}) })),
+            // 8.6.0: single settings as well, once something is typed.
+            ...pickFunctions(findMatches(q, settingsIndex)).map((c) => ({ id: c.id, label: c.name, ...(c.where ? { detail: c.where } : {}) })),
+          ]}
           empty={() => t('Kein Befehl gefunden')}
           onClose={() => setPalette(null)}
           onPick={(it) => {
             setPalette(null);
-            commands.find((c) => c.id === it.id)?.run();
+            runFunction(it.id);
           }}
         />
       )}

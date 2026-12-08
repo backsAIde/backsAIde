@@ -38,8 +38,8 @@ public class SyncService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "Synchronisation", NotificationManager.IMPORTANCE_LOW));
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        Notification n = b.setContentTitle("backsAIde").setContentText("Notizen werden im Hintergrund abgeglichen")
-                .setSmallIcon(android.R.drawable.stat_notify_sync).setOngoing(true).build();
+        Notification n = b.setContentTitle("backsAIde").setContentText("Abgleich aktiv")
+                .setSmallIcon(R.drawable.ic_stat_bsa).setOngoing(true).build();
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(1, n); }
         catch (Exception e) { Log.w("BSA", "foreground refused: " + e); stopSelf(); return START_NOT_STICKY; } // e.g. restart from the background on Android 12+
         if (LocalStore.get(this).config() == null) { stopSelf(); return START_NOT_STICKY; }

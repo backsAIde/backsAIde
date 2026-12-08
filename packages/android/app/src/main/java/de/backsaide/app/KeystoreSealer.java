@@ -31,7 +31,8 @@ final class KeystoreSealer implements Sealer {
 
     KeystoreSealer(String aesAlias) { this.aesAlias = aesAlias; }
 
-    private static KeyStore ks() throws Exception {
+    /** The Android Keystore, loaded (also for {@link FingerKey}). */
+    static KeyStore ks() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         return ks;

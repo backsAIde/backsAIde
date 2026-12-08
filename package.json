@@ -1,6 +1,6 @@
 {
   "name": "backsaide-2",
-  "version": "8.5.1",
+  "version": "9.0.0",
   "private": true,
   "type": "module",
   "description": "backsAIde 2: one central place for all notes, synced to every device and to Claude",
@@ -41,6 +41,7 @@
     "happy-dom": "21.0.4",
     "hoodiecrow-imap": "3.3.1",
     "jsqr": "1.4.0",
+    "lucide-static": "1.88.0",
     "smtp-server": "3.21.7",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

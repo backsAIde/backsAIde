@@ -3,6 +3,93 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.0.0",
+    "date": "2026-12-08",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Neue Gestaltung „Papier mit Lila“: ruhiges warmes Papier, schwarze Schrift, Lila nur dort, wo du etwas tun kannst. Hell und dunkel, alle Texte gut lesbar. Die Schriften liefert dein eigener Server aus, nicht Google.",
+      "Eine Kopfzeile auf jeder Seite. Es steht höchstens ein Hinweis oben, die übrigen warten hinter der Glocke; „Später“ merkt sich der Server für alle deine Geräte, bis sich der Inhalt ändert.",
+      "Verwaltung und Einstellungen sind aufgeräumt: Probleme stehen oben, mit einem klaren nächsten Schritt. Admins können den Server neu starten, ohne einen neuen Hauptschlüssel.",
+      "Agenten-Cockpit in den Farben der App, auch im dunklen Thema, mit weniger Knöpfen. Android-App: hell und dunkel wie das Handy, ruhigere App-Sperre, beim Tippen mehr Platz für die Notiz.",
+      "Startet dein Server neu, merkt das die App auf dem Handy: Sie öffnet ihn wieder und sagt dir Bescheid, damit sich auch der Rechner-Agent wieder verbindet.",
+      "Behoben am Handy: Änderungen ohne Verbindung gehen raus, sobald du wieder online bist. Lange Titel brechen um, die Zurück-Taste schließt erst Menü und Dialog, die Tastatur geht nach der App-Sperre wieder, und die App startet auch unter Android 15."
+    ],
+    "en": [
+      "New design “Paper with violet”: calm warm paper, black text, violet only where you can act. Light and dark, every text easy to read. The fonts come from your own server, not from Google.",
+      "One header on every page. At most one banner is shown at the top, the others wait behind the bell; the server remembers “Later” for all your devices until the content changes.",
+      "Administration and settings are tidied up: problems come first, each with a clear next step. Admins can restart the server without a new master key.",
+      "Agent cockpit in the colours of the app, also in the dark theme, with fewer buttons. Android app: light and dark like the phone, a calmer app lock, more room for the note while typing.",
+      "When your server restarts, the phone app notices: it opens the server again and tells you, so the Rechner-Agent reconnects as well.",
+      "Fixed on the phone: changes made offline are sent as soon as you are back online. Long titles wrap, the back key closes the menu and dialogs first, the keyboard works again after the app lock, and the app starts on Android 15 too."
+    ]
+  },
+  {
+    "version": "8.8.0",
+    "date": "2026-12-08",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Agenten-Cockpit auf dem Handy: Das Terminal füllt jetzt den sichtbaren Bildschirm, auch mit offener Tastatur. Die Steuertasten stehen in einer Reihe direkt darunter.",
+      "Zurückblättern am Handy: Wischen im Terminal blättert jetzt auch in Claudes Vollbild-Ansicht. Neu sind die Tasten „Bild ↑“ und „Bild ↓“.",
+      "Handy: Hinter dem Agenten-Cockpit ist die Reiterzeile ausgeblendet, der Stift oben führt zurück zu deiner Notiz. Seitenleisten und Menü schließt du mit einem Wisch nach links. Ein Tipp aufs Logo bringt alles in die Ausgangsposition.",
+      "Neu: „Bewerten“ unten auf jeder Seite und unter „Über backsAIde“. Ab dem dritten Tag fragt backsAIde einmal nach, mit „Jetzt bewerten“, „Später“ und „Nicht mehr anzeigen“; die Wahl gilt auf allen Geräten. backsAIde sendet dabei nichts.",
+      "NAS und Docker: Der Container hält jetzt sauber an. Betreibst du backsAIde schon in Docker, ergänze in deiner compose.yaml unter „cap_add“ die Zeile „- KILL“."
+    ],
+    "en": [
+      "Agent cockpit on the phone: the terminal now fills the visible screen, also with the keyboard open. The steering keys sit in one row right below it.",
+      "Scrolling back on the phone: swiping in the terminal now also pages in Claude's full-screen view. New keys “Bild ↑” and “Bild ↓” (Page Up/Down).",
+      "Phone: behind the agent cockpit the tab row is hidden, the pencil at the top takes you back to your note. Close the side bars and the menu with a swipe to the left. A tap on the logo brings everything back to the start.",
+      "New: “Rate” at the bottom of every page and under “About backsAIde”. From the third day backsAIde asks once, with “Rate now”, “Later” and “Do not show again”; the choice counts on all devices. backsAIde sends nothing.",
+      "NAS and Docker: the container now stops cleanly. If you already run backsAIde in Docker, add the line “- KILL” under “cap_add” in your compose.yaml."
+    ]
+  },
+  {
+    "version": "8.7.0",
+    "date": "2026-12-06",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Agenten-Cockpit mit mehreren PCs: Claude versucht deine Rechner in fester Reihenfolge. Antwortet der erste nicht, etwa weil er schläft, startet die Sitzung nach wenigen Sekunden auf dem nächsten verbundenen. Der Reiter sagt, wo sie läuft.",
+      "Welchen Rechner Claude zuerst versucht, wählst du in der Kommandozentrale unter „Projekte“. Ohne Wahl gilt die Reihenfolge, in der du die Rechner gekoppelt hast.",
+      "Agenten-Cockpit auf dem Handy: Unter dem Terminal steht jetzt eine eigene Eingabezeile mit „Senden“. Android-Tastaturen haben im Terminal Text doppelt eingesetzt; das passiert so nicht mehr. Am PC bleibt alles wie bisher."
+    ],
+    "en": [
+      "Agent cockpit with several PCs: Claude tries your computers in a fixed order. If the first one does not answer, for example because it sleeps, the session starts on the next connected one after a few seconds. The tab says where it runs.",
+      "Which computer Claude tries first you choose in the command centre under “Projects”. Without a choice the order in which you paired the computers counts.",
+      "Agent cockpit on the phone: below the terminal there is now an input line of its own with “Send”. Android keyboards typed text twice into the terminal; that no longer happens. On the PC everything stays as it was."
+    ]
+  },
+  {
+    "version": "8.6.0",
+    "date": "2026-12-03",
+    "kind": [
+      "security",
+      "features"
+    ],
+    "de": [
+      "Eine Suche für alles: Tippe in die Suche auch Funktionen und Einstellungen in deinen Worten, etwa „Handy“, „Backup“ oder „Abmeldezeit“. Sie stehen oben, deine Notizen darunter. Ein Klick führt direkt zur Einstellung. Im Browser und in der App.",
+      "Agenten-Cockpit in der Android-App: Eine Claude-Sitzung auf deinem PC bestätigst du jetzt mit der Displaysperre des Handys (Finger, Gesicht oder PIN) statt mit dem Code. Einmal mit einem Code einrichten, ab Android 11, gilt 90 Tage.",
+      "Ob ein Handy die Displaysperre dafür nutzt, siehst du unter Schlüssel › Geräte; dort kannst du sie auch entfernen. Jedes Einrichten und Entfernen steht in deinen Vorgängen.",
+      "Koppeln: QR-Code und Koppel-Links nehmen immer die öffentliche Adresse deines Servers, auch wenn du ihn am PC über das Heimnetz geöffnet hast. Welche Adresse gilt, zeigt Verwaltung › Zustand.",
+      "Rechner-Agent: Befehle auf deinem PC (PowerShell und Bash) erlaubst oder sperrst du jetzt mit einem Schalter im Symbol unten rechts. Ab Werk gesperrt; das Agenten-Cockpit sagt beim Start, wenn Befehle gesperrt sind.",
+      "Sicherheit: Der Server und die App lehnen Adressen mit Punkt- oder leeren Abschnitten ab. Darüber hätte die Seite in der App Wege erreichen können, die ihr verschlossen sind.",
+      "Windows-Server: Verwaltung › Zustand warnte fälschlich, der PC lasse sich nicht aufwecken. Behoben."
+    ],
+    "en": [
+      "One search for everything: type functions and settings into the search in your own words, such as “phone”, “backup” or “sign-out time”. They show on top, your notes below. One click takes you straight to the setting. In the browser and in the app.",
+      "Agent cockpit in the Android app: you now confirm a Claude session on your PC with the phone's screen lock (finger, face or PIN) instead of the code. Set it up once with a code, Android 11 or newer, valid for 90 days.",
+      "Whether a phone uses its screen lock for this shows under Keys › Devices; you can remove it there too. Every setup and removal is listed in your Vorgänge.",
+      "Pairing: QR code and pairing links always carry your server's public address, even when you opened it on the PC through the home network. Administration › Health shows which address is used.",
+      "Computer agent: you now allow or block commands on your PC (PowerShell and Bash) with one switch in the icon at the bottom right. Blocked by default; the agent cockpit says so when a session starts.",
+      "Security: the server and the app refuse addresses with dot or empty segments. Through them the page inside the app could have reached routes that are closed to it.",
+      "Windows server: Administration › Health wrongly warned that the PC cannot be woken. Fixed."
+    ]
+  },
+  {
     "version": "8.5.1",
     "date": "2026-11-30",
     "kind": [

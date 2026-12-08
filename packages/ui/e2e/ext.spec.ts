@@ -143,6 +143,7 @@ test('the same in the app: own extensions work, the attack extension cannot reac
   await fake.attach(page);
   await page.goto(base());
   await page.getByLabel('Serveradresse').fill(base());
+  await page.getByText('Mit Zugangsschlüssel anmelden').click(); // 9.0.0: the second way in the app, folded away
   await page.getByLabel('Zugangsschlüssel').fill(erikToken);
   await page.getByRole('button', { name: 'Öffnen' }).click();
   await page.getByLabel('Code aus der Authenticator-App').fill(codes[1] ?? '');

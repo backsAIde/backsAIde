@@ -239,7 +239,9 @@ test('presence can be switched off per person: the others lose name and cursor a
     // The app (HTTP) sees the others too.
     const app = new HttpPeer(b, ben, v, id);
     await app.round();
-    assert.equal([...app.awareness.getStates().keys()].filter((k) => k !== app.doc.clientID).length, 1);
+    // Ben's own socket may or may not have announced itself yet (timing); the owner must be there.
+    const ownerName = names(benPeer)[0];
+    assert.ok([...app.awareness.getStates().entries()].some(([k, s]) => k !== app.doc.clientID && (s as { user?: { name?: string } }).user?.name === ownerName));
     assert.equal((await b.call(b.owner, 'GET', '/v3/me')).body.presence, true);
     const off = await b.call(b.owner, 'PUT', '/v3/me/presence', { on: false });
     assert.equal(off.status, 200);

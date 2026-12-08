@@ -57,7 +57,12 @@ test.afterAll(async () => {
 test('steering keys and Claude commands are there; today\'s briefing shows as text', async () => {
   await openCockpit();
   const f = cockpit();
-  for (const name of ['Pfeil hoch (Auswahl in Claudes Menüs)', 'Verbrauch', 'Plugins', 'Hilfe']) await expect(f.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['Pfeil hoch (Auswahl in Claudes Menüs)', 'Modell', 'Plugins', 'Hilfe']) await expect(f.getByRole('button', { name, exact: true })).toBeVisible();
+  // 9.0.0 (design audit P1.3, P2.1): no group "Konto" any more; without a session the steering keys are disabled.
+  for (const name of ['Verbrauch', 'Status', 'Rechte']) await expect(f.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(f.getByRole('button', { name: 'Pfeil hoch (Auswahl in Claudes Menüs)', exact: true })).toBeDisabled();
+  await expect(f.getByRole('button', { name: 'Seite ↑', exact: true })).toBeDisabled();
+  await expect(f.locator('#usage')).toHaveText('Verbrauch: noch keine Angabe');
   // The briefing is shown as text: the tag in the note stays text.
   // The question row (rename, work folder) stays hidden until asked for (Pi test 21.11.2026: it showed from the start).
   await expect(f.locator('#ask')).toBeHidden();
@@ -69,8 +74,9 @@ test('the skill package lands in the skills folder; skills one already has stay 
   const f = cockpit();
   await f.getByRole('button', { name: 'Skill-Paket einrichten' }).click();
   await expect(f.locator('#hint')).toContainText('Eingerichtet: morgen-briefing');
-  await expect(f.locator('#quick-s')).toContainText('/morgen-briefing');
-  await expect(f.locator('#quick-s')).toContainText('/erklaer-mir');
+  // 9.0.0 (design audit P1.4): the skills show in the Skills box of the Kommandozentrale (the quick start is gone).
+  await expect(f.locator('#z-skills')).toContainText('/morgen-briefing');
+  await expect(f.locator('#z-skills')).toContainText('/erklaer-mir');
   await f.getByRole('button', { name: 'Skill-Paket einrichten' }).click();
   await expect(f.locator('#hint')).toContainText('Alle Skills des Pakets hast du schon');
 });
@@ -79,14 +85,18 @@ test('a renamed tab keeps its name after a reload; a sent command lands in the l
   let f = cockpit();
   await f.getByRole('button', { name: '+ Terminal' }).click();
   await expect(f.locator('.term:not([hidden]) .xterm-rows')).toContainText('>', { timeout: 15_000 });
+  // 9.0.0 (design audit P2.3): the tab's actions are in its menu ("…" on the active tab); the keys work now.
+  await expect(f.getByRole('button', { name: 'Pfeil hoch (Auswahl in Claudes Menüs)', exact: true })).toBeEnabled();
+  await f.getByRole('button', { name: /^Aktionen für / }).click();
   await f.getByRole('button', { name: 'Umbenennen' }).click();
+  await expect(f.locator('#tabmenu')).toBeHidden();
   await f.locator('#ask-in').fill('Steuern 2026');
   await f.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(f.locator('.tabbtn')).toHaveText([/^Steuern 2026/]);
-  await f.getByRole('button', { name: 'Verbrauch', exact: true }).click();
+  await f.getByRole('button', { name: 'Kontext', exact: true }).click();
   await f.locator('details.log summary').click();
-  await expect(f.locator('#log')).toContainText('Steuern 2026 · Verbrauch');
-  await expect.poll(async () => (await serverNote(page, s().personalId, 'Agenten/Verlauf.md')).content, { timeout: 5000 }).toContain('Steuern 2026 · Verbrauch');
+  await expect(f.locator('#log')).toContainText('Steuern 2026 · Kontext');
+  await expect.poll(async () => (await serverNote(page, s().personalId, 'Agenten/Verlauf.md')).content, { timeout: 5000 }).toContain('Steuern 2026 · Kontext');
   // Steering keys are not logged.
   await f.getByRole('button', { name: 'Pfeil hoch (Auswahl in Claudes Menüs)', exact: true }).click();
   expect((await serverNote(page, s().personalId, 'Agenten/Verlauf.md')).content).not.toContain('↑');

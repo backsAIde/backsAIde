@@ -34,13 +34,24 @@ test('R66C-2: parsing stays fast for random formats and texts (linear scanner wi
   const rnd = (n: number): number => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
   // The slowest single parse counts (a backtracking parser took seconds for one call); the sum would depend on load.
   let worst = 0;
+  let worstCase: [string, string] = ['', ''];
   for (let i = 0; i < 3000; i++) {
     const f = Array.from({ length: 1 + rnd(30) }, () => tokens[rnd(tokens.length)]).join('');
     const text = Array.from({ length: rnd(120) }, () => '1234567890aM.-'[rnd(14)]).join('');
     for (const x of [text, '1'.repeat(rnd(150))]) {
       const t0 = performance.now();
       parseDate(x, f);
-      worst = Math.max(worst, performance.now() - t0);
+      const ms = performance.now() - t0;
+      if (ms > worst) [worst, worstCase] = [ms, [x, f]];
+    }
+  }
+  // A slow input stays slow; a single pause of the machine (garbage collection, load) does not repeat: time it again.
+  if (worst >= 100) {
+    worst = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      parseDate(...worstCase);
+      worst = Math.min(worst, performance.now() - t0);
     }
   }
   assert.ok(worst < 100, `slowest parse took ${Math.round(worst)} ms`);

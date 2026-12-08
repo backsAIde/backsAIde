@@ -1,7 +1,7 @@
 import { bsa, type UiEvent } from '../_types/frame.js';
 import { SKILL_PACK } from './skills.js';
-import { TASKS_NOTE, TASKS_START, projectName, projectOk, projectsHtml, projectsWhere, briefDates, briefsHtml, countsHtml, parseTasks, skillDescription, skillMatrixHtml, standText, taskLine, tasksHtml, toggleTask, parseUsage, usageHtml, type SkillInfo, type Usage } from './zentrale.js';
-import { CLOSE_ASK, COCKPIT_HTML, KEYS, VORGANG_PROMPT, briefPath, briefPrompt, chipIndex, chipsHtml, cmdLabel, errorText, folderOk, folderSteps, imageRef, logHtml, logLine, namesOf, noteRef, stateText, tabsHtml, termOptions, termsHtml, type Tab } from './view.js';
+import { TASKS_NOTE, TASKS_START, commandsNote, machinesHtml, machinesOf, whereNote, type Machine, projectName, projectOk, projectsHtml, projectsWhere, briefDates, briefsHtml, countsHtml, parseTasks, skillDescription, skillMatrixHtml, standText, taskLine, tasksHtml, toggleTask, parseUsage, usageHtml, usageLine, type SkillInfo, type Usage } from './zentrale.js';
+import { CLOSE_ASK, COCKPIT_HTML, KEYS, NAV, VORGANG_PROMPT, briefPath, briefPrompt, chipIndex, cmdLabel, keysLive, ownHtml, errorText, folderOk, folderSteps, imageRef, logHtml, logLine, namesOf, noteRef, stateText, tabsHtml, termOptions, termsHtml, type Tab } from './view.js';
 // 8.4.0: surfaces.standard.ts in the standard edition (only the classic cockpit), see scripts/edition.mjs.
 import { SURFACES, createSurfaces, surfaceOf, surfaceSwitchHtml, type Surface } from './surfaces.js';
 
@@ -30,8 +30,13 @@ const drawer = { size: 3, open: true };
 function drawDrawer(): void {
   b.ui.render(`<i class="s${drawer.size}"></i>`, 'dsz');
   b.ui.set('drawer', { hidden: !drawer.open });
-  b.ui.set('drawer-size', { text: `Höhe: ${DRAWER_SIZES[drawer.size] ?? 'Ganz'}`, hidden: !drawer.open });
-  b.ui.set('drawer-toggle', { text: drawer.open ? 'Chats einklappen' : `▲ Chats · ${tabs.length}` });
+  // 9.0.0 (design audit P2.2): symbol buttons; the step and "Chats · n" stay in their names (and in sight when folded).
+  b.ui.set('drawer-size-v', { text: DRAWER_SIZES[drawer.size] ?? 'Ganz' });
+  b.ui.set('drawer-size', { hidden: !drawer.open });
+  b.ui.set('dt-up', { hidden: !drawer.open });
+  b.ui.set('dt-down', { hidden: drawer.open });
+  b.ui.set('dt-in', { text: drawer.open ? 'Chats einklappen' : '' });
+  b.ui.set('dt-out', { text: drawer.open ? '' : `Chats · ${tabs.length}` });
 }
 
 function keepDrawer(): void {
@@ -60,7 +65,7 @@ const LOG_NOTE = 'Agenten/Verlauf.md';
 const closing = { key: null as string | null, since: 0, timer: null as ReturnType<typeof setTimeout> | null };
 const CLOSE_WAIT = 4000;
 /** 7.6.0: the Kommandozentrale (overview): when it was loaded, the skill chips' order, today's tasks, the briefings. */
-const zen = { at: 0, skillOrder: [] as string[], tasks: null as { text: string; rev: number } | null, briefs: [] as string[], brief: null as string | null, projects: [] as string[], newProject: '' };
+const zen = { at: 0, skillOrder: [] as string[], tasks: null as { text: string; rev: number } | null, briefs: [] as string[], brief: null as string | null, projects: [] as string[], newProject: '', machines: [] as Machine[] };
 
 /** 7.7.0: the newest subscription limits from Claude's status line, and the tail of Claude's output they are read from. */
 let usage: Usage | null = null;
@@ -75,7 +80,13 @@ function readUsage(key: string, data: string): void {
   if (!u) return;
   const same = usage && usage.five === u.five && usage.week === u.week && usage.none === u.none && usage.fiveUntil === u.fiveUntil && usage.weekUntil === u.weekUntil;
   usage = u;
-  if (!same) b.ui.render(usageHtml(usage), 'z-usage');
+  if (!same) showUsage();
+}
+
+/** The usage box of the Kommandozentrale and, 9.0.0 (design audit P1.3), the short line in the cockpit's head. */
+function showUsage(): void {
+  b.ui.render(usageHtml(usage), 'z-usage');
+  b.ui.set('usage', { text: usageLine(usage) });
 }
 
 /**
@@ -113,7 +124,7 @@ function readScreen(text: string): void {
   if (!u) return;
   const same = usage && usage.five === u.five && usage.week === u.week && usage.none === u.none && usage.fiveUntil === u.fiveUntil && usage.weekUntil === u.weekUntil;
   usage = u;
-  if (!same) b.ui.render(usageHtml(usage), 'z-usage');
+  if (!same) showUsage();
 }
 
 const tabOf = (key: string): Tab | undefined => tabs.find((t) => t.key === key);
@@ -136,6 +147,10 @@ function draw(focus = false): void {
   b.ui.set('state', { text: t ? `${t.title}: ${stateText(t.state)}` : '' });
   b.ui.set('hint', { text: t?.note ?? '' });
   b.ui.set('take', { hidden: !(t && (t.state === 'anderswo' || t.state === 'weg') && t.id) });
+  // 9.0.0 (design audit P2.1): the steering keys only while the active tab's session runs.
+  const live = keysLive(t);
+  for (const k of NAV) b.ui.set(k.id, { disabled: !live });
+  if (!t) showTabMenu(false);
   if (focus && t && ask.mode === null) b.ui.terminal(t.key, 'focus');
   drawDrawer();
 }
@@ -149,6 +164,13 @@ function newTab(title: string, program: 'claude' | null, agent: string | null): 
 
   active = t.key;
   return t;
+}
+
+/** 8.6.0/8.7.0: what a new Claude tab says first: where it runs (and who did not answer), and whether commands are blocked. */
+async function startNote(id: string): Promise<string> {
+  const [r, list] = await Promise.all([Promise.resolve().then(() => b.terminal.projects()).catch(() => null), Promise.resolve().then(() => b.terminal.list()).catch(() => null)]);
+  const on = Array.isArray(list) ? (list as { id?: unknown; machine?: unknown }[]).find((x) => x.id === id)?.machine : undefined;
+  return [whereNote(list, id), commandsNote(r, typeof on === 'string' ? on : '')].filter(Boolean).join(' ');
 }
 
 /** Opens a new session in a new tab (7.6.0: Claude in a project folder when one is given). */
@@ -171,6 +193,12 @@ async function open(program: 'claude' | null, agent: string | null = null, proje
     if (now && (now.cols !== size.cols || now.rows !== size.rows)) await b.terminal.resize(t.id, now.cols, now.rows).catch(() => undefined);
     t.note = program === 'claude' ? 'Claude arbeitet mit deinen Notizen. Was Claude liest, geht an Anthropic (USA). Beim ersten Start einmal bei Claude anmelden (Link anklicken, Code einfügen) und dem Ordner vertrauen: „Yes, I trust this folder“ wählen.' + (settings.app !== false && appOk === true ? ' Die Sitzung erscheint auch in der Claude-App und auf claude.ai (Fernsteuerung; „Claude-App: an“ schaltet sie ab).' : '') : '';
     if (program === 'claude' && settings.app !== false && appOk === null) b.ui.set('app-ask', { hidden: false });
+    // 8.6.0: on the person's computer, say at the start when commands are blocked there and where to change it.
+    // 8.7.0: and on which computer it runs, and which ones before it did not answer.
+    if (program === 'claude') {
+      const note = await startNote(t.id);
+      if (note) t.note = `${note} ${t.note}`;
+    }
   } catch (e) {
     t.state = 'fehler';
     t.note = errorText(msg(e));
@@ -283,23 +311,36 @@ function serverAgents(): Promise<boolean> {
   return serverAgentsAsk;
 }
 
+/**
+ * The person's commands, skills and agents. 9.0.0 (design audit P1.4): own commands and agents show as chips in the
+ * Skills box (the skills are its matrix); a server without an agent folder or a reading error is said there once.
+ */
+let listsError = '';
 async function loadLists(): Promise<void> {
+  listsError = '';
   if (!(await serverAgents())) {
-    for (const [kind, k] of [['commands', 'c'], ['skills', 's'], ['agents', 'a']] as const) {
-      lists[kind] = [];
-      b.ui.render(chipsHtml(k, null, NO_SERVER_AGENTS), `quick-${k}`);
+    lists.commands = [];
+    lists.skills = [];
+    lists.agents = [];
+    listsError = NO_SERVER_AGENTS;
+  } else {
+    for (const kind of ['commands', 'skills', 'agents'] as const) {
+      try {
+        lists[kind] = namesOf(kind, (await b.agent.list(kind)) as string[]);
+      } catch (e) {
+        lists[kind] = [];
+        listsError ||= `Nicht alle Listen lesbar: ${errorText(msg(e))}`;
+      }
     }
-    return;
   }
-  for (const [kind, k] of [['commands', 'c'], ['skills', 's'], ['agents', 'a']] as const) {
-    try {
-      lists[kind] = namesOf(kind, (await b.agent.list(kind)) as string[]);
-      b.ui.render(chipsHtml(k, lists[kind]), `quick-${k}`);
-    } catch (e) {
-      lists[kind] = [];
-      b.ui.render(chipsHtml(k, null, errorText(msg(e))), `quick-${k}`);
-    }
-  }
+  b.ui.render(ownHtml(lists.commands, lists.agents, listsError), 'z-own');
+}
+
+/** 9.0.0: the tab menu (actions of the active tab: rename, work folder, Claude app). */
+let tabMenuOpen = false;
+function showTabMenu(open: boolean): void {
+  tabMenuOpen = open && current() !== undefined;
+  b.ui.set('tabmenu', { hidden: !tabMenuOpen });
 }
 
 async function loadSettings(): Promise<void> {
@@ -432,7 +473,7 @@ async function installSkills(): Promise<void> {
   }
   const kept = SKILL_PACK.length - added.length;
   b.ui.set('hint', { text: added.length ? `Eingerichtet: ${added.join(', ')}.${kept ? ` ${kept} hattest du schon (unverändert).` : ''} Claude kennt sie ab dem nächsten Befehl.` : 'Alle Skills des Pakets hast du schon (unverändert gelassen).' });
-  await loadLists();
+  await loadSkillsBox();
 }
 
 /**
@@ -494,12 +535,18 @@ async function loadTasks(): Promise<void> {
 /** 7.6.0: the person's project folders where Claude runs for them now (their computer or the server). */
 async function loadProjects(): Promise<void> {
   try {
-    const r = (await b.terminal.projects()) as { place?: unknown; names?: unknown; update?: unknown };
+    const r = (await b.terminal.projects()) as { place?: unknown; names?: unknown; update?: unknown; machine?: unknown };
     zen.projects = Array.isArray(r.names) ? (r.names as unknown[]).filter((x): x is string => typeof x === 'string' && projectOk(x)) : [];
-    b.ui.set('z-proj-where', { text: r.update === true ? errorText('rechner_update') : projectsWhere(typeof r.place === 'string' ? r.place : 'server') });
+    const cmds = commandsNote(r);
+    b.ui.set('z-proj-where', { text: r.update === true ? errorText('rechner_update') : `${projectsWhere(typeof r.place === 'string' ? r.place : 'server', typeof r.machine === 'string' ? r.machine : '')}${cmds ? ` ${cmds}` : ''}` });
+    // 8.7.0: with two or more computers, which one Claude tries first.
+    zen.machines = machinesOf(r);
+    b.ui.render(machinesHtml(zen.machines), 'z-machines');
     b.ui.render(projectsHtml(zen.projects), 'z-projects');
   } catch (e) {
     zen.projects = [];
+    zen.machines = [];
+    b.ui.render('', 'z-machines');
     b.ui.set('z-proj-where', { text: '' });
     b.ui.render(`<span class="muted">${errorText(msg(e)).replace(/[<>&"]/g, '')}</span>`, 'z-projects');
   }
@@ -515,15 +562,21 @@ async function loadBriefs(): Promise<void> {
   b.ui.render(briefsHtml(zen.briefs, zen.brief ?? zen.briefs[0] ?? null), 'z-briefs');
 }
 
-/** Everything of the overview; the counts come from the lists the quick start loaded. */
-async function loadZentrale(): Promise<void> {
-  b.ui.set('z-stand', { text: 'lädt …' });
+/** The counts, the skill matrix and the own chips (9.0.0: also what "Listen neu laden" in the Skills box redraws). */
+async function loadSkillsBox(): Promise<void> {
   await loadLists();
   b.ui.render(countsHtml({ skills: lists.skills.length, agents: lists.agents.length, commands: lists.commands.length }), 'z-counts');
   const used = log.map((l) => l.split(' · ')[2] ?? '').filter((x) => x !== '');
   const m = skillMatrixHtml(await skillInfos(), used);
   zen.skillOrder = m.order;
-  b.ui.render(m.html, 'z-skills');
+  // A server without an agent folder says so once (in the row below), not a second time as "no skills".
+  b.ui.render(listsError === NO_SERVER_AGENTS ? '' : m.html, 'z-skills');
+}
+
+/** Everything of the overview. */
+async function loadZentrale(): Promise<void> {
+  b.ui.set('z-stand', { text: 'lädt …' });
+  await loadSkillsBox();
   await Promise.all([loadTasks(), loadBriefs(), loadProjects()]);
   zen.at = Date.now();
   b.ui.set('z-stand', { text: standText(zen.at, Date.now()) });
@@ -548,6 +601,7 @@ const reloadSchedule = (): void => void b.schedule.list().then(showSchedule).cat
 
 const sf = createSurfaces({
   b,
+  startNote,
   agents: () => lists.agents,
   projects: () => zen.projects,
   usage: () => usage,
@@ -610,8 +664,12 @@ function classic(id: string): void {
       showClassic('d-log');
       break;
     case 'befehle':
-    case 'app':
       showClassic('d-cmds');
+      break;
+    case 'app':
+      // 9.0.0: the Claude-App switch sits in the tab menu now.
+      showClassic('d-cmds');
+      showTabMenu(true);
       break;
     case 'terminal':
       showClassic('terms');
@@ -676,10 +734,12 @@ function renderAll(): void {
     sf.drawAll();
   }
   ask.mode = null;
+  tabMenuOpen = false;
+  b.ui.set('tabmenu', { hidden: true });
   b.ui.set('take', { hidden: true });
   b.ui.set('app-ask', { hidden: true });
   b.ui.set('ask', { hidden: true });
-  b.ui.render(usageHtml(usage), 'z-usage');
+  showUsage();
   b.ui.render(logHtml(log), 'log');
   drawApp();
 }
@@ -764,6 +824,12 @@ function onEvent(e: UiEvent): void {
       // The new window takes the running sessions over; the tabs here then offer "Hierher holen".
       void b.ui.window('cockpit').catch((err) => b.ui.set('hint', { text: errorText(msg(err)) }));
       break;
+    case 'tabmenu':
+      showTabMenu(!tabMenuOpen);
+      break;
+    case 'tabmenu-close':
+      showTabMenu(false);
+      break;
     case 'tab':
       if (tabOf(e.id)) {
         active = e.id;
@@ -786,9 +852,11 @@ function onEvent(e: UiEvent): void {
       }
       break;
     case 'rename':
+      showTabMenu(false);
       showAsk(current() ? 'rename' : null);
       break;
     case 'folder':
+      showTabMenu(false);
       showAsk(current() ? 'folder' : null);
       break;
     case 'ask-ok':
@@ -823,6 +891,13 @@ function onEvent(e: UiEvent): void {
       const m = /^z(\d{1,4})$/.exec(e.id);
       const name = m ? zen.skillOrder[Number(m[1])] : undefined;
       if (name && (toChat(`/${name} `) || send(`/${name} `))) remember(name);
+      break;
+    }
+    case 'z-machine': {
+      // 8.7.0: this computer first for new sessions; the list is read again (it shows the new order).
+      const m = /^m(\d{1,2})$/.exec(e.id);
+      const pick = m ? zen.machines[Number(m[1])] : undefined;
+      if (pick) void Promise.resolve().then(() => b.terminal.machine(pick.id)).then(() => loadProjects(), (err: unknown) => b.ui.set('hint', { text: errorText(msg(err)) }));
       break;
     }
     case 'z-proj': {
@@ -868,7 +943,7 @@ function onEvent(e: UiEvent): void {
     case 'brief-make':
       if (lists.skills.includes('morgen-briefing')) {
         if (toChat('/morgen-briefing') || (claudeTab() && send('/morgen-briefing\r'))) remember('Briefing erstellen');
-      } else b.ui.set('hint', { text: 'Dafür fehlt der Skill „morgen-briefing“: erst „Skill-Paket einrichten“ (unten bei Skills).' });
+      } else b.ui.set('hint', { text: 'Dafür fehlt der Skill „morgen-briefing“: erst „Skill-Paket einrichten“ (Kommandozentrale, Kasten Skills).' });
       break;
     case 'vorgang':
       // 7.2: into Claude's input only; the person sends it (and may add to it).
@@ -916,7 +991,7 @@ function onEvent(e: UiEvent): void {
     case 'refresh':
       void loadSettings().then(() => {
         draw();
-        return loadLists();
+        return loadSkillsBox();
       });
       break;
     case 'save':

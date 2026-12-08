@@ -84,7 +84,7 @@ async function dispatch(service: Service, msg: unknown, ctx: ToolCtx): Promise<u
     case 'ping':
       return rpcResult(id, {});
     case 'tools/list':
-      return rpcResult(id, { tools: TOOLS.filter((t) => toolOn(service, t, ctx)).map(({ name, description, inputSchema, readOnly }) => ({ name, description, inputSchema, ...(readOnly ? { annotations: { readOnlyHint: true } } : {}) })) });
+      return rpcResult(id, { tools: TOOLS.filter((t) => toolOn(service, t, ctx)).map(({ name, description, inputSchema, hints }) => ({ name, description, inputSchema, annotations: { ...hints } })) });
     case 'tools/call': {
       const p = (m.params ?? {}) as { name?: unknown; arguments?: unknown };
       const tool = TOOLS.find((t) => t.name === p.name);

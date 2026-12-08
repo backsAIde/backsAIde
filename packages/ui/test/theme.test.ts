@@ -24,12 +24,12 @@ test('no preset accent is brown or pink', () => {
   }
 });
 
-test('7.2: the default accent (violet of the logo) is readable on every surface and carries readable text', async () => {
+test('9.0: the default accent is readable on every surface and carries readable text', async () => {
   const { contrast, onAccent, DEFAULT_ACCENT } = await import('../src/theme.js');
-  for (const bg of ['#ffffff', '#fdfcfd', '#f2eff3']) assert.ok(contrast(DEFAULT_ACCENT.light, bg) >= 4.5, `light on ${bg}`);
-  for (const bg of ['#1a191b', '#121113', '#232225']) assert.ok(contrast(DEFAULT_ACCENT.dark, bg) >= 4.5, `dark on ${bg}`);
-  assert.ok(contrast(DEFAULT_ACCENT.light, '#ffffff') >= 4.5 && onAccent(DEFAULT_ACCENT.light) === '#FFFFFF');
-  assert.ok(contrast(DEFAULT_ACCENT.dark, '#120f1f') >= 4.5);
+  for (const bg of ['#FFFCF0', '#F7F5EC', '#F2F0E5']) assert.ok(contrast(DEFAULT_ACCENT.light, bg) >= 4.5, `light on ${bg}`);
+  for (const bg of ['#1A191E', '#111014', '#232228']) assert.ok(contrast(DEFAULT_ACCENT.dark, bg) >= 4.5, `dark on ${bg}`);
+  assert.ok(contrast(DEFAULT_ACCENT.light, '#FFFCF0') >= 4.5 && onAccent(DEFAULT_ACCENT.light) === '#FFFFFF');
+  assert.ok(contrast(DEFAULT_ACCENT.dark, '#100F0F') >= 4.5);
 });
 
 test('defaults are complete', () => {
@@ -42,8 +42,8 @@ test('every accent is readable on the surface and carries readable text, in ligh
   for (const c of colours) {
     const light = readableAccent(c, false);
     const dark = readableAccent(c, true);
-    assert.ok(contrast(light, '#ffffff') >= 4.5, `${c} on white: ${contrast(light, '#ffffff').toFixed(2)}`);
-    assert.ok(contrast(dark, '#1a1e26') >= 4.5, `${c} on dark: ${contrast(dark, '#1a1e26').toFixed(2)}`);
+    assert.ok(contrast(light, '#FFFCF0') >= 4.5, `${c} on paper: ${contrast(light, '#FFFCF0').toFixed(2)}`);
+    assert.ok(contrast(dark, '#1A191E') >= 4.5, `${c} on dark: ${contrast(dark, '#1A191E').toFixed(2)}`);
     assert.ok(contrast(onAccent(light), light) >= 4.5, `text on ${light}`);
     assert.ok(contrast(onAccent(dark), dark) >= 4.5, `text on ${dark}`);
   }

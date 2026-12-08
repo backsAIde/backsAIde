@@ -12,7 +12,7 @@ import { pinnedRequest } from '../src/pinfetch.js';
 import { spkiPin } from '../src/selftls.js';
 
 /**
- * 8.4.1 (linux7, 29.11.2026): `rechner koppeln https://<address> --pin <pin>` failed against a server with a
+ * 8.4.1 (Linux test server, 29.11.2026): `rechner koppeln https://<address> --pin <pin>` failed against a server with a
  * certificate from a CA ("unable to get local issuer certificate"): the fetched leaf was the only trust anchor. Now a
  * chain (root, intermediate, leaf, as from a CA) works with the right pin, and a wrong pin still sends nothing.
  */

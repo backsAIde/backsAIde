@@ -3,6 +3,8 @@ import { ApiError, api, nativeBridge } from './api.js';
 import { useConfirm, usePrompt } from './common.js';
 import { fmtDate, t, tl, ts } from './i18n.js';
 import { branded } from './app/brand.js';
+import { Icon } from './icons.js';
+import { browserOnlyText } from './app/browser-only.js';
 
 /**
  * Skill library (menu "Skills"): table of all skills with what they are for, import with preview,
@@ -33,7 +35,7 @@ const inFolder = (s: SkillMeta, f: string): boolean => f === ALL || (s.folder ??
 const folderLabel = (f: string): string => (f === '' ? t('Oberste Ebene') : f.split('/').pop() ?? f);
 const errText = (e: unknown): string => {
   if (!(e instanceof ApiError)) return t('Das hat nicht geklappt.');
-  if (e.code === 'browser_only') return t('Ändern geht nur im Browser.');
+  if (e.code === 'browser_only') return browserOnlyText('Menü › Skills');
   if (e.code === 'skill_error' && typeof e.body.message === 'string') {
     return /Ordner/.test(e.body.message) ? `${e.body.message} ${t('Erlaubt: bis 5 Ebenen, je bis 40 Buchstaben, Ziffern, Leerzeichen oder . _ - & + ( ).')}` : e.body.message;
   }
@@ -102,11 +104,11 @@ export function SkillsView({ say }: { say(t: string): void }) {
               <button class={folder === ALL ? 'on' : ''} aria-pressed={folder === ALL} onClick={() => setFolder(ALL)}>{t('Alle ({n})', { n: skills?.length ?? 0 })}</button>
               {count('') > 0 && (skills ?? []).some((s) => !s.folder) && <button class={folder === '' ? 'on' : ''} aria-pressed={folder === ''} onClick={() => setFolder('')}>{t('Ohne Ordner ({n})', { n: (skills ?? []).filter((s) => !s.folder).length })}</button>}
               {folders.map((f) => (
-                <button key={f} class={folder === f ? 'on' : ''} aria-pressed={folder === f} style={`padding-left:${0.6 + (f.split('/').length - 1) * 1.1}em`} title={f} onClick={() => setFolder(f)}><span aria-hidden="true">📁 </span>{folderLabel(f)} ({count(f)})</button>
+                <button key={f} class={folder === f ? 'on' : ''} aria-pressed={folder === f} style={`padding-left:${0.6 + (f.split('/').length - 1) * 1.1}em`} title={f} onClick={() => setFolder(f)}><Icon name="folder" size={16} />{folderLabel(f)} ({count(f)})</button>
               ))}
             </nav>
           )}
-          {folder !== ALL && folder !== '' && !native && <div class="row"><span class="muted">{t('Ordner:')} {folder}</span><button onClick={() => void renameFolder(folder)}>{t('Ordner umbenennen oder verschieben')}</button></div>}
+          {folder !== ALL && folder !== '' && !native && <div class="actions"><span class="muted">{t('Ordner:')} {folder}</span><button onClick={() => void renameFolder(folder)}>{t('Ordner umbenennen oder verschieben')}</button></div>}
           <div style="overflow-x:auto">
             <table class="skills">
               <thead><tr><th>{t('Name')}</th><th>{t('Ordner')}</th><th>{t('Wofür')}</th><th>{t('Lizenz')}</th><th>{t('Größe')}</th><th>{t('Aktiv')}</th><th><span class="sr-only">{t('Aktionen')}</span></th></tr></thead>
@@ -136,7 +138,7 @@ export function SkillsView({ say }: { say(t: string): void }) {
           {trash?.map((s) => (
             <div class="row" key={s.name}>
               <span>{s.name}<small class="muted"> · {t('gelöscht')} {s.deletedAt ? date(s.deletedAt) : ''}</small></span>
-              {!native && <span style="display:flex;gap:8px">
+              {!native && <span class="actions">
                 <button onClick={() => void act(() => api('POST', `/v2/skills/${s.name}/restore`, {}), t('{n} ist wieder da.', { n: s.name }))}>{t('Wiederherstellen')}</button>
                 <button onClick={async () => { if (await ask({ text: ts('„{n}“ endgültig löschen? Das lässt sich nicht rückgängig machen.', { n: s.name }), okText: ts('Endgültig löschen'), danger: true })) void act(() => api('DELETE', `/v2/skills/${s.name}?purge=1`), t('{n} ist endgültig gelöscht.', { n: s.name })); }}>{ts('Endgültig löschen')}</button>
               </span>}
@@ -186,7 +188,7 @@ function SkillImport({ say, onDone, folders, start }: { say(t: string): void; on
       const data = (await r.json().catch(() => ({}))) as Partial<ImportRes> & { error?: string };
       if (r.status === 413) setRes({ ok: false, dry, candidates: [], imported: [], skipped: [], ignoredFiles: 0, error: t('Die Datei ist größer als 300 MB.') });
       else if (r.status === 400 && data.error === 'bad_folder') setRes({ ok: false, dry, candidates: [], imported: [], skipped: [], ignoredFiles: 0, error: t('Dieser Ordnername geht nicht: bis 5 Ebenen, je bis 40 Buchstaben, Ziffern, Leerzeichen oder . _ - & + ( ).') });
-      else if (!r.ok) setRes({ ok: false, dry, candidates: [], imported: [], skipped: [], ignoredFiles: 0, error: r.status === 403 ? t('Ändern geht nur im Browser.') : r.status === 401 ? t('Bitte neu anmelden.') : t('Fehler ({n}).', { n: r.status }) });
+      else if (!r.ok) setRes({ ok: false, dry, candidates: [], imported: [], skipped: [], ignoredFiles: 0, error: r.status === 403 ? browserOnlyText('Menü › Skills') : r.status === 401 ? t('Bitte neu anmelden.') : t('Fehler ({n}).', { n: r.status }) });
       else {
         setRes(data as ImportRes);
         if (!dry && data.ok) { say(t('{n} Skills importiert, {k} übersprungen.', { n: data.imported?.length ?? 0, k: data.skipped?.length ?? 0 })); onDone(); }
@@ -202,13 +204,13 @@ function SkillImport({ say, onDone, folders, start }: { say(t: string): void; on
     <>
       <p>{t('Lade eine')} <b>{t('ZIP-Datei')}</b> {t('mit einem oder vielen Skill-Ordnern hoch (zum Beispiel deinen ganzen Ordner')} <code>.claude\skills</code> {t('als ZIP) oder eine einzelne')} <code>SKILL.md</code>{t('. Zuerst siehst du eine Vorschau, erst danach wird gespeichert.')}</p>
       <p class="muted">{tl('Importiere nur Skills, die du selbst erstellt hast oder deren Lizenz das Kopieren erlaubt. Lizenzangaben bleiben erhalten. Skripte werden gespeichert und markiert, aber nie vom Server ausgeführt. Was Claude aus Skills liest, geht an Anthropic.')}</p>
-      <div class="row">
+      <div class="field-line">
         <label>{t('In Ordner (leer = oberste Ebene)')} <input type="text" list="skill-folder-list" placeholder={t('z. B. Recht/DSGVO')} value={into} onInput={(e) => { setInto(e.currentTarget.value); setRes(null); }} /></label>
         <datalist id="skill-folder-list">{folders.map((f) => <option key={f} value={f} />)}</datalist>
       </div>
       <p class="muted">{t('Unterordner in der ZIP-Datei werden übernommen:')} <code>skills/Recht/dsgvo-check/SKILL.md</code> {t('landet im Ordner „Recht“. Skills, die schon in der Bibliothek sind, bleiben in ihrem Ordner.')}</p>
-      <div class="row"><input type="file" accept=".zip,.md" onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; setFile(f && f.size > MAX ? null : f); setRes(null); setReplace(new Set()); if (f && f.size > MAX) say(t('Die Datei ist größer als 300 MB.')); }} /></div>
-      <div class="row"><button disabled={!file || busy} onClick={() => void run(true)}>{t('Prüfen')}</button></div>
+      <div class="actions"><input type="file" accept=".zip,.md" onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; setFile(f && f.size > MAX ? null : f); setRes(null); setReplace(new Set()); if (f && f.size > MAX) say(t('Die Datei ist größer als 300 MB.')); }} /></div>
+      <div class="actions"><button class="primary" disabled={!file || busy} onClick={() => void run(true)}>{t('Prüfen')}</button></div>
       {res?.error && <p class="err" role="alert">{res.error}</p>}
       {res?.dry && res.ok && (
         <div class="card">
@@ -225,7 +227,7 @@ function SkillImport({ say, onDone, folders, start }: { say(t: string): void; on
               {!c.error && c.exists && !c.unchanged && <label class="check"><input type="checkbox" checked={replace.has(c.name)} onChange={(e) => { const n = new Set(replace); if (e.currentTarget.checked) n.add(c.name); else n.delete(c.name); setReplace(n); }} /> {t('vorhandenen ersetzen')}</label>}
             </div>
           ))}
-          <div class="row"><button disabled={busy || todo.length === 0} onClick={async () => { if (await ask({ text: t('{n} Skills jetzt importieren?', { n: todo.length }), okText: t('Importieren') })) void run(false); }}>{t('{n} Skills importieren', { n: todo.length })}</button></div>
+          <div class="actions"><button class="primary" disabled={busy || todo.length === 0} onClick={async () => { if (await ask({ text: t('{n} Skills jetzt importieren?', { n: todo.length }), okText: t('Importieren') })) void run(false); }}>{t('{n} Skills importieren', { n: todo.length })}</button></div>
         </div>
       )}
       {askEl}

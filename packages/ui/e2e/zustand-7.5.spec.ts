@@ -73,7 +73,8 @@ test('backup centre: folder from the environment, second place, "Jetzt sichern",
   await expect(page.getByText('Gespeichert.')).toBeVisible();
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
   await expect(page.getByRole('cell', { name: 'geschrieben und geprüft' }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('cell', { name: 'kopiert' }).first()).toBeVisible();
+  // The cell above may be an older row; the new backup is done (and copied) once this one shows.
+  await expect(page.getByRole('cell', { name: 'kopiert' }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Rücksicherung testen' })).toBeEnabled({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Rücksicherung testen' }).click();
   await expect(page.getByText(/Rücksicherungs-Test vom .*: bestanden/)).toBeVisible({ timeout: 30_000 });
@@ -93,7 +94,8 @@ test('status address: made once, answers only the state (the backup green right 
   expect(body.checks.find((c) => c.name === 'backup')?.state).toBe('green');
   await page.screenshot({ path: 'packages/ui/e2e/screenshots/zustand-7.5-zustand.png', fullPage: true });
   await page.getByRole('button', { name: 'Abschalten' }).click();
-  await expect(page.getByText('Ausgeschaltet.')).toBeVisible();
+  // The heartbeat section below says "Ausgeschaltet." too (8.3.0): only the status address's own line counts.
+  await expect(page.locator('p:not([data-lebenszeichen])').filter({ hasText: /^Ausgeschaltet\.$/ })).toBeVisible();
   expect((await page.request.get(url)).status()).toBe(404);
 });
 

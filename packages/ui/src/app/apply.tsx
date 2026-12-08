@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, api } from '../api.js';
 import { useConfirm, type Say } from '../common.js';
 import { fmtDate, getLang, t, tl, ts } from '../i18n.js';
 import { CopyButton } from './auth.js';
 import { LogoCard } from './brand.js';
+import { browserOnlyText } from './browser-only.js';
+import { useShareOrigin } from '../public-origin.js';
 
 /**
  * 7.5 "Bewerbung mit Freigabe" in the browser: the public application page (`/bewerben`), the private status page
@@ -58,8 +60,8 @@ function applyError(e: unknown): string {
     codes: 'Gerade sind zu viele Koppelcodes offen. Bitte in ein paar Minuten noch einmal versuchen.',
     not_open: 'Diese Bewerbung ist schon entschieden.',
     forbidden: 'Dafür fehlt dir das Recht.',
-    browser_only: 'Das geht nur im Browser.',
   };
+  if (e.code === 'browser_only') return browserOnlyText('Verwaltung › Bewerbungen');
   const m = msgs[e.code];
   return m ? t(m) : t('Das ging nicht ({s}).', { s: e.status });
 }
@@ -262,13 +264,23 @@ export function useApplicationCount(isAdmin: boolean): [number | null, () => voi
 }
 
 export function AdminApplications({ say, onChange }: { say: Say; onChange(): void }) {
+  // 8.6.0: the link goes to other people, so it carries the server's public address when there is one.
+  const origin = useShareOrigin();
   const [d, setD] = useState<AdminData | null>(null);
   const [intro, setIntro] = useState('');
+  const loadedIntro = useRef('');
   const [busy, setBusy] = useState(false);
   const [ask, askEl] = useConfirm();
   const load = useCallback(() => {
     // The number on the tab follows what this view shows.
-    api<AdminData>('GET', '/v3/admin/applications').then((r) => { setD(r); setIntro(r.intro); onChange(); }).catch((e: unknown) => say(applyError(e)));
+    api<AdminData>('GET', '/v3/admin/applications').then((r) => {
+      // 9.0.0: a reload that comes back late (after the switch) keeps a text typed in the meantime.
+      const before = loadedIntro.current;
+      loadedIntro.current = r.intro;
+      setIntro((cur) => (cur === before ? r.intro : cur));
+      setD(r);
+      onChange();
+    }).catch((e: unknown) => say(applyError(e)));
   }, [say, onChange]);
   useEffect(load, [load]);
   const save = async (change: { enabled?: boolean; intro?: string }): Promise<void> => {
@@ -306,7 +318,7 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
     }
   };
   if (!d) return <p class="muted" role="status">{t('Lade …')}</p>;
-  const link = `${location.origin}/bewerben`;
+  const link = `${origin}/bewerben`;
   return (
     <div class="applications">
       <p class="muted">{t('Wer den Link kennt, kann sich hier um ein Konto bewerben. Du nimmst an oder lehnst ab; angenommene Personen holen ihren Koppelcode über ihren privaten Link ab und richten dann die Zwei-Faktor-Anmeldung ein. Ab Werk aus.')}</p>
@@ -325,7 +337,7 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
               {a.message && <p class="application-message">{a.message}</p>}
               {a.contact && <p class="tiny">{t('Kontakt:')} {a.contact}</p>}
               <p class="tiny muted">{a.consent ? t('Einwilligung erteilt am {d}, Textversion {v}', { d: dt(a.consent.at), v: a.consent.version }) : t('Keine Einwilligung gespeichert')}{a.consent?.age ? ` · ${t('mindestens 16 Jahre bestätigt')}` : ''}</p>
-              <div class="row">
+              <div class="actions">
                 <button type="button" class="primary" disabled={busy} onClick={() => void decide(a, true)}>{t('Annehmen')}</button>
                 <button type="button" class="danger" disabled={busy} onClick={() => void decide(a, false)}>{t('Ablehnen')}</button>
               </div>

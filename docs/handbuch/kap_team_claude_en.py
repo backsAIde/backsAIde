@@ -64,7 +64,7 @@ def kap_gemeinsam(pf):
                "When the number is reached, the server refuses new people. Then raise the number or remove an account nobody uses any more. "
                "Every member (not an admin) has at most 30 keys for devices and Claude together.")
     s += h2('Create a shared vault and assign roles')
-    s += schritte("Open <b>Menu, Administration</b>, tab <b>Vaults and rights</b>.",
+    s += schritte("Open <b>Menu, Administration</b>, tab <b>Vaults</b>.",
                   "Enter a name and click <b>“Create shared vault”</b>.",
                   "At the vault click <b>“Members and rights”</b>. Under “Choose person …” pick a person, then the role, and click “Add”.")
     s += bild('en-v8-tresore-mitglieder', 'Members and roles of a shared vault.', 90)
@@ -183,8 +183,8 @@ def kap_cockpit(pf):
             "Projects: every project is a folder of its own. One click starts Claude right in it.",
             "Briefing, daily tasks, skills and the subscription usage at a glance.",
             "Drag pictures into the terminal or paste them with Ctrl+V.",
-            '<b>Chats as a drawer:</b> the command centre is at the top, the chats below. “Höhe: …” (height) switches the height of the terminal (Klein, Mittel, Groß, Ganz: small, medium, large, full), “Chats einklappen” (fold chats) folds the area away. The sessions keep running; backsAIde remembers the setting for you, on other devices too.',
-            '<b>In the Claude app too:</b> if you want, the Claude tabs also appear in the Claude app (desktop and phone) and on claude.ai under “Code”. There you read along and keep writing. At the first Claude tab the cockpit asks once (“Ja, zeigen”: yes, show; or “Nein”: no); switch any time with “Claude-App: an/aus” in the commands of a tab.')
+            '<b>Chats as a drawer:</b> the command centre is at the top, the chats below. The button with the height arrow switches the height of the terminal (Klein, Mittel, Groß, Ganz: small, medium, large, full), the up arrow (“Chats einklappen”, fold chats) folds the area away. The sessions keep running; backsAIde remembers the setting for you, on other devices too.',
+            '<b>In the Claude app too:</b> if you want, the Claude tabs also appear in the Claude app (desktop and phone) and on claude.ai under “Code”. There you read along and keep writing. At the first Claude tab the cockpit asks once (“Ja, zeigen”: yes, show; or “Nein”: no); switch any time with “Claude-App: an/aus” in the menu of the tab (button “…” on the active tab).')
     s += achtung('If the Claude app is switched on, anyone who gets into your Claude account can control these sessions too. Protect your Claude account well, or leave the switch off.')
     s += h2('Setting it up in short')
     if pf in ('PI', 'LX'):
@@ -226,7 +226,7 @@ def kap_cockpit(pf):
     s += schritte('<b>Switch off restricted mode</b> (owner of the vault): Settings, Extensions, at the very top untick “Restricted mode (no extension runs in this vault)” and confirm the question with “Switch off”. By default every vault is in restricted mode; then no extension runs there, the cockpit neither.',
                   '<b>Grant the special rights</b> (server admin): on the same page further down at “Server admin: special rights”, at the agent cockpit, tick the person. Without this the button “Switch on …” stays grey.',
                   '<b>Switch the cockpit on</b> (the person themselves): at the agent cockpit click “Switch on …”. A window shows all rights in plain words. Read and confirm.')
-    s += p('Afterwards the button <b>“✦ Agent”</b> appears at the top. A green dot on it means: your computer is connected, Claude runs there. You switch it off in the same place with “Switch off”.')
+    s += p('Afterwards the button <b>“Agent”</b> appears at the top. A green dot on it means: your computer is connected, Claude runs there. You switch it off in the same place with “Switch off”.')
     s += h3('What Claude may do afterwards')
     s += ul('<b>In the cockpit on the server</b> Claude runs in a sealed-off area per person (below, “Network block of the sandboxes”).',
             '<b>On your PC</b> (computer agent) every session asks for a fresh code from your authenticator app, and commands (Bash) stay blocked until you allow them on the PC itself (below).',
@@ -237,7 +237,7 @@ def kap_cockpit(pf):
     s += h3('First start')
     s += schritte("In the first tab “Claude” a sign-in link appears. Click it, press “Authorize” on claude.ai, copy the code and paste it into the terminal (Ctrl+V).",
                   "Choose “Yes, I trust this folder”. This only comes the first time.",
-                  "At the bottom, under skills, " + ui('Skill-Paket einrichten', 'set up skill package') + " creates nine ready-made skills.")
+                  "In the command centre, box “Skills”, " + ui('Skill-Paket einrichten', 'set up skill package') + " creates nine ready-made skills.")
     s += h2('Every session needs a fresh code')
     s += p("Since 8.2 the cockpit asks for the <b>current 6-digit code from your authenticator app</b> before every new Claude session on your PC. A backup code does not count here, and every code works only once. "
            "This way a stranger who takes over your browser session cannot start anything on your PC.")
@@ -246,22 +246,22 @@ def kap_cockpit(pf):
     s += p("With the computer agent, Claude Code runs on your Windows PC, controlled from the cockpit. Claude then works with your files and programs. All you need is Claude Code, signed in with your Claude account.")
     s += schritte("Unpack the package " + k('backsAIde-Rechner-…-windows.zip') + " and double-click " + k('Installieren.vbs') + ". The backsAIde icon appears at the bottom right.",
                   "In backsAIde: <b>Menu, Keys, “Connect device”, “Computer for the agent”, “Copy pairing text”</b>.",
-                  "Right-click the icon, " + ui('Koppeln …', 'pair') + ". The text is already pasted. Below it is the tick box " + ui('Claude darf auf diesem PC Befehle ausführen (Bash). Ohne Haken bleibt das gesperrt.', 'Claude may run commands on this PC (Bash). Without the tick this stays blocked.') + ". Set it only if Claude shall start programs on your PC (more on this below). If the server name shown is right, " + ui('Verbinden', 'connect') + ".")
-    s += p("A green dot on the ✦ button means: your computer is connected.")
+                  "Right-click the icon, " + ui('Koppeln …', 'pair') + ". The text is already pasted. Below it is the tick box " + ui('Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash). Ohne Haken bleibt das gesperrt.', 'Claude may run commands on this PC (PowerShell and Bash). Without the tick this stays blocked.') + ". Set it only if Claude shall start programs on your PC (more on this below). If the server name shown is right, " + ui('Verbinden', 'connect') + ".")
+    s += p("A green dot on the “Agent” button means: your computer is connected.")
     s += h3('The menu at the icon')
     s += p("The menu at the icon is in German only. These are the entries:")
     s += ul("<b>Status:</b> shows whether the agent is running.",
             ui('Koppeln …', 'pair') + " and " + ui('Entkoppeln …', 'unpair'),
             ui('Protokoll öffnen', 'open log') + ", " + ui('Neu starten', 'restart') + ", " + ui('Agent anhalten', 'stop agent'),
             ui('Mit Windows starten', 'start with Windows'),
-            ui('Claude darf Befehle ausführen (Bash)', 'Claude may run commands (Bash)') + " (new in 8.2.1)",
+            ui('Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)', 'Claude may run commands on this PC (PowerShell and Bash)') + " (since 8.2.1, from 8.6.0 both together)",
             ui('Beenden', 'quit'))
-    s += h3('Why Bash is blocked by default')
-    s += p("With <b>Bash</b> Claude can run commands on your PC: start programs, build, Git, scripts. That is powerful, but also a risk if a stranger gets to your session. "
-           "That is why Bash is blocked by default. Reading and editing files still works; Claude asks as usual while doing so.")
-    s += p("If you need Bash, set the tick right when pairing or later in the menu at the icon: " + ui('Claude darf Befehle ausführen (Bash)', 'Claude may run commands (Bash)') + ". It applies from the next session on; running sessions stay as they are. "
+    s += h3('Why commands are blocked by default')
+    s += p("With <b>PowerShell</b> and <b>Bash</b> Claude can run commands on your PC: start programs, build, Git, scripts. That is powerful, but also a risk if a stranger gets to your session. "
+           "That is why commands are blocked by default, since 8.6.0 PowerShell and Bash always together. Reading and editing files still works; Claude asks as usual while doing so. The cockpit shows \"Befehle gesperrt\" (commands blocked) at the start of a session and where to change it.")
+    s += p("If you need commands, set the tick right when pairing or later in the menu at the icon: " + ui('Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)', 'Claude may run commands on this PC (PowerShell and Bash)') + ". It applies from the next session on; running sessions stay as they are. "
            "You can switch it <b>only on the PC itself</b>; the server cannot change it. Every session still asks for the authenticator code.")
-    s += tipp("Pairings from before 8.2 block Bash after the update. Just set the tick in the menu; you no longer have to pair again.")
+    s += tipp("Pairings from before 8.2 block commands after the update. Just set the tick in the menu; you no longer have to pair again.")
     s += h2('Network block of the sandboxes')
     if pf in ('PI', 'LX'):
         s += p("On the server every person runs in a sandbox of their own. A port rule makes sure it reaches only your notes and name resolution (DNS). "
@@ -292,7 +292,7 @@ def kap_cockpit(pf):
 def kap_mail(pf):
     s = p("The <b>Email</b> module brings the mail from your existing mailboxes into backsAIde, for example from AOL, GMX or mail.de. "
           "The mails stay with the provider. backsAIde only reads them while you look at them. Email is available in the browser, not in the Android app.")
-    s += tipp("No ✉ on the left? Then an admin enables the module under <b>Menu, Administration, Modules</b> with the tick at “Email”.")
+    s += tipp("No envelope (“Open email”) on the left? Then an admin enables the module under <b>Menu, Administration, Modules</b> with the tick at “Email”.")
     s += h2('Preparing at the provider')
     s += p("Most providers want a separate <b>app password</b> or an approval for other programs. You do this once in the provider's webmail:")
     s += ul("<b>AOL:</b> account settings, account security, generate an app password, name for example “backsAIde”. Use this app password instead of your normal password.",

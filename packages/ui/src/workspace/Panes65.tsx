@@ -1,6 +1,7 @@
 import { noteName } from '@backsaide/core';
 import { useState } from 'preact/hooks';
 import { t } from '../i18n.js';
+import { Icon, type IconName } from '../icons.js';
 import { useWorkspace, type Workspace } from './state.js';
 import { linkMention, unlinkedMentions } from './tools65.js';
 import type { Bookmark } from './workstate.js';
@@ -22,7 +23,8 @@ export function BookmarksPane({ ws, list, onChange, onOpen }: { ws: Workspace; l
       default: return '';
     }
   };
-  const icon = (b: Bookmark): string => ({ file: '▤', heading: '#', block: '¶', folder: '▸', search: '⌕', graph: '◎', group: '▾' })[b.type];
+  // 9.0.0 (design audit P2.7): the same SVG symbols as the ribbon.
+  const icon = (b: Bookmark): IconName => ({ file: 'files', heading: 'hash', block: 'tree', folder: 'folder', search: 'search', graph: 'graph', group: 'chevron-down' } as const)[b.type];
   const move = (path: number[], dir: -1 | 1): void => {
     const copy = structuredClone(list);
     const parentOf = (p: number[]): Bookmark[] => p.slice(0, -1).reduce<Bookmark[]>((acc, i) => { const g = acc[i]; return g?.type === 'group' ? g.items : acc; }, copy);
@@ -46,7 +48,7 @@ export function BookmarksPane({ ws, list, onChange, onOpen }: { ws: Workspace; l
       <li key={k} style={{ paddingLeft: `${depth * 12}px` }} class="bm-row">
         {b.type === 'group'
           ? <button class="link" aria-expanded={!open.has(gid)} onClick={() => { const s = new Set(open); if (s.has(gid)) s.delete(gid); else s.add(gid); setOpen(s); }}>{open.has(gid) ? '▸' : '▾'} {b.title}</button>
-          : <button class="link" data-preview={'note' in b ? b.note : undefined} title={label(b)} onClick={(e) => onOpen(b, e.ctrlKey || e.metaKey)}><span class="bm-icon" aria-hidden="true">{icon(b)}</span> {label(b)}</button>}
+          : <button class="link" data-preview={'note' in b ? b.note : undefined} title={label(b)} onClick={(e) => onOpen(b, e.ctrlKey || e.metaKey)}><span class="bm-icon" aria-hidden="true"><Icon name={icon(b)} size={14} /></span> {label(b)}</button>}
         <span class="bm-tools">
           <button class="icon small ghost" aria-label={t('Nach oben')} onClick={() => move(path, -1)}>↑</button>
           <button class="icon small ghost" aria-label={t('Nach unten')} onClick={() => move(path, 1)}>↓</button>

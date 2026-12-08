@@ -35,14 +35,14 @@ sudo sh install-agenten-cockpit.sh <Benutzer-Kennung> [<weitere Kennung> …]
 
 Das Skript legt ein Hilfsprogramm an, das nur ein eigener Starter-Dienst von root aufruft (seit 8.2 statt einer
 sudo-Regel; der backsAIde-Dienst selbst behält dadurch seine volle Härtung), je Person ein eigenes Systemkonto (`bsu-…`), eine
-Portregel (die Person erreicht auf dem Server nur ihre Notizen und DNS, nichts im Heimnetz) und gibt Claude Code frei.
-Es darf jederzeit erneut laufen, zum Beispiel für eine neue Person. Am Ende meldet es, ob die Portregel aktiv ist.
+Firewall-Regel (die Person erreicht auf dem Server nur ihre Notizen und DNS, nichts im Heimnetz) und gibt Claude Code frei.
+Es darf jederzeit erneut laufen, zum Beispiel für eine neue Person. Am Ende meldet es, ob die Firewall-Regel aktiv ist.
 
 **Update auf 8.2:** Der Installer (Linux-Paket, Raspberry Pi) erledigt das selbst, wenn das Cockpit eingerichtet ist.
 Von Hand: `sudo sh install-agenten-cockpit.sh --update` im Ordner der Dateien. Bis dahin startet das Cockpit wie
 bisher über sudo.
 
-**Ab 8.2** sperrt die Portregel auch die öffentlichen Wege zurück ins Heimnetz: die eigenen globalen Adressen des
+**Ab 8.2** sperrt die Firewall-Regel auch die öffentlichen Wege zurück ins Heimnetz: die eigenen globalen Adressen des
 Servers, die globalen IPv6-Netze des Heimnetzes (das /64 jeder eigenen Adresse und geroutete Netze von /48 bis /128)
 und die öffentliche IPv4-Adresse des Routers (Rückweg über die Portweiterleitung, „Hairpin“). Der Dienst
 `backsaide-agents-addr` hält diese Listen aktuell, sobald sich Adressen oder Routen ändern (neues Präfix vom Anbieter),
@@ -90,7 +90,7 @@ Alles läuft dann mit den Rechten des Server-Programms. Für einen Server mit me
 - Steuerleiste ↑ ↓ ↵ Tab, Modus wechseln, Ja, Nein, Anhalten (auch am Handy ohne Pfeiltasten).
 - Befehle für Claude in Gruppen: Modell, Denkstufe, Planen, Kontext, Kompakt, Rückgängig, Kurzfassung, Fortsetzen,
   Änderungen, Verbrauch (Abo-Grenzen), Status, Rechte, Statuszeile, Plugins, MCP, Skills, Gedächtnis, Hilfe.
-- Arbeitsordner je Reiter unter `~/arbeit`, „Aktive Notiz einfügen“, Schnellstart für eigene Befehle, Skills, Agenten.
+- Arbeitsordner je Reiter unter `~/arbeit`, „Aktive Notiz einfügen“, eigene Befehle, Skills und Agenten im Kasten „Skills“.
 - Briefing-Kachel (Notiz `Agenten/Briefings/<Datum>.md`) mit „Briefing erstellen“ und „Hiermit weiterarbeiten“.
 - Verlauf der gesendeten Befehle (auch in `Agenten/Verlauf.md`), geplante Agenten-Läufe mit Ergebnis als Notiz.
 - Diktat (Wispr Flow, Windows Win+H, Handy-Tastatur) per Einfügen direkt ins Terminal.
@@ -108,6 +108,6 @@ Alles läuft dann mit den Rechten des Server-Programms. Für einen Server mit me
 - Keine Vorgänge aus dem Cockpit oder Bilder scheitern mit „ließ sich nicht im Arbeitsordner ablegen“ (seit 7.2):
   Das Hilfsprogramm ist noch der Stand von 7.1. Schritt 1c erneut ausführen, damit `backsaide-term` die Unterbefehle
   `agent-log` und `file-put` kennt.
-- Claude startet ohne Notizen: Die Portregel ist nicht aktiv; Schritt 1c erneut ausführen und die Meldung am Ende lesen.
+- Claude startet ohne Notizen: Die Firewall-Regel ist nicht aktiv; Schritt 1c erneut ausführen und die Meldung am Ende lesen.
 - Datenschutz: Was Claude liest, geht an Anthropic (USA). Notizen mit Daten anderer Menschen nur mit einem
   geschäftlichen Claude-Tarif an Claude geben (siehe DATENSCHUTZ.md).

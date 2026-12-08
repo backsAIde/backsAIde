@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 9.0.0: day theme. isLightTheme tells the WebView prefers-color-scheme: light (values-night has the dark twin).
+         Window background and system bars in the page's surface colour, so nothing flashes white before the page loads. -->
     <style name="backsAIde" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:statusBarColor">#4b3fa8</item>
+        <item name="android:isLightTheme">true</item>
+        <item name="android:windowBackground">@color/bsa_surface</item>
+        <item name="android:colorBackground">@color/bsa_surface</item>
+        <item name="android:colorAccent">@color/bsa_accent</item>
+        <item name="android:statusBarColor">@color/bsa_surface</item>
+        <item name="android:windowLightStatusBar">@bool/bsa_light_bars</item>
+        <item name="android:navigationBarColor">@color/bsa_nav</item>
     </style>
-    <color name="backsaide_bg">#0B0818</color>
 </resources>

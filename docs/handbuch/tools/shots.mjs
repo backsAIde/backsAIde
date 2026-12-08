@@ -86,6 +86,10 @@ async function pass(lang, port) {
   const prefix = lang === 'en' ? 'en-v8-' : 'v8-';
   const want = (name) => !ONLY || ONLY.has(name);
   const shot = async (page, name, opts = {}) => {
+    // 9.0.0: the test server warns about the machine it runs on (disk, wake from standby); the band is not part of the
+    // picture. "Später" puts it away for this person until the content changes, as a reader would.
+    const later = page.locator('.banner').getByRole('button', { name: L('Später'), exact: true });
+    if (await later.isVisible().catch(() => false)) await later.click().catch(() => undefined);
     await sleep(opts.wait ?? 700);
     const file = join(OUT, `${prefix}${name}.png`);
     // The test server's own address would show as 127.0.0.1:port; the pictures show the example address instead.
@@ -456,7 +460,7 @@ async function pass(lang, port) {
     });
     await step('tresore-mitglieder', async () => {
       await menu('Verwaltung');
-      await tab('Tresore und Rechte');
+      await tab('Tresore');
       await page.locator('li, div').filter({ hasText: c.teamVault }).getByRole('button', { name: L('Mitglieder und Rechte') }).last().click();
       await shot(page, 'tresore-mitglieder', { wait: 1200 });
     });

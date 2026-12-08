@@ -586,14 +586,25 @@ export class NativeSource extends V3Source {
       waiting.content = content;
       waiting.failed = false;
       await this.persist();
-      return { ok: true, rev: 0, merged: false, queued: true };
+      // The text still builds on the waiting step's base (0 would make a save right after reconnecting a conflict).
+      return { ok: true, rev: waiting.baseRev, merged: false, queued: true };
     }
     // The text was based on the queued create: its base is the revision the server gave it.
     const base = baseRev === 0 && this.created.has(path) ? (this.created.get(path) ?? null) : baseRev;
     try {
       return await super.save(path, content, base);
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 599 || baseRev !== null || this.view().has(path)) throw e;
+      if (!(e instanceof ApiError) || e.status !== 599) throw e;
+      // 9.1.0 (phone test 08.12.): a known note changed offline waits in the queue too (it went to an endless "not
+      // saved, trying again"). The update goes with the next connection on its base; a conflict there keeps a copy.
+      const known = this.view().get(path);
+      if (known?.id && base !== null) {
+        this.ops.push({ kind: 'update', id: known.id, path, content, baseRev: base });
+        await this.persist();
+        // The base stays the revision the text builds on (0 would make the next online save look like a conflict).
+        return { ok: true, rev: base, merged: false, queued: true };
+      }
+      if (baseRev !== null || known) throw e;
       // A new note offline: queued, shown at once.
       this.ops.push({ kind: 'create', path, content, at: new Date().toISOString() });
       await this.persist();

@@ -7,7 +7,7 @@ import { isOwnProbe } from '../../zustand/probes.js';
 import { isNonce, isTlsPin } from '../../ausweis.js';
 import { isLinkToken } from '../../mail/links.js';
 import { SlidingLimit } from '../../throttle.js';
-import { disposition } from '../../umzug/stream.js';
+import { disposition, exportsRunning } from '../../umzug/stream.js';
 import { EDITION, VERSION } from '../../version.generated.js';
 import { streamExport } from '../../export.js';
 import { BackupError, RESTORE_MAX_BYTES, answerOffer, backupBusy, backupFileName, backupOffer, readConfig, readStatus, streamBackup, writeConfig } from '../../backup.js';
@@ -15,7 +15,7 @@ import { clientAddress, isSecure } from '../../netinfo.js';
 import { requestContext } from '../../reqctx.js';
 import type { UpdateControl } from '../../update/control.js';
 import { AutoUpdateError } from '../../update/auto.js';
-import { MAX_UPLOAD_BYTES, runWebImport } from '../../webimport.js';
+import { MAX_UPLOAD_BYTES, importBusy, runWebImport } from '../../webimport.js';
 import { MAX_SKILL_UPLOAD, runSkillImport } from '../../skills/importer.js';
 import { SkillError, cleanFolder } from '../../skills/skillmd.js';
 import { FileError, cleanFileName } from '../../vault/files.js';
@@ -47,6 +47,8 @@ let linkActive = 0;
 export interface V2Env {
   updater?: UpdateControl;
   selfTls: () => { pin: string; certPem: string; lan?: string[] } | null;
+  /** 8.6.0: public address of the server ("https://host") or null; pairing links and QR codes use it. */
+  publicOrigin?: () => string | null;
 }
 
 const meta = (n: NoteRecord): { path: string; rev: number; updatedAt: string; deleted: boolean } => ({ path: n.path, rev: n.rev, updatedAt: n.updatedAt, deleted: n.deleted });
@@ -56,12 +58,35 @@ const full = (n: NoteRecord): NoteRecord => ({ path: n.path, content: n.content,
 const own = (c: Call): string => c.service.personalVault(c.session.userId);
 
 export function v2Routes(env: V2Env): Route[] {
+  // 9.0.0: set once a restart was asked for; a second request in the remaining half second is refused. Review 9.0.0
+  // (L4): shared by both restart routes, so they never close the service twice.
+  let restarting = false;
+  // Review 9.0.0 (L4): a restart would cut off what is running; refused with 409 `busy` until it is done.
+  const restartBusy = (service: Service): string | null =>
+    backupBusy() ? 'backup_download' : service.restartBlocker ?? (exportsRunning() > 0 ? 'export' : importBusy() ? 'import' : null);
+  /** The updater's restart, or 409 `no_self_restart` where nobody would start the process again. */
+  const selfRestart = (): (() => void) => {
+    const restart = env.updater?.restartsItself === true ? env.updater.restartNow : undefined;
+    if (!restart) throw new HttpError(409, 'no_self_restart');
+    return restart;
+  };
+  /** Flushes the stores and ends the process half a second after the answer went out. */
+  // Security review 9.0.0: something that started in the half second before (a backup download, an export, an import)
+  // is not cut off; the restart waits for it, checked once a second, at most ten minutes.
+  const restartSoon = (service: Service, restart: () => void): void => {
+    const deadline = Date.now() + 600_000;
+    const attempt = (): void => {
+      if (restartBusy(service) && Date.now() < deadline) { setTimeout(attempt, 1000).unref(); return; }
+      void service.close().catch(() => undefined).finally(() => restart());
+    };
+    setTimeout(attempt, 500).unref();
+  };
   const r: Route[] = [
     {
       method: 'GET', path: '/v2/health', public: true,
       run: ({ res, service, url }) => {
         const t = env.selfTls();
-        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint });
+        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint, publicUrl: env.publicOrigin?.() ?? null });
       },
     },
     {
@@ -393,11 +418,40 @@ export function v2Routes(env: V2Env): Route[] {
       // Only while a rotation waits and only where the process is started again: stores are flushed, then it ends.
       method: 'POST', path: '/v2/master-key/restart', noClaude: true, browserOnly: true, admin: true,
       run: ({ res, service }) => {
+        if (restarting) throw new HttpError(409, 'restarting');
         if (!service.masterKeyStatus().pending) throw new HttpError(409, 'nothing_pending');
-        const restart = env.updater?.restartsItself === true ? env.updater.restartNow : undefined;
-        if (!restart) throw new HttpError(409, 'no_self_restart');
+        const restart = selfRestart();
+        const what = restartBusy(service);
+        if (what) throw new HttpError(409, 'busy', { what });
+        restarting = true;
         json(res, 200, { ok: true });
-        setTimeout(() => void service.close().catch(() => undefined).finally(() => restart()), 500).unref();
+        restartSoon(service, restart);
+      },
+    },
+    // 9.0.0 (design audit F2): restart the server without a new master key. Admins in the browser, with an explicit
+    // `confirm: true`; logged in the security log first. Same way out as the restart after a key rotation: the stores are
+    // flushed, the process ends with code 0 and the service manager starts it again (systemd Restart=always, the
+    // Windows service loop, Docker `restart: unless-stopped`; all with BSA_RESTART_AFTER_UPDATE=1). Without that
+    // nobody would start it again, so the route refuses (409 no_self_restart). After the start the server is locked
+    // until a device of an admin signs in, as after every restart.
+    { method: 'GET', path: '/v2/server/restart', noClaude: true, admin: true, run: ({ res }) => json(res, 200, { restartsItself: env.updater?.restartsItself === true, restarting }) },
+    {
+      method: 'POST', path: '/v2/server/restart', noClaude: true, browserOnly: true, admin: true,
+      run: async (c) => {
+        const b = await readJson(c.req);
+        if (!isObj(b) || b.confirm !== true) throw new HttpError(400, 'confirm_required');
+        const restart = selfRestart();
+        if (restarting) throw new HttpError(409, 'restarting');
+        const what = restartBusy(c.service);
+        if (what) throw new HttpError(409, 'busy', { what });
+        restarting = true;
+        // Review 9.0.0 (L5): no restart without its entry in the security log.
+        if (!(await c.service.logServerRestart(c.auth.userId))) {
+          restarting = false;
+          throw new HttpError(503, 'audit_unavailable');
+        }
+        json(c.res, 202, { ok: true, restarting: true });
+        restartSoon(c.service, restart);
       },
     },
     // The backup is the whole data folder of the server (all users, all keys): only for the owner.
@@ -502,18 +556,20 @@ export function v2Routes(env: V2Env): Route[] {
     },
     {
       method: 'GET', path: '/v2/tokens', noClaude: true, reserve: true,
-      run: (c) => {
+      run: async (c) => {
         // The own user's keys (admins see every key, as the owner did in 5.x).
         const admin = c.service.users.isAdmin(c.session.userId);
         const devs = new Map(c.service.devices.devices().map((d) => [d.owner, d] as const));
-        const tokens = c.service
+        const tokens = await Promise.all(c.service
           .tokens()
           .filter((t) => !t.reserve && (admin || c.service.users.device(t.id)?.userId === c.session.userId))
-          .map(({ id, label }) => {
+          .map(async ({ id, label }) => {
             const d = devs.get(id);
             const u = c.service.users.device(id);
-            return { id, label, kind: d?.kind ?? null, lastUsed: d?.lastSeen ?? null, ...(u ? { user: u.userId } : {}) };
-          });
+            // 8.6.0 (security review): since when the person's own device has the screen-lock way (shown, removable).
+            const finger = u?.userId === c.session.userId ? await c.service.fingerSinceOfKey(id) : null;
+            return { id, label, kind: d?.kind ?? null, lastUsed: d?.lastSeen ?? null, ...(u ? { user: u.userId } : {}), ...(finger !== null ? { finger } : {}) };
+          }));
         json(c.res, 200, { tokens, current: c.session.tokenId });
       },
     },

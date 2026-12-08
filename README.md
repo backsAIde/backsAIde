@@ -8,6 +8,30 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.0.0</b> (08.12.2026): neue Gestaltung, Agenten-Cockpit am Handy, eine Suche für alles</summary>
+
+Erste Veröffentlichung seit 8.5.1, enthält auch 8.6.0, 8.7.0 und 8.8.0 (nur intern gebaut).
+
+- **Neue Gestaltung „Papier mit Lila“:** warmes Papier, Lila nur dort, wo du etwas tun kannst, hell und dunkel nach
+  WCAG AA lesbar. Schriften vom eigenen Server, keine Anfrage an Google. Eine Kopfzeile auf jeder Seite, höchstens ein
+  Hinweis sichtbar (der Rest hinter der Glocke), Verwaltung mit Problemen oben, Admins können den Server neu starten.
+- **Agenten-Cockpit in der Android-App:** Claude-Sitzungen auf dem eigenen PC mit Finger, Gesicht oder PIN bestätigen
+  statt mit dem Code. Terminal füllt den Bildschirm, eigene Eingabezeile, Zurückblättern per Wischen. Antwortet ein
+  PC nicht, startet die Sitzung auf dem nächsten verbundenen.
+- **Eine Suche für alles:** findet auch Funktionen und einzelne Einstellungen. **Koppeln** nimmt immer die
+  öffentliche Adresse. **Bewerten** führt zu den GitHub-Discussions, backsAIde sendet nichts.
+- **Android-App:** hell und dunkel wie das Handy, ruhigere App-Sperre; öffnet den Server nach einem Neustart wieder.
+  Änderungen ohne Verbindung werden nachgesendet; kein Absturz beim Start unter Android 15.
+- **Sicherheit:** Pfade mit Punkt- oder leeren Abschnitten werden abgelehnt (alt seit 6.3). Rechner-Agent: ein
+  Schalter für Befehle (PowerShell und Bash gemeinsam), ab Werk gesperrt.
+- **Update von 8.5.1:** Server drüberspielen, Notizen bleiben unverändert. Rechner-Agent und Android-App auf 9.0.0
+  bringen, danach im Symbol des Agenten den Schalter für Befehle prüfen. **Wer in Docker betreibt:** in der eigenen
+  `compose.yaml` unter `cap_add` die Zeile `- KILL` ergänzen. Handbücher neu. Details in `docs/versionen/8.6.0.md`
+  bis `9.0.0.md`.
+
+</details>
+
+<details>
 <summary><b>8.5.1</b> (30.11.2026): Rechner-Agent verbindet sich wieder</summary>
 
 - **Rechner-Agent:** 8.5.0 verband sich nicht mehr mit dem Server und startete immer wieder neu. Behoben, bitte den

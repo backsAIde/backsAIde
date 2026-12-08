@@ -83,6 +83,7 @@ test('the first mailbox: the address fills in AOL and its hint; the password goe
   await expect(page.getByLabel('Benutzername')).toHaveValue('anna@aol.com');
   await page.getByLabel('Passwort oder App-Passwort').fill('app-pass-123');
   await page.getByRole('button', { name: 'Prüfen und speichern' }).click();
+  await expect.poll(() => posts.some((x) => x.url.startsWith('/v3/me/mail/accounts/'))).toBe(true);
   const put = posts.find((x) => x.url.startsWith('/v3/me/mail/accounts/'));
   expect(put?.body.password).toBe('app-pass-123');
   expect((put?.body.imap as { host: string }).host).toBe('imap.aol.com');

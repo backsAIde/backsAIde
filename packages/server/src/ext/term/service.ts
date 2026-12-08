@@ -22,7 +22,8 @@ import { launcherPipe, launcherPty } from './launcher.js';
 import { ChatStream } from './chat.js';
 import { CockpitSync } from './vorgaenge-sync.js';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_FILES, MAX_IMAGE_TOTAL, imageKind, imageName, putImage } from './files.js';
-import { RechnerHub, type HubOptions } from './rechner-hub.js';
+import { RechnerHub, RemotePty, type HubOptions, type MachineInfo } from './rechner-hub.js';
+import type { FingerProof } from '../../finger.js';
 
 /**
  * Terminal sessions of extensions (6.9, `process:terminal`). A session is opened by a REST call of the page
@@ -92,6 +93,26 @@ export function autoMaxSessions(totalBytes: number = totalmem()): number {
   return Math.max(1, Math.min(8, Math.floor(Math.round(totalBytes / 1024 ** 3) / 2)));
 }
 
+/** What opening a session answers (8.7.0: on a computer also where it runs and which computers did not answer). */
+export interface OpenResult {
+  id: string;
+  backend: string;
+  machine?: string;
+  skipped?: string[];
+}
+
+/** What the cockpit learns about where Claude starts (`projects`). */
+export interface ProjectsResult {
+  place: 'pc' | 'server' | 'none';
+  names: string[];
+  update?: boolean;
+  serverAgents: boolean;
+  commands?: 'blocked' | 'allowed';
+  /** 8.7.0: the computer a new session would start on now, and all of the person's computers in order. */
+  machine?: string;
+  machines?: MachineInfo[];
+}
+
 /** What the page sees of one of its own running sessions. */
 export interface SessionInfo {
   id: string;
@@ -103,6 +124,9 @@ export interface SessionInfo {
   onPc: boolean;
   /** 8.4.0: a chat session (stream-json lines) instead of a terminal. */
   chat: boolean;
+  /** 8.7.0: on a computer: its paired name, and the computers before it in the person's order that did not answer. */
+  machine?: string;
+  skipped?: string[];
 }
 
 interface Session {
@@ -168,6 +192,8 @@ export class TerminalService {
         rechnerOwner: (keyId) => this.gate?.rechnerOwner(keyId) ?? null,
         audit: (user, what, detail) => void this.store.audit({ user, ext: '', vault: '', what, detail }).catch(() => undefined),
         sweepKeys: () => void this.gate?.sweepRechner().catch(() => undefined),
+        order: (userId) => this.gate?.rechnerOrder(userId) ?? [],
+        label: (keyId) => this.service.tokens().find((t) => t.id === keyId)?.label ?? null,
       },
       opts.rechner,
     );
@@ -186,10 +212,14 @@ export class TerminalService {
    */
   claudePlace(userId: string, extId?: string): 'pc' | 'server' | 'none' {
     const on = this.store.admin.claudeOn ?? 'pc';
-    const list = this.opts.rechnerExtensions ?? RECHNER_EXTENSIONS;
-    const allowed = list.includes(extId ?? list[0] ?? '');
-    if (on !== 'server' && allowed && this.rechner.connected(userId)) return 'pc';
+    if (on !== 'server' && this.rechnerAllowed(extId) && this.rechner.connected(userId)) return 'pc';
     return on === 'pc-only' ? 'none' : 'server';
+  }
+
+  /** Whether this extension may use the person's computers (default: only the built-in Agenten-Cockpit). */
+  private rechnerAllowed(extId?: string): boolean {
+    const list = this.opts.rechnerExtensions ?? RECHNER_EXTENSIONS;
+    return list.includes(extId ?? list[0] ?? '');
   }
 
   /** 7.4: open cockpit sessions in all, on the server and on the persons' computers (admin overview). */
@@ -344,7 +374,7 @@ export class TerminalService {
     return [...this.sessions.values()]
       .filter((s) => !s.closed && s.exited === undefined && s.vaultId === vaultId && s.extId === extId && this.owns(s, p, sid))
       .sort((a, b) => a.created - b.created)
-      .map((s) => ({ id: s.id, program: s.program, title: s.title, since: new Date(s.created).toISOString(), attached: s.attached !== 'none', onPc: s.pty?.backend === 'rechner', chat: s.chat !== null }));
+      .map((s) => ({ id: s.id, program: s.program, title: s.title, since: new Date(s.created).toISOString(), attached: s.attached !== 'none', onPc: s.pty?.backend === 'rechner', chat: s.chat !== null, ...(s.pty instanceof RemotePty ? { machine: s.pty.machine, skipped: s.pty.skipped } : {}) }));
   }
 
   private log(s: { userId: string; extId: string; vaultId: string }, what: string, detail: string): void {
@@ -352,7 +382,7 @@ export class TerminalService {
   }
 
   /** Opens a session (not yet attached). Throws HttpError with the reason. */
-  async open(principal: Principal, sid: string | null, vaultId: string, extId: string, program: string | null, cols: number, rows: number, extra: { title?: string | null; agent?: string | null; project?: string | null; app?: boolean; code?: string | null; chat?: boolean; resume?: string | null } = {}): Promise<{ id: string; backend: string }> {
+  async open(principal: Principal, sid: string | null, vaultId: string, extId: string, program: string | null, cols: number, rows: number, extra: { title?: string | null; agent?: string | null; project?: string | null; app?: boolean; code?: string | null; finger?: FingerProof | null; chat?: boolean; resume?: string | null } = {}): Promise<OpenResult> {
     const who = { userId: principal.userId, extId, vaultId };
     const refuse = (status: number, code: string): never => {
       this.log(who, 'terminal.refused', code);
@@ -386,11 +416,11 @@ export class TerminalService {
       const place = this.claudePlace(principal.userId, extId);
       if (place === 'none') refuse(409, 'rechner_offline');
       if (place === 'pc') {
-        await this.rechnerStepUp(principal, extra.code ?? null, refuse);
+        await this.rechnerStepUp(principal, extra.code ?? null, refuse, extra.finger ?? null);
         return this.openOnPc(principal, sid, vaultId, extId, cols, rows, extra.title, agent, refuse, project, remote, chat, resume);
       }
       // 8.4.2: the Rechner-Agent is away and Claude Code is not on this server either: say so, instead of trying here
-      // and failing with a text about the notes (linux7, 29.11.2026).
+      // and failing with a text about the notes (Linux test server, 29.11.2026).
       if (!claudeOnServer(this.mode(), this.store.admin)) refuse(409, 'claude_nowhere');
     }
     const mode = this.mode();
@@ -487,9 +517,19 @@ export class TerminalService {
    * every session on the computer needs a fresh code of the authenticator app (6 digits; an emergency code does not
    * count). Wrong codes, malformed ones too, count like every other code of the person (rate limit for the whole server).
    */
-  private async rechnerStepUp(principal: Principal, code: string | null, refuse: (status: number, code: string) => never): Promise<void> {
+  private async rechnerStepUp(principal: Principal, code: string | null, refuse: (status: number, code: string) => never, finger: FingerProof | null = null): Promise<void> {
+    const session = { tokenId: principal.keyId, label: '', userId: principal.userId };
+    // 8.6.0: in the Android app the phone's screen lock may stand in for the code: a signature of the device's own
+    // keystore key over a fresh single-use challenge (finger.ts). Only when the factor is on (without it nothing is
+    // asked); a failed signature counts like a wrong code.
+    if (finger !== null && (await this.service.mfaRequired(session))) {
+      const f = await this.service.fingerFresh(session, finger.kind, finger.device, finger.challenge, finger.signature, 'rechner');
+      if (f === 'ok') return;
+      if (f === 'rate-limited') refuse(429, 'too_many_attempts');
+      refuse(403, 'finger_invalid');
+    }
     // The same check as every other step that needs a fresh code (router `freshCode`): same answers, same throttle.
-    const r = await this.service.mfaFresh({ tokenId: principal.keyId, label: '', userId: principal.userId }, code ?? undefined);
+    const r = await this.service.mfaFresh(session, code ?? undefined);
     if (r === 'ok') return;
     if (r === 'missing') refuse(403, 'code_required');
     if (r === 'rate-limited') refuse(429, 'too_many_attempts');
@@ -500,14 +540,14 @@ export class TerminalService {
    * 7.3: Claude Code for this session starts on the person's own computer. The agent gets the person's "Für Claude"
    * key for the notes; the session is then a normal cockpit session (attach, detach, take over, Vorgänge, images).
    */
-  private async openOnPc(principal: Principal, sid: string | null, vaultId: string, extId: string, cols: number, rows: number, title: string | null | undefined, agent: string | null, refuse: (status: number, code: string) => never, project: string | null = null, remote: string | null = null, chat = false, resume: string | null = null): Promise<{ id: string; backend: string }> {
+  private async openOnPc(principal: Principal, sid: string | null, vaultId: string, extId: string, cols: number, rows: number, title: string | null | undefined, agent: string | null, refuse: (status: number, code: string) => never, project: string | null = null, remote: string | null = null, chat = false, resume: string | null = null): Promise<OpenResult> {
     const userId = principal.userId;
     const gate = this.gate;
     if (!gate) return refuse(503, 'notes_setup_failed');
     // Review 7.3 (finding 8): a bad agent name is the caller's fault, checked here (not after a wait on the computer).
     if (agent !== null && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(agent)) return refuse(400, 'bad_request');
     const id = randomBytes(16).toString('hex');
-    let pty: Pty;
+    let pty: RemotePty;
     try {
       pty = await this.rechner.open(userId, id, clamp(cols, 20, 400, 80), clamp(rows, 5, 200, 24), (keyId) => gate.rechnerToken(keyId), agent, project, remote, this.service.users.mcpServersForClaude(userId), { chat, resume });
     } catch (e) {
@@ -526,15 +566,12 @@ export class TerminalService {
     pty.onExit((code) => this.exited(s, code));
     this.sessions.set(id, s);
     this.vorgangSync.started(userId, 'rechner');
-    this.log({ userId, extId, vaultId }, 'terminal.start', `pid ${pty.pid} rechner ${this.rechner.info(userId)?.name ?? ''} program claude${chat ? ' chat' : ''}`);
-    return { id, backend: pty.backend };
+    this.log({ userId, extId, vaultId }, 'terminal.start', `pid ${pty.pid} rechner ${pty.machine}${pty.skipped.length ? ` (switched, ${pty.skipped.join(', ')} not reachable)` : ''} program claude${chat ? ' chat' : ''}`);
+    return { id, backend: pty.backend, machine: pty.machine, skipped: pty.skipped };
   }
 
-  /**
-   * 7.6.0: the person's project folders where Claude Code runs for them now: on their computer (Rechner-Agent) or in
-   * their work folder on the server. Same rights as opening a session.
-   */
-  async projects(principal: Principal, vaultId: string, extId: string): Promise<{ place: 'pc' | 'server' | 'none'; names: string[]; update?: boolean; serverAgents: boolean }> {
+  /** Who may start Claude in this extension's cockpit (and see or choose where it starts): no Claude key, both rights. */
+  private claudeRights(principal: Principal, vaultId: string, extId: string): void {
     if (principal.claude) throw new HttpError(403, 'mcp_key');
     let perms;
     try {
@@ -543,23 +580,53 @@ export class TerminalService {
       throw new HttpError(404, 'not_found');
     }
     if (!perms.has('process:terminal') || !perms.run('claude')) throw new HttpError(403, 'denied');
+  }
+
+  /**
+   * 7.6.0: the person's project folders where Claude Code runs for them now: on their computer (Rechner-Agent) or in
+   * their work folder on the server. Same rights as opening a session.
+   */
+  async projects(principal: Principal, vaultId: string, extId: string): Promise<ProjectsResult> {
+    this.claudeRights(principal, vaultId, extId);
     // 8.4.0: whether the person's agent folder on the server can be read at all (`agent.list` and the like): not where
     // the server has no terminals (Windows, "Claude nur am PC"), so the cockpit does not ask and get 503s back.
     const serverAgents = this.mode().kind !== 'off';
     // An answer, not an error, when Claude cannot start anywhere now or the computer needs an update (the cockpit says
     // so in words; e2e 7.6.0: a 409 here was an error in the console of every cockpit page).
     const place = this.claudePlace(principal.userId, extId);
+    // 8.7.0: the person's computers in the order a new session tries them (for the cockpit's choice of the first).
+    const list = this.rechnerAllowed(extId) ? this.rechner.machines(principal.userId) : [];
+    const base = { serverAgents, ...(list.length ? { machines: list } : {}) };
     // 8.4.2: "on the server" only where Claude Code is installed there.
-    if (place === 'none' || (place === 'server' && !claudeOnServer(this.mode(), this.store.admin))) return { place: 'none', names: [], serverAgents };
+    if (place === 'none' || (place === 'server' && !claudeOnServer(this.mode(), this.store.admin))) return { place: 'none', names: [], ...base };
     if (place === 'pc') {
       try {
-        return { place, names: await this.rechner.projects(principal.userId), serverAgents };
+        // 8.6.0: whether Claude may run commands on the computer (switch in the tray menu there), for the cockpit.
+        const r = await this.rechner.projects(principal.userId);
+        return { place, names: r.names, ...(r.cmds ? { commands: r.cmds } : {}), machine: r.machine, ...base };
       } catch (e) {
-        if (e instanceof ExtError && e.message === 'rechner_update') return { place, names: [], update: true, serverAgents };
-        return { place: 'none', names: [], serverAgents };
+        if (e instanceof ExtError && e.message === 'rechner_update') return { place, names: [], update: true, ...base };
+        return { place: 'none', names: [], ...base };
       }
     }
-    return { place, names: await serverProjects(this.mode(), principal.userId).catch(() => []), serverAgents };
+    return { place, names: await serverProjects(this.mode(), principal.userId).catch(() => []), ...base };
+  }
+
+  /**
+   * 8.7.0: the person puts one of their own computers first for new cockpit sessions (null: pairing order again). Same
+   * rights as starting Claude in the cockpit; only the person's own Rechner-Agents.
+   */
+  async setFirstMachine(principal: Principal, vaultId: string, extId: string, keyId: string | null): Promise<void> {
+    this.claudeRights(principal, vaultId, extId);
+    // Security review 8.7.0, L1: only an extension that may send sessions to the person's computers may order them.
+    if (!this.gate || !this.rechnerAllowed(extId)) throw new HttpError(404, 'not_found');
+    if (keyId !== null && !/^[0-9a-f]{16}$/.test(keyId)) throw new HttpError(400, 'bad_request');
+    try {
+      await this.gate.setRechnerFirst(principal.userId, keyId);
+    } catch (e) {
+      if (e instanceof ExtError) throw new HttpError(404, 'not_found');
+      throw e;
+    }
   }
 
   private output(s: Session, d: string): void {

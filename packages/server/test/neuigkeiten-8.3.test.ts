@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { NEUIGKEITEN } from '../src/neuigkeiten.generated.js';
-import { NEWS_BASELINE, compareVersions, unseenNews, type NewsEntry } from '../src/neuigkeiten.js';
+import { NEWS_BASELINE, NEWS_LAST_RELEASE, compareVersions, unseenNews, type NewsEntry } from '../src/neuigkeiten.js';
 import { EDITION } from '../src/edition.js';
 import { VERSION } from '../src/version.generated.js';
 import { boot } from './support/collab-boot.js';
@@ -111,4 +111,17 @@ test('new person sees nothing, old person sees the current version once, skipped
   } finally {
     await b.close();
   }
+});
+
+test('9.0.0: whoever confirmed an internal build (8.6 to 8.8) sees everything since the last release once', () => {
+  const notes = ['8.5.0', '8.5.1', '8.6.0', '8.7.0', '8.8.0', '9.0.0'].map((v) => note(v));
+  const shown = (seen: string | undefined): string[] => unseenNews(notes, seen, '9.0.0', 'de').map((e) => e.version);
+  assert.equal(NEWS_LAST_RELEASE, '8.5.1');
+  for (const seen of ['8.6.0', '8.7.0', '8.8.0']) assert.deepEqual(shown(seen), ['9.0.0', '8.8.0', '8.7.0', '8.6.0'], seen);
+  // From the last release: the same list; confirmed 9.0.0: nothing; older: as before.
+  assert.deepEqual(shown('8.5.1'), ['9.0.0', '8.8.0', '8.7.0', '8.6.0']);
+  assert.deepEqual(shown('9.0.0'), []);
+  assert.deepEqual(shown('8.5.0'), ['9.0.0', '8.8.0', '8.7.0', '8.6.0', '8.5.1']);
+  // A later version keeps the normal rule.
+  assert.deepEqual(unseenNews([...notes, note('9.1.0')], '9.0.0', '9.1.0', 'de').map((e) => e.version), ['9.1.0']);
 });

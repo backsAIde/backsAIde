@@ -69,6 +69,8 @@ export const RPC_METHODS: Readonly<Record<string, MethodSpec>> = Object.freeze({
   'terminal.file': { side: 'page', need: { right: 'process:terminal' }, guest: false },
   // 7.6: the person's projects (folders in their own work folder) where Claude starts now (server or computer).
   'terminal.projects': { side: 'page', need: { right: 'process:terminal' }, guest: false },
+  // 8.7.0: which of the person's computers new Claude sessions try first.
+  'terminal.machine': { side: 'page', need: { right: 'process:terminal' }, guest: false },
 });
 
 export function methodSpec(name: unknown): MethodSpec | null {

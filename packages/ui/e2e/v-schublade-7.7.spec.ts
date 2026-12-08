@@ -74,12 +74,13 @@ test('the overview stands above the chats; the drawer folds, changes height and 
   const toggle = f.locator('#drawer-toggle');
   await toggle.click();
   await expect(f.locator('#drawer')).toBeHidden();
-  await expect(toggle).toHaveText('▲ Chats · 1');
+  // 9.0.0: a symbol button; folded it shows "Chats · n" next to the arrow.
+  await expect(toggle).toHaveText('Chats · 1');
 
   // Kept for the person: after a reload still folded and at Mittel.
   await page.reload();
   const g = cockpit();
-  await expect(g.locator('#drawer-toggle')).toHaveText(/▲ Chats · \d/, { timeout: 15_000 });
+  await expect(g.locator('#drawer-toggle')).toHaveText(/^Chats · \d/, { timeout: 15_000 });
   await expect(g.locator('#drawer')).toBeHidden();
   await g.locator('#drawer-toggle').click();
   await expect(g.locator('#drawer')).toBeVisible();
@@ -99,7 +100,7 @@ test('the overview stands above the chats; the drawer folds, changes height and 
   for (let i = 0; i < 4 && (await g.getByRole('button', { name: /beenden$/ }).count()) > 0; i++) {
     await g.getByRole('button', { name: /beenden$/ }).first().click();
     const ok = g.getByRole('button', { name: /^Ja/ });
-    if (await ok.isVisible().catch(() => false)) await ok.click();
+    if ((await ok.isVisible().catch(() => false)) && (await ok.isEnabled().catch(() => false))) await ok.click(); // 9.0.0: the steering key "Ja" is disabled once no session runs
   }
   expect(errors).toEqual([]);
 });
@@ -125,13 +126,14 @@ test('Claude in the Claude app only after a yes; the answer is kept and only the
   await expect(g.locator('#app-ask')).toBeHidden();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent).toEqual([false, true]);
-  // Off again with one click; the tabs end.
+  // Off again with one click (9.0.0: in the menu of the active tab); the tabs end.
+  await g.getByRole('button', { name: /^Aktionen für / }).click();
   await g.locator('#app-toggle').click();
   await expect(g.locator('#app-toggle')).toHaveText('Claude-App: aus');
   for (let i = 0; i < 4 && (await g.getByRole('button', { name: /beenden$/ }).count()) > 0; i++) {
     await g.getByRole('button', { name: /beenden$/ }).first().click();
     const ok = g.getByRole('button', { name: /^Ja/ });
-    if (await ok.isVisible().catch(() => false)) await ok.click();
+    if ((await ok.isVisible().catch(() => false)) && (await ok.isEnabled().catch(() => false))) await ok.click(); // 9.0.0: the steering key "Ja" is disabled once no session runs
   }
   expect(errors).toEqual([]);
 });

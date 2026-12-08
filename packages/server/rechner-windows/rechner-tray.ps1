@@ -142,8 +142,9 @@ function Invoke-Pair($p, [bool]$allowBash = $false) {
   $a = @('rechner', 'koppeln', $p.url, $p.code)
   if ($p.pin) { $a += @('--pin', $p.pin) }
   if ($p.ausweis) { $a += @('--ausweis', $p.ausweis) }
-  # 8.2 (security review 8.2, D3): Bash (commands on this PC) stays blocked for Claude unless allowed here.
-  if ($allowBash) { $a += @('--erlauben', 'Bash') }
+  # 8.2 (security review 8.2, D3): commands on this PC stay blocked for Claude unless allowed here. 8.6.0: PowerShell,
+  # Bash and Monitor (background commands) always together.
+  if ($allowBash) { $a += @('--erlauben', 'Bash,PowerShell,Monitor') }
   $r = Invoke-Node $a
   if ($r.code -eq 0) {
     $script:fails = 0; $script:stopping = $false
@@ -173,7 +174,7 @@ function Show-PairDialog {
   $warn = New-Object System.Windows.Forms.Label; $warn.SetBounds(14, 158, 452, 40)
   $warn.Text = 'Nur verbinden, wenn das genau die Adresse deines eigenen backsAIde-Servers ist. Dieser Server kann danach Claude auf diesem Rechner starten.'
   $bash = New-Object System.Windows.Forms.CheckBox; $bash.SetBounds(14, 202, 452, 36); $bash.Checked = $false
-  $bash.Text = 'Claude darf auf diesem PC Befehle ausführen (Bash). Ohne Haken bleibt das gesperrt.'
+  $bash.Text = 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash). Ohne Haken bleibt das gesperrt.'
   $ok = New-Object System.Windows.Forms.Button; $ok.Text = 'Verbinden'; $ok.SetBounds(286, 248, 86, 30); $ok.DialogResult = 'OK'; $ok.Enabled = $false
   $no = New-Object System.Windows.Forms.Button; $no.Text = 'Abbrechen'; $no.SetBounds(380, 248, 86, 30); $no.DialogResult = 'Cancel'
   $update = {
@@ -194,22 +195,23 @@ function Show-PairDialog {
   $f.Dispose()
 }
 
-# 8.2.1: is Bash blocked for Claude on this computer? Read only for the menu's check mark (the file holds no secret in
-# clear text); a missing list means the default (Bash blocked), like the agent's own loader.
+# 8.2.1: are commands blocked for Claude on this computer? Read only for the menu's check mark (the file holds no secret
+# in clear text); a missing list means the default (blocked), like the agent's own loader. 8.6.0: one of Bash,
+# PowerShell, Monitor in the list means blocked (a list from before 8.6.0 holds only Bash).
 function Test-BashBlocked {
   try {
     $j = Get-Content (Join-Path $cfgDir 'rechner.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($null -ne $j.blocked) { return @($j.blocked) -contains 'Bash' }
+    if ($null -ne $j.blocked) { return [bool](@($j.blocked) | Where-Object { @('Bash', 'PowerShell', 'Monitor') -contains $_ }) }
   } catch { }
   return $true
 }
 
-# 8.2.1: allow or block Bash (commands on this PC) here, without pairing again. The agent reads the list at every
+# 8.2.1: allow or block commands on this PC (8.6.0: PowerShell, Bash and Monitor together) here, without pairing again. The agent reads the list at every
 # session start: running sessions stay as they were started, nothing is restarted.
 function Set-Bash([bool]$allow) {
   $q = if ($allow) { 'Claude darf dann auf diesem PC Befehle ausführen (Programme starten, bauen, Git, Skripte), sobald eine Sitzung aus dem Cockpit läuft. Jede Sitzung fragt weiter nach dem Code deiner Authenticator-App. Einschalten?' } else { 'Befehle für Claude auf diesem PC wieder sperren?' }
   if (-not (Confirm-Box $q)) { return }
-  $r = Invoke-Node @('rechner', 'werkzeuge', $(if ($allow) { '--erlauben' } else { '--sperren' }), 'Bash')
+  $r = Invoke-Node @('rechner', 'werkzeuge', $(if ($allow) { '--erlauben' } else { '--sperren' }), 'Bash,PowerShell,Monitor')
   if ($r.code -ne 0) { [System.Windows.Forms.MessageBox]::Show($r.text, $title, 'OK', 'Warning') | Out-Null; return }
   $tray.ShowBalloonTip(5000, $title, $(if ($allow) { 'Claude darf ab der nächsten Sitzung auf diesem PC Befehle ausführen.' } else { 'Befehle für Claude auf diesem PC sind ab der nächsten Sitzung gesperrt.' }), 'Info')
 }
@@ -248,8 +250,8 @@ $itemAuto = New-Object System.Windows.Forms.ToolStripMenuItem 'Mit Windows start
 $itemAuto.CheckOnClick = $true
 $itemAuto.Checked = Test-Path $startup
 $menu.Items.Add($itemAuto) | Out-Null
-# 8.2.1: Bash on/off here (the menu reads the stored list each time it opens).
-$itemBash = New-Object System.Windows.Forms.ToolStripMenuItem 'Claude darf Befehle ausführen (Bash)'
+# 8.2.1: commands on/off here (the menu reads the stored list each time it opens).
+$itemBash = New-Object System.Windows.Forms.ToolStripMenuItem 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)'
 $menu.Items.Add($itemBash) | Out-Null
 $itemUnpair = $menu.Items.Add('Entkoppeln …')
 $menu.Items.Add('-') | Out-Null

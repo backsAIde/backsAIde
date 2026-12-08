@@ -44,17 +44,23 @@ const pdfCss = await readFile('node_modules/pdfjs-dist/web/pdf_viewer.css', 'utf
 const textLayerStart = pdfCss.indexOf('.textLayer {');
 const textLayerCss = pdfCss.slice(textLayerStart, pdfCss.indexOf('.textLayerImages', textLayerStart));
 if (textLayerStart < 0 || !textLayerCss.includes('transparent')) throw new Error('pdf.js text layer CSS not found');
+// 9.0.0: two stylesheets: styles.css (tokens, fonts, controls, pages) and workspace.css (the work area, formerly the
+// layers workspace.css and workspace-65 to -75.css).
 const css = `${stripJa(await readFile('packages/ui/src/styles.css', 'utf8'), EDITION)}
 ${await readFile('packages/ui/src/workspace.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-65.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-66.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-67.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-68.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-69.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-742.css', 'utf8')}
-${await readFile('packages/ui/src/workspace-75.css', 'utf8')}
 /* pdf.js text layer (Apache-2.0, Mozilla) */
 ${textLayerCss}`;
+// 9.0.0: the interface fonts, Adobe's official variable WOFF2 files, unchanged, with their licence (SIL OFL 1.1,
+// Reserved Font Name "Source"). Served by this server under /fonts/ like the KaTeX fonts: no request to Google or a CDN.
+const UI_FONTS = 'packages/ui/assets/fonts';
+const uiFonts = {};
+for (const family of await readdir(UI_FONTS)) {
+  for (const f of await readdir(`${UI_FONTS}/${family}`)) {
+    if (f.endsWith('.woff2')) uiFonts[`/fonts/${family}/${f}`] = { type: 'font/woff2', data: await readFile(`${UI_FONTS}/${family}/${f}`) };
+    else if (f === 'LICENSE.md') uiFonts[`/fonts/${family}/${f}`] = { type: 'text/plain; charset=utf-8', data: await readFile(`${UI_FONTS}/${family}/${f}`) };
+  }
+}
+for (const m of css.matchAll(/url\((fonts\/[^)]+)\)/g)) if (!uiFonts[`/${m[1]}`]) throw new Error(`app.css needs a font that is not shipped: ${m[1]}`);
 // 6.5: KaTeX's stylesheet with its fonts from this server (woff2 only; no remote fonts), loaded when math is drawn.
 const katexCss = (await readFile('node_modules/katex/dist/katex.min.css', 'utf8')).replace(/src:([^;}]*)/g, (all, list) => {
   const woff2 = /url\((fonts\/KaTeX_[A-Za-z0-9_-]+\.woff2)\)\s*format\(["']?woff2["']?\)/.exec(list);
@@ -69,8 +75,8 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#FAF6EF" media="(prefers-color-scheme: light)" data-scheme="light">
-<meta name="theme-color" content="#121113" media="(prefers-color-scheme: dark)" data-scheme="dark">
+<meta name="theme-color" content="#F7F5EC" media="(prefers-color-scheme: light)" data-scheme="light">
+<meta name="theme-color" content="#111014" media="(prefers-color-scheme: dark)" data-scheme="dark">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="./icon-32.png">
@@ -98,7 +104,7 @@ const assets = {
       scope: './',
       display: 'standalone',
       background_color: '#0B0818',
-      theme_color: '#FAF6EF',
+      theme_color: '#F7F5EC',
       lang: 'de',
       icons: [
         { src: './icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
@@ -122,6 +128,7 @@ const assets = {
   '/pdf.worker.js': { type: 'text/javascript; charset=utf-8', data: await readFile('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'utf8') },
   '/katex.css': { type: 'text/css; charset=utf-8', data: katexCss },
   ...Object.fromEntries(await Promise.all(Object.keys(fonts).map(async (f) => [`/fonts/${f}`, { type: 'font/woff2', data: await readFile(`node_modules/katex/dist/fonts/${f}`) }]))),
+  ...uiFonts,
   // 6.9: the frame runtime and the page parts of our own extensions (scripts only, no HTML: frames are srcdoc).
   ...(await buildExtensions(EDITION)),
 };

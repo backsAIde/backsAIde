@@ -40,6 +40,9 @@ export class ExportError extends Error {
 const running = new Map<string, number>();
 let total = 0;
 
+/** Review 9.0.0 (L4): exports streaming right now (all people); a restart waits for them. */
+export const exportsRunning = (): number => total;
+
 /**
  * A slot for an export outside this route (the hand-over file of `/v2/export`, review 6.8b, R68B-6): the release
  * function, or null when the person or the server is at the limit.

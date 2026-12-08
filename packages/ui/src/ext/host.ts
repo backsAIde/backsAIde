@@ -365,7 +365,15 @@ export class ExtHost {
       }
       case 'terminal.list': {
         if (!r.perms.has('process:terminal')) throw new Error('denied');
-        return (await TermLink.list(this.d.vaultId, r.c.manifest.id)).map((x) => ({ id: x.id, program: x.program, title: x.title, since: x.since, attached: x.attached, chat: x.chat === true }));
+        return (await TermLink.list(this.d.vaultId, r.c.manifest.id)).map((x) => ({ id: x.id, program: x.program, title: x.title, since: x.since, attached: x.attached, chat: x.chat === true, ...(typeof x.machine === 'string' ? { machine: x.machine, skipped: Array.isArray(x.skipped) ? x.skipped.filter((n) => typeof n === 'string') : [] } : {}) }));
+      }
+      case 'terminal.machine': {
+        // 8.7.0: which of the person's computers new sessions try first (the server checks it is the person's own).
+        if (!r.perms.has('process:terminal') || !r.perms.run('claude')) throw new Error('denied');
+        const id = a.id === null ? null : s('id', 16);
+        if (id !== null && !/^[0-9a-f]{16}$/.test(id)) throw new Error('bad_request');
+        await TermLink.machine(this.d.vaultId, r.c.manifest.id, id);
+        return true;
       }
       case 'terminal.attach': {
         // 7.1: a running session of this person and this extension again (after a reload, or from a second window).

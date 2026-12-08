@@ -11,7 +11,7 @@ gleichen Stand bekommt.
 **Sicherer:**
 - Dein Zugangsschlüssel verlässt den Server nie. Claude bekommt nur ein internes Kennwort für den Agenten-Zugang
   (`127.0.0.1`, Port 8790). Dieses Kennwort kann nichts entschlüsseln und ist außerhalb des Servers wertlos.
-- Auf Linux und dem Raspberry Pi läuft jede Person in einem eigenen Systemkonto. Eine Portregel sorgt dafür, dass
+- Auf Linux und dem Raspberry Pi läuft jede Person in einem eigenen Systemkonto. Eine Firewall-Regel sorgt dafür, dass
   Claude auf dem Server nur deine Notizen und DNS erreicht, nichts sonst im Heimnetz.
 - Es liegen keine Klartext-Kopien deiner Notizen und keine Schlüssel in Konfigurationsdateien auf einem PC.
 - Claude bekommt genau deine Rechte, nicht mehr. Den Schlüssel „Agenten-Cockpit“ kannst du jederzeit unter
@@ -19,7 +19,7 @@ gleichen Stand bekommt.
 
 **Ausbaufähiger:**
 - Mehrere Reiter mit Claude, eigenen Agenten oder einer Befehlszeile.
-- Ein Skill-Paket mit acht fertigen Skills, dazu eigene Skills, Befehle und Agenten im Schnellstart.
+- Ein Skill-Paket mit acht fertigen Skills, dazu eigene Skills, Befehle und Agenten im Kasten „Skills“ der Kommandozentrale.
 - Geplante Agenten-Läufe, zum Beispiel ein tägliches Briefing. Dabei darf Claude nur lesen.
 - Vorgänge: Jede Sitzung erscheint von selbst in der linken Leiste, und Claude am PC kann dort weitermachen.
 

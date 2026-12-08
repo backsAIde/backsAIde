@@ -21,6 +21,18 @@ Source code: https://github.com/backsAIde/backsAIde
 
 Third-party components and their licenses are listed in LIZENZEN.md.
 
+Fonts (since 9.0.0): Source Sans 3 and Source Serif 4 by Adobe, shipped as
+Adobe's official variable WOFF2 files, unmodified, in
+packages/ui/assets/fonts/ with their LICENSE.md. Copyright 2010-2022 and
+2014-2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Source is a trademark of Adobe in the United States and/or other countries.
+Licensed under the SIL Open Font License, Version 1.1.
+
+Icons (since 9.0.0): Lucide (https://lucide.dev), lucide-static 1.88.0,
+ISC License, Copyright (c) 2026 Lucide Icons and Contributors; the icons
+derived from Feather also under the MIT License, Copyright (c) 2013-present
+Cole Bemis. Full license text in LIZENZEN.md.
+
 Name "backsAIde": The name identifies the original project. The AGPL
 grants no trademark rights (AGPL section 7 e). Forks and modified versions
 are welcome; please give them a different name, so nobody mistakes them for

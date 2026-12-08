@@ -37,6 +37,10 @@ test.beforeAll(async ({ browser }) => {
   // Earlier specs may have left another vault as the last one opened.
   await page.getByLabel('Tresor wählen').selectOption(s.personalId);
   await expect(page.locator('.ws-main .tabbar').first()).toBeVisible();
+  // An earlier spec that stopped half-way may have left split groups behind: start from one group.
+  await api('PUT', `/v3/vaults/${s.personalId}/workspace`, { layout: null });
+  await page.reload();
+  await expect(page.locator('.ws-main .tabbar').first()).toBeVisible();
 });
 
 test.afterAll(async () => {

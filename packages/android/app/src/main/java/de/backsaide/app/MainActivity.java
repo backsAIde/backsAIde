@@ -1,5 +1,6 @@
 package de.backsaide.app;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
@@ -7,11 +8,21 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
-import android.graphics.Color;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -22,6 +33,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.webkit.WebViewCompat;
@@ -29,10 +41,13 @@ import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.Signature;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.HashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
@@ -47,7 +62,6 @@ public class MainActivity extends Activity implements Bridge.Host {
     private static final int PICK = 1, UNLOCK = 3, SAVE = 4;
     /** 6.8: the export waiting for the "save as" dialog (only in memory, at most one). */
     private volatile ExportFile pendingSave;
-    private static final long GRACE_MS = 30_000;
     /** The web UI's policy (packages/server/src/ui.ts UI_CSP), sent with every bundled file (6.6). */
     static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'";
 
@@ -55,29 +69,50 @@ public class MainActivity extends Activity implements Bridge.Host {
     private Bridge bridge;
     private ValueCallback<Uri[]> fileCb;
     private View lockView;
-    private boolean locked = true;
-    private long leftAt;
+    /** 9.0.0: the app lock (see {@link LockState}: no endless prompt, time in the prompt does not count as away). */
+    private final LockState lock = new LockState();
+    /** 9.0.0: the theme the page reported over the bridge (op "theme"); null until it did. */
+    private volatile Boolean pageDark;
+    /** The phone's day/night mode seen last (onConfigurationChanged). */
+    private boolean lastNight;
     /** Server and pairing code from the last QR link, handed to the sign-in page once (JSON), with the time it came. */
     private volatile String pendingPair = "";
     private volatile long pendingAt;
     /** Fingerprint of a home network server from the last QR link (native side only; the web page never sets it). */
     private volatile String linkServer = "", linkPin = "", linkAusweis = "";
 
+    /** 8.7.0: the id of the test app (scripts/build-apk.mjs, BSA_APK_TEST_APP=1, only with the development key). */
+    static final String TEST_APP_ID = "de.backsaide.app.test";
+
+    /**
+     * 8.7.0: FLAG_SECURE (no screenshots, no screen recording, no preview in the app switcher) for every app id except
+     * exactly the test app's, so its owner can record a fault. Decided by the id the system installed the app under, not
+     * by a build flag: a release can never lose it through a forgotten or stale setting, and the real app's id is fixed
+     * by its signature (another id is another app with its own data and key).
+     */
+    static boolean secureWindow(String packageName) {
+        return !TEST_APP_ID.equals(packageName);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // No screenshots, no preview of the notes in the app switcher
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        // No screenshots, no preview of the notes in the app switcher (8.7.0: except in the test app, see secureWindow)
+        if (secureWindow(getPackageName())) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         FrameLayout root = new FrameLayout(this);
+        lastNight = phoneNight();
+        applyBars(lastNight);
         lockView = buildLockView();
         // Without the message channel (WebView older than version 82) the app does not fall back to the old bridge.
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            root.addView(message("Die Android-WebView dieses Handys ist zu alt. Bitte „Android System WebView“ im Play Store aktualisieren."), new FrameLayout.LayoutParams(-1, -1));
+            root.addView(oldWebView(), new FrameLayout.LayoutParams(-1, -1));
             setContentView(root);
             return;
         }
         web = new WebView(this);
+        // 9.0.0: no white flash before the page has painted (window background comes from the theme).
+        web.setBackgroundColor(Palette.surface(lastNight));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(false); // nothing is kept in the browser part: data lives only in the encrypted native store
@@ -106,6 +141,11 @@ public class MainActivity extends Activity implements Bridge.Host {
                 }
                 return true;
             }
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                // 9.0.0: the page learns the phone's day/night mode (its "Automatisch" follows it), see notifyTheme.
+                if (ownPage(Uri.parse(url))) notifyTheme();
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -124,9 +164,8 @@ public class MainActivity extends Activity implements Bridge.Host {
         root.addView(lockView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2); // so the sync notification is visible
-        if (LocalStore.get(this).config() != null) SyncService.start(this);
+        // 9.0.0: no notification question at the first start; it comes after a successful pairing or sign-in (signedIn).
+        if (LocalStore.get(this).config() != null) { SyncService.start(this); ServerWatch.schedule(this); }
         web.loadUrl("https://" + HOST + "/assets/web/index.html");
     }
 
@@ -135,14 +174,134 @@ public class MainActivity extends Activity implements Bridge.Host {
         return u != null && "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPort() == -1;
     }
 
-    private View message(String text) {
+    private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+
+    /** 9.0.0: a button in the accent colour (on the dark brand background), at least 48 dp high, rounded. */
+    private Button brandButton(String text, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(17);
+        b.setTextColor(Palette.ON_ACCENT_DARK);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Palette.ACCENT_DARK);
+        bg.setCornerRadius(dp(24));
+        b.setBackground(bg);
+        b.setMinHeight(dp(48));
+        b.setMinimumHeight(dp(48));
+        b.setPadding(dp(24), 0, dp(24), 0);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    /** 9.0.0: brand screen with the app icon, a text and an optional button (lock screen, "WebView zu alt"). */
+    private LinearLayout brandScreen(String text, Button button) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.setBackgroundColor(Palette.BRAND_BG);
+        l.setPadding(dp(32), dp(32), dp(32), dp(32));
+        l.setClickable(true);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        icon.setContentDescription("backsAIde");
+        l.addView(icon, new LinearLayout.LayoutParams(dp(96), dp(96)));
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(18);
-        t.setPadding(48, 48, 48, 48);
+        t.setTextColor(Palette.ON_BRAND);
+        t.setTextSize(19);
         t.setGravity(Gravity.CENTER);
-        return t;
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+        tp.topMargin = dp(20);
+        l.addView(t, tp);
+        if (button != null) {
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+            bp.topMargin = dp(28);
+            l.addView(button, bp);
+        }
+        return l;
     }
+
+    /** 9.0.0 (P3.4): WebView older than 82: a way out instead of a dead end. */
+    private View oldWebView() {
+        return brandScreen("Die Android-WebView dieses Handys ist zu alt. Bitte „Android System WebView“ im Play Store aktualisieren.",
+                brandButton("Im Play Store aktualisieren", v -> openStore("com.google.android.webview")));
+    }
+
+    /** The Play Store page of an app; the web address when no store app takes market: links. */
+    private void openStore(String pkg) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+        } catch (ActivityNotFoundException e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))); }
+            catch (ActivityNotFoundException ignored) { /* no browser either: the text says what to do */ }
+        }
+    }
+
+    // ------------------------------------------------------------------ day/night, system bars
+
+    private boolean phoneNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /**
+     * 9.0.0 (P2.1, P2.2): window background, status bar and navigation bar in the page's surface colour, with dark symbols
+     * on the light surface and light symbols on the dark one. Android 8.0 cannot draw dark navigation symbols, so its
+     * navigation bar stays dark.
+     */
+    @SuppressWarnings("deprecation")
+    private void applyBars(boolean dark) {
+        int surface = Palette.surface(dark);
+        android.view.Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(surface));
+        w.setStatusBarColor(surface);
+        boolean lightNav = !dark && android.os.Build.VERSION.SDK_INT >= 27;
+        w.setNavigationBarColor(dark || lightNav ? surface : Palette.SURFACE_DARK);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            // 9.0.0 (phone test 08.12.): called from onCreate before setContentView the window has no decor yet, and
+            // getInsetsController() then throws (Android 15, Xiaomi). Asking for the decor view creates it first.
+            w.getDecorView();
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+            }
+        } else {
+            View d = w.getDecorView();
+            int f = d.getSystemUiVisibility() & ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            if (!dark) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (lightNav ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            d.setSystemUiVisibility(f);
+        }
+        if (web != null) web.setBackgroundColor(surface);
+    }
+
+    /** Tells the page the phone's mode: {@code window.__bsaTheme('light'|'dark')}, only if the page defines it. */
+    private void notifyTheme() {
+        if (web != null) web.evaluateJavascript(Palette.themeScript(phoneNight()), null);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        // uiMode is handled here (AndroidManifest configChanges), so the activity is not rebuilt and no edit is lost; the
+        // theme from values-night does not apply by itself, so colours and the page are updated by hand.
+        boolean night = phoneNight();
+        if (night == lastNight) return;
+        lastNight = night;
+        // Until the page reported its own theme, the bars follow the phone; afterwards the page answers __bsaTheme with
+        // its shown theme (op "theme") and the bars follow that.
+        if (pageDark == null) applyBars(night);
+        // Review 9.0.0 (I1): only the app's own page gets the script (same check as onPageFinished).
+        String url = web == null ? null : web.getUrl();
+        if (url != null && ownPage(Uri.parse(url))) notifyTheme();
+    }
+
+    /** Bridge op "theme": the page shows "light" or "dark" (also when the person chose it by hand). */
+    @Override public void pageTheme(boolean dark) {
+        runOnUiThread(() -> { pageDark = dark; applyBars(dark); });
+    }
+
+    @Override public boolean night() { return phoneNight(); }
 
     /**
      * A picture of a note: the app fetches it with the key (the page cannot) and hands it to the WebView. Paths of REST
@@ -182,23 +341,9 @@ public class MainActivity extends Activity implements Bridge.Host {
         }
     }
 
+    /** 9.0.0 (P2.5): lock screen in the brand colours, app icon above the text, button in the accent colour. */
     private View buildLockView() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(Color.parseColor("#1F1A16"));
-        l.setClickable(true);
-        TextView t = new TextView(this);
-        t.setText("backsAIde ist gesperrt");
-        t.setTextColor(Color.parseColor("#E9DFD2"));
-        t.setTextSize(20);
-        t.setGravity(Gravity.CENTER);
-        Button b = new Button(this);
-        b.setText("Entsperren");
-        b.setOnClickListener(v -> askUnlock());
-        l.addView(t);
-        l.addView(b);
-        return l;
+        return brandScreen("backsAIde ist gesperrt", brandButton("Entsperren", v -> show(lock.unlockTapped(SystemClock.elapsedRealtime(), lockEnabled()))));
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("lock", Context.MODE_PRIVATE); }
@@ -214,16 +359,45 @@ public class MainActivity extends Activity implements Bridge.Host {
     @SuppressWarnings("deprecation")
     private void askUnlock() {
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        Intent i = km.createConfirmDeviceCredentialIntent("backsAIde", "Zum Öffnen der Notizen entsperren");
-        if (i == null) return; // fail closed: stay locked if the phone cannot ask for its credential
-        try { startActivityForResult(i, UNLOCK); } catch (ActivityNotFoundException e) { /* stay locked */ }
+        Intent i = km == null ? null : km.createConfirmDeviceCredentialIntent("backsAIde", "Zum Öffnen der Notizen entsperren");
+        // Fail closed: if the phone cannot ask for its credential the app stays locked, with the button.
+        if (i == null) { lock.promptFailed(); return; }
+        try { startActivityForResult(i, UNLOCK); } catch (ActivityNotFoundException | SecurityException e) { lock.promptFailed(); }
     }
 
-    private void unlock() { locked = false; lockView.setVisibility(View.GONE); }
+    /** Shows what the lock state machine decided; the notes are only uncovered for OPEN. */
+    private void show(LockState.Show s) {
+        if (lockView == null) return;
+        cover(s != LockState.Show.OPEN);
+        if (s == LockState.Show.PROMPT) askUnlock();
+    }
 
-    private void applyLock() {
-        if (lockEnabled() && locked) { lockView.setVisibility(View.VISIBLE); askUnlock(); }
-        else lockView.setVisibility(View.GONE);
+    /**
+     * Covers or uncovers the notes. Review 9.0.0 (L6): while covered, the hidden page has no focus and is hidden from
+     * accessibility services, so neither a hardware keyboard nor a screen reader reaches the note under the lock screen.
+     */
+    private void cover(boolean covered) {
+        lockView.setVisibility(covered ? View.VISIBLE : View.GONE);
+        if (web == null) return;
+        if (covered) {
+            web.clearFocus();
+            // Security review 9.0.0: Tab or arrow keys of a hardware keyboard must not move the focus back into the page.
+            web.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            web.setFocusable(false);
+            lockView.setFocusable(true);
+            lockView.setFocusableInTouchMode(true);
+            lockView.requestFocus();
+            web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        } else {
+            web.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+            web.setFocusable(true);
+            // 9.0.0 (phone test 08.12.): setFocusable(false) above also cleared focus in touch mode, and setFocusable(true)
+            // does not bring it back, so no text field could get the keyboard after the app had been covered once.
+            web.setFocusableInTouchMode(true);
+            lockView.setFocusable(false);
+            lockView.setFocusableInTouchMode(false);
+            web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
     }
 
     // ------------------------------------------------------------------ Bridge.Host
@@ -246,15 +420,76 @@ public class MainActivity extends Activity implements Bridge.Host {
 
     @Override public synchronized void forgetLink() { linkPin = ""; linkServer = ""; linkAusweis = ""; }
 
+    /**
+     * 8.6.0: the system prompt that unlocks the screen-lock key for one signature (platform BiometricPrompt, API 30+,
+     * finger, face or the phone's PIN). Called from a bridge worker thread; waits at most three minutes.
+     */
+    @Override
+    @TargetApi(30)
+    public FingerKey.Result fingerPrompt(Signature signer, String challenge) {
+        if (!FingerKey.platformSupported()) return FingerKey.Result.error("unsupported");
+        CompletableFuture<FingerKey.Result> done = new CompletableFuture<>();
+        CancellationSignal cancel = new CancellationSignal();
+        runOnUiThread(() -> {
+            try {
+                BiometricPrompt p = new BiometricPrompt.Builder(this)
+                        .setTitle("Claude auf deinem PC starten")
+                        .setSubtitle("backsAIde")
+                        .setDescription("Bestätige mit Finger, Gesicht oder der Displaysperre deines Handys. Claude kann dann auf deinem Rechner arbeiten.")
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                        .build();
+                p.authenticate(new BiometricPrompt.CryptoObject(signer), cancel, getMainExecutor(),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                                try {
+                                    BiometricPrompt.CryptoObject co = r.getCryptoObject();
+                                    done.complete(co == null || co.getSignature() == null ? FingerKey.Result.error("key")
+                                            : FingerKey.Result.ok(FingerKey.sign(co.getSignature(), challenge)));
+                                } catch (Exception e) {
+                                    done.complete(FingerKey.Result.error("key"));
+                                }
+                            }
+                            @Override public void onAuthenticationError(int code, CharSequence msg) {
+                                done.complete(FingerKey.Result.error(code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                        || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ? "cancelled"
+                                        : code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT
+                                        || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ? "lockout" : "failed"));
+                            }
+                            // onAuthenticationFailed (one finger not recognised): the prompt stays open and asks again.
+                        });
+            } catch (Exception e) {
+                done.complete(FingerKey.Result.error("unavailable"));
+            }
+        });
+        try {
+            return done.get(3, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            cancel.cancel();
+            return FingerKey.Result.error("cancelled");
+        }
+    }
+
     @Override public boolean lockOn() { return prefs().getBoolean("on", true); }
 
     @Override public boolean lockPossible() { return deviceSecure(); }
 
     @Override public void setLock(boolean on) { prefs().edit().putBoolean("on", on).apply(); }
 
-    @Override public void signedIn() { runOnUiThread(() -> SyncService.start(this)); }
+    /**
+     * After a successful pairing or sign-in: background sync, and only now (9.0.0, P1.5) the question for notifications,
+     * so the sync notification can be seen. The page explains it beforehand.
+     */
+    @Override public void signedIn() {
+        runOnUiThread(() -> {
+            SyncService.start(this);
+            ServerWatch.schedule(this);
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        });
+    }
 
-    @Override public void signedOut() { runOnUiThread(() -> SyncService.stop(this)); }
+    @Override public void signedOut() { runOnUiThread(() -> { SyncService.stop(this); ServerWatch.cancel(this); }); }
 
     /** 6.5: "export to PDF" of a note: Android's print service prints the page (the page shows only the note then). */
     @Override public void print(String title) {
@@ -455,16 +690,15 @@ public class MainActivity extends Activity implements Bridge.Host {
         LocalStore.get(this).foreground = true;
         if (web == null) return;
         web.onResume();
-        if (!locked && System.currentTimeMillis() - leftAt > GRACE_MS) locked = true;
-        applyLock();
+        show(lock.resumed(SystemClock.elapsedRealtime(), lockEnabled()));
         bridge.event("resumed");
     }
 
     @Override
     protected void onPause() {
-        leftAt = System.currentTimeMillis();
+        lock.paused(SystemClock.elapsedRealtime());
         LocalStore.get(this).foreground = false;
-        if (web != null && lockEnabled()) lockView.setVisibility(View.VISIBLE); // cover the notes before the app switcher takes its picture
+        if (web != null && lockEnabled()) cover(true); // cover the notes before the app switcher takes its picture
         super.onPause();
     }
 
@@ -476,8 +710,10 @@ public class MainActivity extends Activity implements Bridge.Host {
         } else if (req == SAVE) {
             finishSave(res, data);
         } else if (req == UNLOCK) {
-            if (res == RESULT_OK) unlock();
-            else lockView.setVisibility(View.VISIBLE);
+            // Only uncovers the notes for a successful prompt the lock was waiting for; onResume follows and asks nothing
+            // again after a cancel (the lock screen with its button stays).
+            LockState.Show s = lock.result(res == RESULT_OK, lockEnabled());
+            if (lockView != null) cover(s != LockState.Show.OPEN);
         }
     }
 

@@ -47,6 +47,18 @@ export function waitText(x: ApiError): string {
   return left === 1 ? t('Zugangsschlüssel nicht gültig. Noch {left} Versuch, danach musst du warten.', { left }) : t('Zugangsschlüssel nicht gültig. Noch {left} Versuche, danach musst du warten.', { left });
 }
 
+/** 9.0.0 (counter-check 14): what to do after a refused key or code. */
+export const KEY_NEXT = 'Prüfe, ob du den Schlüssel vollständig eingefügt hast, oder lies ihn unter „Weitere Möglichkeiten“ aus deiner Schlüsseldatei ein.';
+export const KEY_NEXT_APP = 'Prüfe, ob er vollständig ist, oder verbinde das Handy einfacher über den QR-Code am PC.';
+export const CODE_NEXT = 'Nimm den aktuellen Code aus der App (er wechselt alle 30 Sekunden) oder einen Notfall-Code.';
+
+/** Was the key itself refused (not a wait after too many tries, not a busy server)? */
+export function keyRefused(x: ApiError): boolean {
+  if (x.code === 'busy' || x.status === 429) return false;
+  const secs = typeof x.body.retryAfter === 'number' ? x.body.retryAfter : 0;
+  return secs <= 0;
+}
+
 export const EMERGENCY_ERRORS: Record<string, string> = {
   server_locked: 'Der Server ist nach einem Neustart gesperrt. Ein Notfallcode wirkt nur, solange der Server offen ist. Wer ihn neu gestartet hat, muss ihn mit einem Zugangsschlüssel öffnen.',
   emergency_off: 'Der Betreiber hat den Notfallzugang abgeschaltet.',
@@ -280,6 +292,10 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   const [code, setCode] = useState('');
   const [codeErr, setCodeErr] = useState('');
   const [err, setErr] = useState('');
+  // 9.0.0 (counter-check 13, 14): the request for the code is a calm hint, not an error; an error names the field it is
+  // about (aria-invalid) and says what to do next.
+  const [info, setInfo] = useState('');
+  const [errField, setErrField] = useState<'token' | 'totp' | null>(null);
   const [needCode, setNeedCode] = useState(false); // the server asks for a code from the authenticator app
   // 8.3.1: whenever the code is asked for (first time or after a wrong one), the cursor goes into its field.
   const totpField = useRef<HTMLInputElement>(null);
@@ -390,40 +406,56 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   };
   const submitNow = async (discard: boolean): Promise<void> => {
     setErr('');
+    setErrField(null);
     if (isNative) {
+      if (!server.trim()) return setErr(t('Bitte zuerst oben die Serveradresse eintragen.'));
       const status = await nativeLogin(server, token, needCode ? totp.trim() : '', discard);
       if (status === UNSENT) return setUnsent('login');
       if (status === 200 || status === 402) {
         setToken('');
         setTotp('');
+        setInfo('');
         await onDone();
       } else if (status === 460) {
         setNeedCode(true);
         focusCode();
-        setErr(t('Dieses Gerät ist neu. Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
+        setInfo(t('Dieses Gerät ist neu. Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
       } else if (status === 461) {
-        setErr(t('Der Code stimmt nicht.'));
+        setErr(`${t('Der Code stimmt nicht.')} ${t(CODE_NEXT)}`);
+        setErrField('totp');
         focusCode();
       }
       else if (status === 409) setErr(t(NOT_SET_UP));
-      else setErr(status === OTHER_SERVER ? t(OTHER_SERVER_TEXT) : status === 495 ? ts(CERT_UNKNOWN) : status === 496 ? ts(PIN_WRONG) : status === 599 ? t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das WLAN.') : status === 429 ? t('Zu viele Versuche. Bitte eine Minute warten.') : status === 403 ? t('Das ist ein Reserveschlüssel. Er funktioniert nur im Browser, nicht in der App.') : t('Zugangsschlüssel nicht gültig.'));
+      else if (status === OTHER_SERVER || status === 495 || status === 496 || status === 599 || status === 429 || status === 403) setErr(status === OTHER_SERVER ? t(OTHER_SERVER_TEXT) : status === 495 ? ts(CERT_UNKNOWN) : status === 496 ? ts(PIN_WRONG) : status === 599 ? t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das WLAN.') : status === 429 ? t('Zu viele Versuche. Bitte eine Minute warten.') : t('Das ist ein Reserveschlüssel. Er funktioniert nur im Browser, nicht in der App.'));
+      else {
+        setErr(`${t('Zugangsschlüssel nicht gültig.')} ${t(KEY_NEXT_APP)}`);
+        setErrField('token');
+      }
       return;
     }
     try {
       await api('POST', '/v2/session', { token: token.trim(), ...(needCode ? { code: totp.trim() } : {}) });
       setToken('');
       setTotp('');
+      setInfo('');
       await onDone();
     } catch (x) {
       if (x instanceof ApiError && x.code === 'totp_required') {
         setNeedCode(true);
         focusCode();
-        setErr(t('Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
+        setInfo(t('Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
       } else if (x instanceof ApiError && x.code === 'totp_invalid') {
-        setErr(t('Der Code stimmt nicht.'));
+        setErr(`${t('Der Code stimmt nicht.')} ${t(CODE_NEXT)}`);
+        setErrField('totp');
         focusCode();
-      }
-      else setErr(x instanceof ApiError ? waitText(x) : t('Server nicht erreichbar.'));
+      } else if (x instanceof ApiError) {
+        const text = waitText(x);
+        // A refused key (not a wait): the field is marked and the next step named.
+        if (keyRefused(x)) {
+          setErr(`${text} ${t(KEY_NEXT)}`);
+          setErrField('token');
+        } else setErr(text);
+      } else setErr(t('Server nicht erreichbar.'));
     }
   };
   const pickFile = (e: Event & { currentTarget: HTMLInputElement }): void => {
@@ -466,47 +498,80 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   // 7.2: a calm welcome page first (browser only; the app keeps its key). A notice (signed out) or a hint goes
   // straight to the form, the person is already in the middle of signing in. This is presentation, not protection.
   if (welcome && !isNative && (home || (!notice && !hint))) return <Welcome apply={applyOpen} onNext={() => { setWelcome(false); setHome(false); }} />;
+  const keyFields = (
+    <>
+      <label for="tok">{t('Zugangsschlüssel')}</label>
+      {/* 7.4.2: the browser is not asked to keep the access key (backend rule: no secrets kept in the browser); the
+          same as in the settings. A browser may still offer it on its own; the key file or the app are the way to keep it. */}
+      <input id="tok" type="password" autocomplete="off" spellcheck={false} data-1p-ignore data-lpignore="true" autoFocus={!isNative} value={token} onInput={(e) => setToken(e.currentTarget.value)} required
+        aria-invalid={errField === 'token' ? true : undefined} aria-describedby={errField === 'token' ? 'login-err' : undefined} />
+      {needCode && (
+        <>
+          <label for="totp">{t('Code aus der Authenticator-App')}</label>
+          <input ref={totpField} id="totp" type="text" inputMode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck={false} maxlength={20} value={totp} onInput={(e) => setTotp(e.currentTarget.value)} required
+            aria-invalid={errField === 'totp' ? true : undefined} aria-describedby={errField === 'totp' ? 'login-err' : info ? 'login-info' : undefined} />
+        </>
+      )}
+      {info && !err && <p class="info" id="login-info" role="status">{info}</p>}
+      {err && <p class="err" id="login-err" role="alert">{err}</p>}
+    </>
+  );
+  const pairNote = <p class="info">{branded(t('backsAIde zeigt eine stille Benachrichtigung, solange Notizen im Hintergrund abgeglichen werden.'))}</p>;
   return (
     <div class="center">
-      <form class="card login" onSubmit={(e) => void submit(e)}>
-        <LogoCard small onHome={() => { setErr(''); setHint(''); setHome(true); setWelcome(true); }} />
-        <h1 class="sr-only">backsAIde</h1>
-        <p class="muted">{t('Deine Notizen, überall auf demselben Stand.')}</p>
-        {notice && <p class="err" role="alert">{notice}</p>}
-        {hint && <p class="ok" role="status">{hint}</p>}
-        {isNative && (
-          <>
+      {isNative ? (
+        // 9.0.0 (app audit P2.3): in the app pairing with the PC comes first (scanning the QR code is the usual way);
+        // the access key is the second way, folded away. One main button on the screen.
+        <div class="card login login-app">
+          <LogoCard onHome={() => { setErr(''); setHint(''); }} />
+          <h1 class="sr-only">backsAIde</h1>
+          <p class="muted login-lead">{t('Deine Notizen, überall auf demselben Stand.')}</p>
+          {notice && <p class="err" role="alert">{notice}</p>}
+          {hint && <p class="ok" role="status">{hint}</p>}
+          <form class="login-pair" onSubmit={(e) => void submitCode(e)}>
+            <h2>{t('Mit dem PC verbinden')}</h2>
+            <p class="muted">{t('Am PC: Menü › Schlüssel › „Neues Gerät verbinden“. Scanne den QR-Code mit der Kamera des Handys, dann öffnet sich diese App. Oder gib hier Adresse und Koppelcode ein.')}</p>
             <label for="srv">{t('Serveradresse')}</label>
             <input id="srv" type="text" inputMode="url" autocapitalize="none" spellcheck={false} autocomplete="url" placeholder={t('https://dein-name.example.org')} value={server} onInput={(e) => setServer(e.currentTarget.value)} required />
-          </>
-        )}
-        <label for="tok">{t('Zugangsschlüssel')}</label>
-        {/* 7.4.2: the browser is not asked to keep the access key (backend rule: no secrets kept in the browser); the
-            same as in the settings. A browser may still offer it on its own; the key file or the app are the way to keep it. */}
-        <input id="tok" type="password" autocomplete="off" spellcheck={false} data-1p-ignore data-lpignore="true" autoFocus={!isNative} value={token} onInput={(e) => setToken(e.currentTarget.value)} required />
-        {needCode && (
-          <>
-            <label for="totp">{t('Code aus der Authenticator-App')}</label>
-            <input ref={totpField} id="totp" type="text" inputMode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck={false} maxlength={20} value={totp} onInput={(e) => setTotp(e.currentTarget.value)} required />
-          </>
-        )}
-        {err && <p class="err" role="alert">{err}</p>}
-        <button class="primary" type="submit" disabled={busy}>{busy ? t('Öffne …') : t('Öffnen')}</button>
-        <button ref={moreBtn} type="button" class="more-ways" onClick={() => setMore(true)}>{t('Weitere Möglichkeiten')}</button>
-        <p class="tiny muted">{isNative ? t('Der Schlüssel wird verschlüsselt auf dem Handy gespeichert.') : branded(t('backsAIde speichert den Schlüssel nicht im Browser.'))}</p>
-        {!isNative && <p class="tiny"><a href="/download">{t('App laden (Android)')}</a></p>}
-        {!isNative && (
-          <p class="tiny muted">
+            <label for="pcode-main">{t('Koppelcode (z. B. ABCD-EFGH)')}</label>
+            <input id="pcode-main" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} value={code} onInput={(e) => setCode(e.currentTarget.value)} required aria-invalid={codeErr ? true : undefined} />
+            {codeErr && !more && <p class="err" role="alert">{codeErr}</p>}
+            {pairNote}
+            <button class="primary wide" type="submit" disabled={pairBusy}>{pairBusy ? t('Melde an …') : t('Koppeln')}</button>
+          </form>
+          <details class="login-key" open={err !== '' || needCode}>
+            <summary>{t('Mit Zugangsschlüssel anmelden')}</summary>
+            <form onSubmit={(e) => void submit(e)}>
+              {keyFields}
+              <button type="submit" disabled={busy}>{busy ? t('Öffne …') : t('Öffnen')}</button>
+            </form>
+          </details>
+          <p class="tiny muted login-lead">{t('Der Schlüssel wird verschlüsselt auf dem Handy gespeichert.')}</p>
+        </div>
+      ) : (
+        <form class="card login" onSubmit={(e) => void submit(e)}>
+          <LogoCard onHome={() => { setErr(''); setHint(''); setHome(true); setWelcome(true); }} />
+          <h1 class="sr-only">backsAIde</h1>
+          <p class="muted login-lead">{t('Deine Notizen, überall auf demselben Stand.')}</p>
+          {notice && <p class="err" role="alert">{notice}</p>}
+          {hint && <p class="ok" role="status">{hint}</p>}
+          {keyFields}
+          <button class="primary wide" type="submit" disabled={busy}>{busy ? t('Öffne …') : t('Öffnen')}</button>
+          {/* 9.0.0 (design audit P2.11): one main button; the other ways are a text link. */}
+          <button ref={moreBtn} type="button" class="link more-ways" onClick={() => setMore(true)}>{t('Weitere Möglichkeiten')}</button>
+          <p class="tiny muted login-lead">{branded(t('backsAIde speichert den Schlüssel nicht im Browser.'))}</p>
+          <p class="tiny login-lead"><a href="/download">{t('App laden (Android)')}</a></p>
+          <p class="tiny muted login-lead">
             {who ? `${tl('Betreiber: {who}', { who })} · ` : ''}<a href="/legal/impressum">{tl('Impressum')}</a> · <a href="/legal/datenschutz">{tl('Datenschutz')}</a> · <a href="/legal/bedingungen">{tl('Lizenz')}</a>
           </p>
-        )}
-      </form>
+        </form>
+      )}
       {more && (
         // 7.4.2 (UI review): close only on a press that starts outside (a text selection ending outside keeps it open).
         <div class="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setMore(false); }}>
-          <div class="card dialog" ref={dialog} role="dialog" aria-modal="true" aria-label={t('Weitere Möglichkeiten')}>
+          <div class="card dialog sizable" ref={dialog} role="dialog" aria-modal="true" aria-label={isNative ? t('Mit Koppelcode anmelden') : t('Weitere Möglichkeiten')}>
             <DialogGrip />
-            <h2>{t('Weitere Möglichkeiten')}</h2>
+            <h2>{isNative ? t('Mit Koppelcode anmelden') : t('Weitere Möglichkeiten')}</h2>
             {!isNative && (
               <section>
                 <h3>{t('Schlüssel aus Datei einlesen')}</h3>
@@ -516,14 +581,16 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
               </section>
             )}
             <section>
-              <h3>{t('Mit Koppelcode anmelden')}</h3>
-              {linked && <p class={server.startsWith('https://') ? 'ok' : 'err'}>{ts('Vom QR-Code übernommen. Verbinde nur, wenn das dein Server ist:')} <strong>{server}</strong>{server.startsWith('https://') ? '' : ` ${ts('(ohne Verschlüsselung, nur im eigenen Heimnetz sinnvoll)')}`}</p>}
-              {linked && linkPin && <p class="ok">{ts('Heimnetz-Server. Fingerabdruck:')} <strong><code>{linkPin.slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ')} …</code></strong> {ts('Er muss mit dem am PC angezeigten übereinstimmen, sonst nicht verbinden.')}</p>}
+              {!isNative && <h3>{t('Mit Koppelcode anmelden')}</h3>}
+              {/* 9.0.0 (app audit P2.4): a neutral hint ("please check"), not green ("all good"). */}
+              {linked && <p class={server.startsWith('https://') ? 'info' : 'err'}>{ts('Vom QR-Code übernommen. Verbinde nur, wenn das dein Server ist:')} <strong>{server}</strong>{server.startsWith('https://') ? '' : ` ${ts('(ohne Verschlüsselung, nur im eigenen Heimnetz sinnvoll)')}`}</p>}
+              {linked && linkPin && <p class="info">{ts('Heimnetz-Server. Fingerabdruck:')} <strong><code>{linkPin.slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ')} …</code></strong> {ts('Er muss mit dem am PC angezeigten übereinstimmen, sonst nicht verbinden.')}</p>}
               <form onSubmit={(e) => void submitCode(e)} class="lost">
                 <label for="pcode">{t('Koppelcode (z. B. ABCD-EFGH)')}</label>
-                <input id="pcode" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
+                <input id="pcode" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} value={code} onInput={(e) => setCode(e.currentTarget.value)} required aria-invalid={codeErr ? true : undefined} />
                 {codeErr && <p class="err" role="alert">{codeErr}</p>}
-                <div><button class="primary" type="submit" disabled={pairBusy}>{pairBusy ? t('Melde an …') : t('Anmelden')}</button></div>
+                {isNative && pairNote}
+                <button class="primary wide" type="submit" disabled={pairBusy}>{pairBusy ? t('Melde an …') : t('Anmelden')}</button>
               </form>
             </section>
             {!isNative && (
@@ -532,7 +599,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
                 <details class="more"><summary>{t('Hilfe anzeigen')}</summary><LostKey readyAt={lostReadyAt} /></details>
               </section>
             )}
-            <div><button type="button" onClick={() => setMore(false)}>{t('Schließen')}</button></div>
+            <div class="dialog-foot"><button type="button" class="link" onClick={() => setMore(false)}>{t('Schließen')}</button></div>
           </div>
         </div>
       )}

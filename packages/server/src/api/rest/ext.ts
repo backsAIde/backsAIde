@@ -1,6 +1,8 @@
 import { ExtError } from '../../ext/rights.js';
 import { MAX_IMAGE_BYTES } from '../../ext/term/files.js';
 import type { Call, Route } from './router.js';
+import { requestContext } from '../../reqctx.js';
+import type { FingerProof } from '../../finger.js';
 import { HttpError, cookie, json, readBytes, readObject } from './util.js';
 import { wakeInfo } from '../../wake.js';
 
@@ -151,17 +153,34 @@ export function extRoutes(): Route[] {
         // 8.2 (security review 8.2, D3): a fresh code of the authenticator app for a session on the person's computer.
         if (b.code !== undefined && b.code !== null && (typeof b.code !== 'string' || b.code.length > 20)) throw new HttpError(400, 'bad_request');
         const code = typeof b.code === 'string' ? b.code : null;
+        // 8.6.0: or the phone's screen lock (app only): a challenge of /v3/me/finger/challenge and the app's signature.
+        let finger: FingerProof | null = null;
+        if (b.finger !== undefined && b.finger !== null) {
+          const f = b.finger as Record<string, unknown>;
+          if (typeof f !== 'object' || Array.isArray(f) || typeof f.challenge !== 'string' || f.challenge.length > 80 || typeof f.signature !== 'string' || f.signature.length > 200) throw new HttpError(400, 'bad_request');
+          finger = { challenge: f.challenge, signature: f.signature, kind: c.auth.kind, device: requestContext(c.req).device };
+        }
         // 8.4.0: Claude Code as a chat session (stream-json lines), optionally resuming one of the person's sessions.
         if (b.chat !== undefined && typeof b.chat !== 'boolean') throw new HttpError(400, 'bad_request');
         if (b.resume !== undefined && b.resume !== null && (typeof b.resume !== 'string' || b.resume.length > 36)) throw new HttpError(400, 'bad_request');
         const resume = typeof b.resume === 'string' ? b.resume : null;
-        json(c.res, 201, await c.service.ext.terminal.open(c.principal, sidOf(c), v, c.params[1] ?? '', program, cols, rows, { title, agent, project, app: b.app === true, code, chat: b.chat === true, resume }));
+        json(c.res, 201, await c.service.ext.terminal.open(c.principal, sidOf(c), v, c.params[1] ?? '', program, cols, rows, { title, agent, project, app: b.app === true, code, finger, chat: b.chat === true, resume }));
       }),
     },
     // 7.6.0: the person's project folders where Claude runs for them now (their computer or the server).
     {
       method: 'GET', path: rx(`/ext/${EXT}/projects`), module: 'cockpit', noClaude: true,
       run: (c) => guarded(async () => json(c.res, 200, await c.service.ext.terminal.projects(c.principal, vaultOf(c), c.params[1] ?? ''))),
+    },
+    // 8.7.0: which of the person's computers a new session tries first (`{ id }` of `machines`, null: pairing order).
+    {
+      method: 'PUT', path: rx(`/ext/${EXT}/machine`), module: 'cockpit', noClaude: true,
+      run: (c) => guarded(async () => {
+        const b = await readObject(c.req);
+        if (b.id !== null && typeof b.id !== 'string') throw new HttpError(400, 'bad_request');
+        await c.service.ext.terminal.setFirstMachine(c.principal, vaultOf(c), c.params[1] ?? '', b.id);
+        json(c.res, 200, { ok: true });
+      }),
     },
     // 7.3: the person's own computer (Rechner-Agent): connected or not, and where Claude Code starts now.
     {

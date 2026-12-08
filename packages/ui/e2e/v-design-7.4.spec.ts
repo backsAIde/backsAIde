@@ -61,37 +61,44 @@ test.afterAll(async () => {
   await page.close();
 });
 
-// 7.4.2: on the wide notes page there is no top bar any more: menu and vault start the tab bar, the agent ends it, the
-// middle reaches the top. 7.5.0 (owner): the logo has its own slim row at the very top, in the middle.
-test('7.4.2 notes page: no top bar, logo, menu and agent in the tab bar; one surface', async () => {
-  await expect(page.locator('header.top')).toHaveCount(0);
-  // The middle starts as high as the sidebars (only the test server's banners are above), and fills the height.
+// 9.0.0 (design audit P1.9): one top bar on every page (it was missing on the wide notes page since 7.4.2): menu at the
+// top left, the logo beside it, notes and agent on the right; banners and the work area below it.
+test('9.0.0 notes page: one top bar with menu, logo and agent; the work area below it', async () => {
+  const top = await page.locator('header.top').boundingBox();
+  expect(top).not.toBeNull();
+  const menu = await page.locator('header.top .top-left').getByRole('button', { name: 'Menü', exact: true }).boundingBox();
+  const brand = await page.locator('header.top .brand').boundingBox();
+  expect((menu?.x ?? 99)).toBeLessThan(24);
+  expect((brand?.x ?? 0)).toBeGreaterThan((menu?.x ?? 0) + (menu?.width ?? 0) - 1);
+  expect(brand?.height ?? 0).toBeGreaterThanOrEqual(24);
+  const icon = await page.locator('header.top .brand-icon').boundingBox();
+  expect(Math.round(icon?.width ?? 0)).toBe(40);
+  // The middle starts as high as the sidebars, below the top bar (and the test server's banners), and fills the height.
   const tabbar = await page.locator('.tabbar').first().boundingBox();
   const side = await page.locator('.side.left').boundingBox();
   expect(Math.abs((tabbar?.y ?? 99) - (side?.y ?? 0))).toBeLessThan(2);
+  expect(tabbar?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0) - 1);
   const foot = await page.locator('footer.foot').boundingBox();
   const body = await page.locator('.body').boundingBox();
   expect(Math.abs((body?.y ?? 0) + (body?.height ?? 0) - (foot?.y ?? 0))).toBeLessThan(2);
   expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeGreaterThan(855);
-  const menu = await page.locator('.tb-slot-left').getByRole('button', { name: 'Menü', exact: true }).boundingBox();
-  expect(menu?.height ?? 99).toBeLessThanOrEqual(32);
   await expect(page.locator('footer.foot .brand')).toHaveCount(0);
-  const row = await page.locator('.brand-row').boundingBox();
-  const brand = await page.locator('.brand-row .brand').boundingBox();
-  expect(Math.abs((brand?.x ?? 0) + (brand?.width ?? 0) / 2 - 640)).toBeLessThan(4);
-  expect(row?.height ?? 99).toBeLessThanOrEqual(36);
-  expect((row?.y ?? 99) + (row?.height ?? 0)).toBeLessThanOrEqual((tabbar?.y ?? 0) + 1);
+  await expect(page.locator('.brand-row')).toHaveCount(0);
+  await expect(page.locator('.tb-slot-left')).toHaveCount(0);
   // Sidebar, tab bar and footer share one colour.
   await setMode('dark');
-  const bgs = await page.evaluate(() => ['.side', '.tabbar', 'main.ws-main', 'footer.foot'].map((q) => getComputedStyle(document.querySelector(q) as Element).backgroundColor));
+  const bgs = await page.evaluate(() => ['header.top', '.side', '.tabbar', 'main.ws-main', 'footer.foot'].map((q) => getComputedStyle(document.querySelector(q) as Element).backgroundColor));
   expect(new Set(bgs).size).toBe(1);
   await setMode('light');
-  const agent = page.locator('.tb-slot-right .agent-btn');
+  const agent = page.locator('header.top .top-right .agent-btn');
+  // App audit P2.7: the word "Agent" always shows.
+  await expect(agent).toContainText('Agent');
   await expect(agent).toBeVisible();
-  // Action buttons are gradient pills (Uiverse design in the app colours).
-  const pill = await agent.evaluate((b) => { const s = getComputedStyle(b); return { r: parseFloat(s.borderTopLeftRadius), img: s.backgroundImage }; });
-  expect(pill.r).toBeGreaterThan(12);
-  expect(pill.img).toContain('linear-gradient');
+  // 9.0.0 "Papier mit Lila": action buttons are quiet, a 1px frame, 6px corners, no gradient (was: Uiverse pills).
+  const pill = await agent.evaluate((b) => { const s = getComputedStyle(b); return { r: parseFloat(s.borderTopLeftRadius), img: s.backgroundImage, frame: parseFloat(s.borderTopWidth) }; });
+  expect(pill.r).toBeLessThanOrEqual(8);
+  expect(pill.img).toBe('none');
+  expect(pill.frame).toBeGreaterThanOrEqual(1);
   // No computer connected in the test: the text says so (colour is never the only sign).
   await expect(agent).toHaveAttribute('title', /nicht verbunden/);
   for (const mode of ['light', 'dark'] as const) {
@@ -114,24 +121,40 @@ test('the menu opens below the menu button', async () => {
   if (await page.getByRole('menu', { name: 'Menü' }).isVisible()) await page.locator('.menu-scrim').click();
 });
 
-test('the cockpit is violet, not brown, in both themes', async () => {
+// 9.0.0 (design audit P2.4, P2.2, P3.8): the cockpit draws with the app's tokens (paper and violet), one main button,
+// quiet buttons without gradient, and it follows the app's theme live.
+test('the cockpit uses the app tokens and button levels, and follows the theme live', async () => {
   await page.locator('.agent-btn').click();
   await expect(page.getByRole('tab', { name: 'Agenten-Cockpit' })).toHaveAttribute('aria-selected', 'true');
   const frame = page.frameLocator('iframe').first();
   await expect(frame.getByRole('button', { name: '+ Terminal' })).toBeVisible({ timeout: 20_000 });
-  const bg = await frame.locator('body').evaluate((b) => getComputedStyle(b).backgroundColor);
-  expect(bg).toBe('rgb(253, 252, 253)');
+  const bg = (): Promise<string> => frame.locator('body').evaluate((b) => getComputedStyle(b).backgroundColor);
+  const pageBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase());
+  expect(pageBg).toBe('#f7f5ec');
+  expect(await bg()).toBe('rgb(247, 245, 236)');
   await page.screenshot({ path: `${shots}cockpit-light.png` });
-  const btn = await frame.getByRole('button', { name: '+ Terminal' }).evaluate((b) => { const s = getComputedStyle(b); return { r: parseFloat(s.borderTopLeftRadius), img: s.backgroundImage }; });
-  expect(btn.r).toBeGreaterThan(12);
-  expect(btn.img).toContain('linear-gradient');
+  const look = (name: string) => frame.getByRole('button', { name, exact: true }).evaluate((b) => { const s = getComputedStyle(b); return { bg: s.backgroundColor, img: s.backgroundImage, shadow: s.textShadow, wrap: s.whiteSpace }; });
+  const quiet = await look('+ Terminal');
+  expect(quiet.img).toBe('none');
+  expect(quiet.shadow).toBe('none');
+  expect(quiet.bg).toBe('rgb(255, 252, 240)');
+  expect(quiet.wrap).toBe('nowrap');
+  const main = await look('+ Claude');
+  expect(main.bg).toBe('rgb(87, 70, 175)');
+  expect(main.img).toBe('none');
+  // Live: dark in the app makes the cockpit dark at once (it kept its first theme before).
+  await setMode('dark');
+  await expect.poll(bg).toBe('rgb(17, 16, 20)');
+  await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await setMode('light');
+  await expect.poll(bg).toBe('rgb(247, 245, 236)');
   expect(errors).toEqual([]);
 });
 
 test('7.4.2 full screen: only the cockpit is left, the same button brings everything back', async () => {
   await setMode('dark');
   await page.getByRole('button', { name: 'Vollbild', exact: true }).click();
-  for (const q of ['.ribbon', '.side', '.brand-row', '.tb-slot-left']) await expect(page.locator(q).first()).toBeHidden();
+  for (const q of ['.ribbon', '.side', 'header.top']) await expect(page.locator(q).first()).toBeHidden();
   const main = await page.locator('main.ws-main').boundingBox();
   expect(main?.width ?? 0).toBeGreaterThan(1270);
   expect(main?.height ?? 0).toBeGreaterThan(850);
@@ -143,18 +166,23 @@ test('7.4.2 full screen: only the cockpit is left, the same button brings everyt
   await page.evaluate(() => document.getElementById('test-warn')?.remove());
   await page.getByRole('button', { name: 'Vollbild', exact: true, pressed: true }).click();
   await expect(page.locator('footer.foot')).toBeVisible();
-  await expect(page.locator('.tb-slot-left')).toBeVisible();
+  await expect(page.locator('header.top')).toBeVisible();
   await setMode('light');
 });
 
-test('narrow screen: the top bar stays (symbols only), the logo as a sign in the middle (7.4.5)', async () => {
+test('narrow screen: the top bar stays, menu at the top left, logo 36 px with its word mark (9.0.0)', async () => {
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.locator('header.top')).toBeVisible();
   await page.getByRole('button', { name: 'Notizen', exact: true }).click();
-  const top = await page.locator('header.top').boundingBox();
-  const mark = await page.locator('header.top .brand').boundingBox();
-  expect(Math.abs((mark?.x ?? 0) + (mark?.width ?? 0) / 2 - ((top?.x ?? 0) + (top?.width ?? 0) / 2))).toBeLessThan(4);
-  await expect(page.locator('header.top .brand-word')).toBeHidden();
+  const menu = await page.locator('header.top').getByRole('button', { name: 'Menü', exact: true }).boundingBox();
+  expect(menu?.x ?? 99).toBeLessThan(16);
+  const icon = await page.locator('header.top .brand-icon').boundingBox();
+  expect(Math.round(icon?.width ?? 0)).toBe(36);
+  await expect(page.locator('header.top .brand-word')).toBeVisible();
+  await expect(page.locator('header.top .agent-btn')).toContainText('Agent');
+  // Nothing of the top bar runs out of the window.
+  const right = await page.locator('header.top .top-right').boundingBox();
+  expect((right?.x ?? 0) + (right?.width ?? 0)).toBeLessThanOrEqual(391);
   await expect(page.locator('.top .tb-label').first()).toBeHidden();
   await page.screenshot({ path: `${shots}handy.png` });
   await setMode('dark');
@@ -164,15 +192,18 @@ test('narrow screen: the top bar stays (symbols only), the logo as a sign in the
 });
 
 // 7.4.2 (owner, 23.11.): on the An/Aus switches the chosen part must stand out, not the other one.
-test('7.4.2 switches: only the chosen part carries the gradient', async () => {
+test('7.4.2 switches: only the chosen part stands out (9.0.0: tint instead of gradient)', async () => {
   await page.getByRole('button', { name: 'Menü', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Einstellungen' }).click();
   await page.getByRole('tab', { name: 'Meine Daten' }).click();
   const group = page.getByRole('group', { name: 'Anwesenheit' });
-  const look = (name: string) => group.getByRole('button', { name, exact: true }).evaluate((b) => getComputedStyle(b).backgroundImage);
+  const look = (name: string) => group.getByRole('button', { name, exact: true }).evaluate((b) => { const s = getComputedStyle(b); return { bg: s.backgroundColor, img: s.backgroundImage }; });
   expect(await group.getByRole('button', { name: 'An', exact: true }).getAttribute('aria-pressed')).toBe('true');
-  expect(await look('An')).toContain('linear-gradient');
-  expect(await look('Aus')).toBe('none');
+  const on = await look('An');
+  const off = await look('Aus');
+  expect(on.img).toBe('none');
+  expect(off.img).toBe('none');
+  expect(on.bg).not.toBe(off.bg);
   await page.screenshot({ path: `${shots}meine-daten.png` });
   // The top bar of this page: notes and agent at the right edge, not in the middle.
   const bar = await page.locator('header.top').boundingBox();
@@ -262,4 +293,100 @@ test('admin overview: version, disk, people, computers; Skills say beta', async 
   await expect(page.getByRole('note')).toContainText('Beta-Phase');
   await page.getByRole('button', { name: 'Notizen', exact: true }).click();
   expect(errors).toEqual([]);
+});
+
+// 8.8.0 (phone test 06.12.2026): on a phone the cockpit in front hides the tab row (more room for the terminal), and the
+// Notizen button, which did nothing there, brings the last note back; the cockpit stays open as a tab.
+test('8.8 phone: the cockpit hides the tab row, the Notizen button brings the last note back', async () => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole('button', { name: 'Schnellwechsler' }).first().click();
+  await expect(page.getByRole('combobox', { name: 'Schnellwechsler' })).toBeFocused(); // typed before the focus, letters get lost
+  await page.keyboard.type('Einkauf');
+  await page.keyboard.press('Enter');
+  const row = page.locator('.tabs-open').first();
+  await expect(row.getByRole('tab', { name: /Einkauf/ })).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.agent-btn').click();
+  // The cockpit loads its extension first; on a busy machine that takes longer than the default wait.
+  await expect(row).toBeHidden({ timeout: 15_000 });
+  await page.screenshot({ path: `${shots}handy-cockpit-ohne-reiter-8.8.png` });
+  await page.getByRole('button', { name: 'Notizen', exact: true }).click();
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('tab', { name: /Einkauf/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(row.getByRole('tab', { name: /Agenten-Cockpit/ })).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+// 8.8.0 (phone test 06.12.2026): the side drawers close with a swipe towards their edge; scrolling up or down does not.
+test('8.8 phone: a swipe to the left closes the left drawer, a swipe up and down does not', async () => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const drawer = page.locator('aside.side.left');
+  if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Linke Seitenleiste' }).first().click();
+  await expect(drawer).toBeVisible();
+  const swipe = (x0: number, y0: number, x1: number, y1: number) => drawer.evaluate((el, [a, b, c, d]) => {
+    const touch = (x: number, y: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    el.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(a, b)], changedTouches: [touch(a, b)], bubbles: true }));
+    el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(c, d)], bubbles: true }));
+  }, [x0, y0, x1, y1]);
+  await swipe(200, 300, 190, 600);
+  await expect(drawer).toBeVisible();
+  await swipe(300, 400, 120, 420);
+  await expect(drawer).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+// 8.8.0 phone test: the menu of the top bar closes with a swipe to the left as well.
+test('8.8 phone: a swipe to the left closes the top bar menu', async () => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole('button', { name: 'Menü', exact: true }).first().click();
+  const menu = page.locator('nav.menu');
+  await expect(menu).toBeVisible();
+  const swipe = (x0: number, y0: number, x1: number, y1: number) => menu.evaluate((el, [a, b, c, d]) => {
+    const touch = (x: number, y: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    el.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(a, b)], changedTouches: [touch(a, b)], bubbles: true }));
+    el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(c, d)], bubbles: true }));
+  }, [x0, y0, x1, y1]);
+  await swipe(200, 200, 195, 500);
+  await expect(menu).toBeVisible();
+  await swipe(300, 300, 100, 310);
+  await expect(menu).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+// 8.8.0 phone test: the logo brings everything back to the start.
+test('8.8 phone: the logo closes menu and drawer and brings the note back from the cockpit', async () => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('.agent-btn').click();
+  const row = page.locator('.tabs-open').first();
+  await expect(row).toBeHidden();
+  await page.getByRole('button', { name: 'Menü', exact: true }).first().click();
+  await expect(page.locator('nav.menu')).toBeVisible();
+  await page.getByRole('button', { name: 'backsAIde, zur Startseite' }).first().click({ force: true });
+  // The open menu covers the page, so the first tap only closes it; the next one goes home.
+  await expect(page.locator('nav.menu')).toBeHidden();
+  await page.getByRole('button', { name: 'backsAIde, zur Startseite' }).first().click();
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('tab', { name: /Agenten-Cockpit/ })).toHaveAttribute('aria-selected', 'false');
+  const drawer = page.locator('aside.side.left');
+  await page.getByRole('button', { name: 'Linke Seitenleiste' }).first().click();
+  await expect(drawer).toBeVisible();
+  await page.getByRole('button', { name: 'backsAIde, zur Startseite' }).first().click();
+  await expect(drawer).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+// 8.8.0 security review: on a wide screen, coming back to the notes from another page keeps the tab that was in front
+// (the Notizen button changes the tab only when the notes page is already shown).
+test('8.8 wide: back from another page through Notizen keeps the cockpit in front', async () => {
+  await page.locator('.agent-btn').click();
+  const row = page.locator('.tabs-open').first();
+  await expect(row.getByRole('tab', { name: /Agenten-Cockpit/ })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Menü', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: /Einstellungen/ }).first().click();
+  await page.getByRole('button', { name: 'Notizen', exact: true }).click();
+  await expect(row.getByRole('tab', { name: /Agenten-Cockpit/ })).toHaveAttribute('aria-selected', 'true');
+  // The logo keeps the layout of a wide screen as well (security review 8.8.0).
+  await page.getByRole('button', { name: 'Menü', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: /Einstellungen/ }).first().click();
+  await page.getByRole('button', { name: 'backsAIde, zur Startseite' }).first().click();
+  await expect(row.getByRole('tab', { name: /Agenten-Cockpit/ })).toHaveAttribute('aria-selected', 'true');
 });

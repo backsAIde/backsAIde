@@ -1,5 +1,6 @@
 import { noteName } from '@backsaide/core';
 import { useState } from 'preact/hooks';
+import { Icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { buildRows, dirOf } from '../tree.js';
 import { useWorkspace, type Workspace } from './state.js';
@@ -78,10 +79,10 @@ export function FileExplorer({ ws, canWrite, onNewNote, onNewFolder, onMove, onR
       <div class="pane-head">
         <h2>{t('Dateien')}</h2>
         <span class="pane-tools">
-          {canWrite && <button class="icon" title={t('Neue Notiz')} aria-label={t('Neue Notiz')} onClick={() => onNewNote(folderOf())}>＋</button>}
-          {canWrite && <button class="icon" title={t('Neuer Ordner')} aria-label={t('Neuer Ordner')} onClick={() => onNewFolder(folderOf())}>▤</button>}
-          {canWrite && onRenameFolder && folderOf() !== '' && <button class="icon" data-rename-folder title={t('Ordner umbenennen oder verschieben')} aria-label={t('Ordner umbenennen oder verschieben')} onClick={() => onRenameFolder(folderOf())}>✎</button>}
-          {onExport && <button class="icon" data-export-folder title={t('Ordner exportieren')} aria-label={t('Ordner exportieren')} onClick={() => onExport(folderOf())}>⇩</button>}
+          {canWrite && <button class="icon" title={t('Neue Notiz')} aria-label={t('Neue Notiz')} onClick={() => onNewNote(folderOf())}><Icon name="plus" /></button>}
+          {canWrite && <button class="icon" title={t('Neuer Ordner')} aria-label={t('Neuer Ordner')} onClick={() => onNewFolder(folderOf())}><Icon name="folder" /></button>}
+          {canWrite && onRenameFolder && folderOf() !== '' && <button class="icon" data-rename-folder title={t('Ordner umbenennen oder verschieben')} aria-label={t('Ordner umbenennen oder verschieben')} onClick={() => onRenameFolder(folderOf())}><Icon name="pen" /></button>}
+          {onExport && <button class="icon" data-export-folder title={t('Ordner exportieren')} aria-label={t('Ordner exportieren')} onClick={() => onExport(folderOf())}><Icon name="download" /></button>}
         </span>
       </div>
       {!ws.loaded && <p class="muted pad">{t('Lade …')}</p>}

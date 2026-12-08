@@ -20,6 +20,7 @@ export interface Host {
   noteText(): Promise<string | null>;
   vorgang: string;
   errorText(code: string): string;
+  startNote(id: string): Promise<string>;
   setSurface(s: Surface): void;
 }
 

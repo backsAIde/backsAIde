@@ -111,16 +111,38 @@ test('the certificate reader finds the same fingerprints as apksigner', async ()
   assert.deepEqual(apkCertDigests(Buffer.from('kein apk')), []);
 });
 
-test('build-apk removes old APKs of its version before it builds anything', async () => {
+test('build-apk removes its own old APK of its version before it builds anything', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bsa-build-'));
   await writeFile(join(dir, 'package.json'), JSON.stringify({ version: '9.9.9' }));
   await mkdir(join(dir, 'dist'));
   await writeFile(join(dir, 'dist/backsAIde-9.9.9.apk'), 'alte Datei');
   await writeFile(join(dir, 'dist/backsAIde-9.9.8.apk'), 'andere Version');
-  const env: NodeJS.ProcessEnv = { ...process.env, BSA_SIGNING: 'kein/solcher/schluessel.json', ANDROID_HOME: 'kein/solches/sdk', BSA_ALLOW_DEV_SIGNING: '1' };
+  const signing = join(dir, 'signing.json');
+  await writeFile(signing, JSON.stringify({ keystore: 'k.jks', alias: 'a', password: 'p' }));
+  const env: NodeJS.ProcessEnv = { ...process.env, BSA_SIGNING: signing, ANDROID_HOME: 'kein/solches/sdk' };
+  delete env.BSA_APK_TEST_APP;
+  delete env.BSA_ALLOW_DEV_SIGNING;
   spawnSync(process.execPath, [join(root, 'scripts/build-apk.mjs')], { cwd: dir, env, encoding: 'utf8' });
   assert.equal(existsSync(join(dir, 'dist/backsAIde-9.9.9.apk')), false, 'a stale APK under the release name is gone, even though this build stops early');
   assert.equal(existsSync(join(dir, 'dist/backsAIde-9.9.8.apk')), true, 'other versions stay');
+});
+
+test('8.6.0 (review): a development build never deletes the release-signed APK of its version, only its -dev file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bsa-build-'));
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ version: '9.9.9' }));
+  await mkdir(join(dir, 'dist'));
+  const signed = fakeApk(fixture('release-cert.der'));
+  await writeFile(join(dir, 'dist/backsAIde-9.9.9.apk'), signed);
+  await writeFile(join(dir, 'dist/backsAIde-9.9.9-dev.apk'), fakeApk(fixture('dev-cert.der')));
+  const env: NodeJS.ProcessEnv = { ...process.env, BSA_SIGNING: 'kein/solcher/schluessel.json', ANDROID_HOME: 'kein/solches/sdk', BSA_ALLOW_DEV_SIGNING: '1' };
+  delete env.BSA_APK_TEST_APP;
+  spawnSync(process.execPath, [join(root, 'scripts/build-apk.mjs')], { cwd: dir, env, encoding: 'utf8' });
+  assert.deepEqual(readFileSync(join(dir, 'dist/backsAIde-9.9.9.apk')), signed, 'the release-signed APK stays untouched');
+  assert.equal(existsSync(join(dir, 'dist/backsAIde-9.9.9-dev.apk')), false, 'the old -dev file goes');
+  // Not release-signed (an old test build under the release name): it stays too; embed-apk.mjs refuses to embed it.
+  await writeFile(join(dir, 'dist/backsAIde-9.9.9.apk'), fakeApk(fixture('dev-cert.der')));
+  spawnSync(process.execPath, [join(root, 'scripts/build-apk.mjs')], { cwd: dir, env, encoding: 'utf8' });
+  assert.equal(existsSync(join(dir, 'dist/backsAIde-9.9.9.apk')), true, 'a development build touches only its own -dev file');
 });
 
 test('the release key file comes from BSA_SIGNING; the release APK is copied only when BSA_APK_COPY names a folder', async () => {
@@ -133,4 +155,19 @@ test('the release key file comes from BSA_SIGNING; the release APK is copied onl
   assert.equal(plain.out, 'dist/backsAIde-9.9.9.apk');
   assert.equal(plain.copyTo, null, 'no copy folder named, no copy');
   assert.equal(plan({ BSA_SIGNING: file, BSA_APK_COPY: 'X:/Ablage/' }).copyTo, 'X:/Ablage/backsAIde-9.9.9.apk');
+});
+
+test('8.6.0: a test-app build (BSA_APK_TEST_APP=1) needs the development key and leaves the APKs of its version alone', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bsa-testapp-'));
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ version: '9.9.9' }));
+  await mkdir(join(dir, 'dist'));
+  await writeFile(join(dir, 'dist/backsAIde-9.9.9.apk'), 'signierte Fassung');
+  await writeFile(join(dir, 'dist/backsAIde-9.9.9-dev-testapp.apk'), 'alter Testbau');
+  const base: NodeJS.ProcessEnv = { ...process.env, BSA_SIGNING: 'kein/solcher/schluessel.json', ANDROID_HOME: 'kein/solches/sdk', BSA_APK_TEST_APP: '1' };
+  delete base.BSA_ALLOW_DEV_SIGNING;
+  const refused = spawnSync(process.execPath, [join(root, 'scripts/build-apk.mjs')], { cwd: dir, env: base, encoding: 'utf8' });
+  assert.notEqual(refused.status, 0);
+  spawnSync(process.execPath, [join(root, 'scripts/build-apk.mjs')], { cwd: dir, env: { ...base, BSA_ALLOW_DEV_SIGNING: '1' }, encoding: 'utf8' });
+  assert.equal(readFileSync(join(dir, 'dist/backsAIde-9.9.9.apk'), 'utf8'), 'signierte Fassung', 'the release APK of this version stays');
+  assert.equal(existsSync(join(dir, 'dist/backsAIde-9.9.9-dev-testapp.apk')), false, 'only its own earlier file goes');
 });

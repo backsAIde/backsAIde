@@ -30,10 +30,13 @@ export const JA_ONLY = [
   'packages/extensions/test/cockpit-8.4-sicherheit.test.ts',
   'packages/extensions/test/cockpit-8.4-ui.test.ts',
   'packages/extensions/test/edition-8.4.test.ts',
+  'packages/extensions/test/befehle-8.6.0-ja.test.ts',
   'packages/ui/test/face-brand-8.4.test.ts',
   'packages/ui/test/voice-8.4.1.test.ts',
   'packages/extensions/test/public-edition-8.4.2.test.ts', // compares both editions, needs J/A
   'packages/server/test/legal-docs-8.5.0.test.ts', // compares both editions, needs the J/A passages
+  'packages/extensions/test/cockpit-9.0-design.test.ts', // strips the J/A stylesheet blocks before measuring
+  'packages/ui/test/tokens-9.0.test.ts', // strips the J/A stylesheet blocks before measuring
   'packages/ui/e2e/v-cockpit-oberflaechen.spec.ts',
   'packages/ui/e2e/v-gesicht-8.4.spec.ts',
   'packages/ui/e2e/echt/', // the manual real-world test of the J/A surfaces

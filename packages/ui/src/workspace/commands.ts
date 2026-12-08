@@ -13,6 +13,9 @@ export interface Command {
   when?(): boolean;
   /** 8.0.0: only while this module is on for the person. */
   module?: ModuleId;
+  /** 8.6.0: everyday words the search also finds it by, and where it lives ("Einstellungen › Sitzung"), translated. */
+  words?: string;
+  where?: string;
 }
 
 export const DEFAULT_HOTKEYS: Record<string, string> = {

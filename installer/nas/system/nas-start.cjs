@@ -25,7 +25,11 @@ function fail(msg) {
 
 function run(cmd, args) {
   const child = spawn(cmd, args, { stdio: 'inherit', env, ...drop });
-  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => child.kill(s));
+  // 8.8.0: forwarding needs CAP_KILL (compose.yaml). Without it kill() fails with EPERM; that must not crash this
+  // process before the server got the signal, so the error is reported and Docker's own stop takes over.
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => {
+    try { child.kill(s); } catch (e) { console.error(`backsAIde: could not pass ${s} on (${e.code ?? e}); add KILL under cap_add in compose.yaml.`); }
+  });
   child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }
 

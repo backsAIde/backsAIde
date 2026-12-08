@@ -1,0 +1,26 @@
+{
+  "version": "8.6.0",
+  "date": "2026-12-03",
+  "kind": [
+    "security",
+    "features"
+  ],
+  "de": [
+    "Eine Suche für alles: Tippe in die Suche auch Funktionen und Einstellungen in deinen Worten, etwa „Handy“, „Backup“ oder „Abmeldezeit“. Sie stehen oben, deine Notizen darunter. Ein Klick führt direkt zur Einstellung. Im Browser und in der App.",
+    "Agenten-Cockpit in der Android-App: Eine Claude-Sitzung auf deinem PC bestätigst du jetzt mit der Displaysperre des Handys (Finger, Gesicht oder PIN) statt mit dem Code. Einmal mit einem Code einrichten, ab Android 11, gilt 90 Tage.",
+    "Ob ein Handy die Displaysperre dafür nutzt, siehst du unter Schlüssel › Geräte; dort kannst du sie auch entfernen. Jedes Einrichten und Entfernen steht in deinen Vorgängen.",
+    "Koppeln: QR-Code und Koppel-Links nehmen immer die öffentliche Adresse deines Servers, auch wenn du ihn am PC über das Heimnetz geöffnet hast. Welche Adresse gilt, zeigt Verwaltung › Zustand.",
+    "Rechner-Agent: Befehle auf deinem PC (PowerShell und Bash) erlaubst oder sperrst du jetzt mit einem Schalter im Symbol unten rechts. Ab Werk gesperrt; das Agenten-Cockpit sagt beim Start, wenn Befehle gesperrt sind.",
+    "Sicherheit: Der Server und die App lehnen Adressen mit Punkt- oder leeren Abschnitten ab. Darüber hätte die Seite in der App Wege erreichen können, die ihr verschlossen sind.",
+    "Windows-Server: Verwaltung › Zustand warnte fälschlich, der PC lasse sich nicht aufwecken. Behoben."
+  ],
+  "en": [
+    "One search for everything: type functions and settings into the search in your own words, such as “phone”, “backup” or “sign-out time”. They show on top, your notes below. One click takes you straight to the setting. In the browser and in the app.",
+    "Agent cockpit in the Android app: you now confirm a Claude session on your PC with the phone's screen lock (finger, face or PIN) instead of the code. Set it up once with a code, Android 11 or newer, valid for 90 days.",
+    "Whether a phone uses its screen lock for this shows under Keys › Devices; you can remove it there too. Every setup and removal is listed in your Vorgänge.",
+    "Pairing: QR code and pairing links always carry your server's public address, even when you opened it on the PC through the home network. Administration › Health shows which address is used.",
+    "Computer agent: you now allow or block commands on your PC (PowerShell and Bash) with one switch in the icon at the bottom right. Blocked by default; the agent cockpit says so when a session starts.",
+    "Security: the server and the app refuse addresses with dot or empty segments. Through them the page inside the app could have reached routes that are closed to it.",
+    "Windows server: Administration › Health wrongly warned that the PC cannot be woken. Fixed."
+  ]
+}

@@ -95,7 +95,9 @@ test('finding 2: a planted symlink at the final name or the old temporary name i
   const bk = await mkdtemp(join(tmpdir(), 'bsa-r751-bk-'));
   const victim = join(await mkdtemp(join(tmpdir(), 'bsa-r751-victim-')), 'victim.txt');
   await writeFile(victim, 'untouched');
-  const when = new Date(2026, 10, 24, 10, 0);
+  // 9.0.0: the same instant as the clock of zustandFor; a local 10:00 named another file east of UTC, and the planted
+  // link was never reached (seen on a Windows machine that may create links).
+  const when = new Date(Date.parse('2026-11-24T10:00:00Z'));
   const name = backupFileName(when);
   // The fixed temporary name of 7.5.0 and the final name both point at the victim.
   await symlink(victim, join(bk, `.${name}.tmp`));

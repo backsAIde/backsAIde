@@ -9,7 +9,7 @@ import { spkiPin } from './selftls.js';
  * Step 2: the real request trusts that certificate (OpenSSL checks it in the handshake), the name is not checked
  * because the pin already ties the connection to this one key. A renewed certificate (same key) is fetched again.
  *
- * 8.4.1 (linux7, 29.11.2026: "unable to get local issuer certificate"): a server with a certificate from a public CA
+ * 8.4.1 (Linux test server, 29.11.2026: "unable to get local issuer certificate"): a server with a certificate from a public CA
  * (Let's Encrypt) is reached by its address with the pin too. Its leaf is no trust anchor of its own (OpenSSL takes only
  * self-signed anchors), so the trust list also holds the chain the server sent and the public roots. That widens
  * nothing: the pin check on the very connection still accepts exactly one key.

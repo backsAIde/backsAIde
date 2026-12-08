@@ -105,7 +105,7 @@ export function FlowSettings({ flows, onChange }: { flows: FlowPrefs; onChange(f
       {draft.choices.length < MAX_CHOICES && (
         <button type="button" onClick={() => set({ ...draft, choices: [...draft.choices, { id: Math.random().toString(36).slice(2, 10), name: t('Neue Auswahl'), kind: 'capture', target: '', format: '', position: 'bottom', after: '', task: false, template: '', fileName: '', folder: '' }] })}>{t('+ Auswahl hinzufügen')}</button>
       )}
-      <div class="row"><button class="primary" type="submit">{t('Speichern')}</button></div>
+      <div class="actions"><button class="primary" type="submit">{t('Speichern')}</button></div>
     </form>
   );
 }

@@ -481,7 +481,7 @@ check() {
   h="$(curl -fsS --max-time 15 "https://${DOMAIN}/v2/health" 2>/dev/null)"
   case "$h" in *'"ok":true'*) ;; *) say "  - https://${DOMAIN}/v2/health antwortet nicht. DNS, HTTPS-Zertifikat und Weiterleitung prüfen."; return 1 ;; esac
   m="$(curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-protected-resource" 2>/dev/null)"
-  case "$m" in *"\"https://${DOMAIN}/mcp\""*) ;; *) say "  - Die Anmeldung für Claude nennt nicht https://${DOMAIN}/mcp. Host-Kopfzeile prüfen (Host = ${DOMAIN})."; return 1 ;; esac
+  case "$m" in *"\"https://${DOMAIN}/mcp\""*) ;; *) say "  - Die Anmeldung für Claude nennt nicht https://${DOMAIN}/mcp. Host-Header prüfen (Host = ${DOMAIN})."; return 1 ;; esac
   return 0
 }
 step "8. Prüfung"

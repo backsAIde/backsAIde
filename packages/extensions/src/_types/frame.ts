@@ -88,6 +88,8 @@ export interface Bsa {
     open(o?: { program?: string; cols?: number; rows?: number; title?: string; agent?: string; project?: string; app?: boolean; chat?: boolean; resume?: string }): Promise<unknown>;
     /** 7.6.0: the person's project folders where Claude runs for them now: { place: 'pc' | 'server', names }. */
     projects(): Promise<unknown>;
+    /** 8.7.0: which of the person's computers (an id of `projects().machines`) new sessions try first; null: pairing order. */
+    machine(id: string | null): Promise<unknown>;
     write(id: string, data: string): Promise<unknown>;
     resize(id: string, cols: number, rows: number): Promise<unknown>;
     close(id: string): Promise<unknown>;

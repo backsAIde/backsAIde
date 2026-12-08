@@ -35,7 +35,7 @@ Bei Servern im Rechenzentrum statt zu Hause gilt dasselbe für die Firewall des 
 - `programm/backsaide-server.cjs`: backsAIde selbst. Updates landen hier.
 - `daten/`: deine Notizen, Schlüssel und Einstellungen. **Diesen Ordner sichern.**
 
-Dein NAS lädt dazu das offizielle Node.js-Abbild `node:22-bookworm-slim` von Docker Hub. Es läuft auf Intel/AMD- und ARM-Geräten.
+Dein NAS lädt dazu das offizielle Node.js-Image `node:22-bookworm-slim` von Docker Hub. Es läuft auf Intel/AMD- und ARM-Geräten.
 
 ## Schritt 1: Ordner anlegen
 1. Lege auf dem NAS einen Ordner an, zum Beispiel `docker/backsaide`.
@@ -87,11 +87,11 @@ Lege eine Regel an: Quelle `HTTPS`, dein Name (zum Beispiel `notizen.example.de`
 Wichtig in der Regel:
 - WebSocket- bzw. Live-Verbindungen erlauben und Antworten nicht puffern.
 - Zeitlimit mindestens 1 Stunde, Uploads bis 310 MB.
-- Die Kopfzeile `X-Forwarded-For` mit der Adresse des Besuchers setzen (Wert z. B. `$proxy_add_x_forwarded_for` oder `$remote_addr`) und `X-Forwarded-Proto` auf `https` (bzw. `$scheme`) (bei Synology: „Benutzerdefinierte Kopfzeile“, „WebSocket“ und „Erstellen“). Eine vom Besucher mitgeschickte `X-Forwarded-For` darf der Proxy nicht unverändert durchreichen, sonst greift der Schutz gegen falsche Schlüssel nicht richtig.
+- Den Header `X-Forwarded-For` mit der Adresse des Besuchers setzen (Wert z. B. `$proxy_add_x_forwarded_for` oder `$remote_addr`) und `X-Forwarded-Proto` auf `https` (bzw. `$scheme`) (bei Synology: „Benutzerdefinierte Header“, „WebSocket“ und „Erstellen“). Eine vom Besucher mitgeschickte `X-Forwarded-For` darf der Proxy nicht unverändert durchreichen, sonst greift der Schutz gegen falsche Schlüssel nicht richtig.
 
 Das kostenlose Let's-Encrypt-Zertifikat für deinen Namen holst du in den Sicherheits- bzw. Zertifikat-Einstellungen des NAS. Fehlt `X-Forwarded-Proto`, entstehen falsche `http://`-Adressen und die Anmeldung von Claude kann scheitern.
 
-Geprüft ist dieser Schritt mit einem Standard-Reverse-Proxy; die Menüs und Möglichkeiten der Proxys von QNAP, UGREEN, Asustor und TerraMaster sind noch nicht auf echten Geräten geprüft. Bietet dein NAS keine eigenen Kopfzeilen oder keine WebSockets, nimm das Paket NAS-Direkt.
+Geprüft ist dieser Schritt mit einem Standard-Reverse-Proxy; die Menüs und Möglichkeiten der Proxys von QNAP, UGREEN, Asustor und TerraMaster sind noch nicht auf echten Geräten geprüft. Bietet dein NAS keine eigenen Header oder keine WebSockets, nimm das Paket NAS-Direkt.
 <!-- /PROXY -->
 <!-- DIREKT -->
 
@@ -141,7 +141,7 @@ node /opt/backsaide/nas-start.cjs pair
 ## Updates
 backsAIde sucht nur auf Knopfdruck nach Updates (im Browser unter Menü, Einstellungen, Reiter „Update“, „Nach Update suchen“). Von sich aus fragt der Server nie nach. Das Update ist signiert, wird im Ordner `programm` gespeichert und bleibt auch nach einem Neustart erhalten. Startet eine neue Version dreimal nicht, kehrt backsAIde von selbst zur vorherigen zurück.
 
-Das Node.js-Abbild aktualisierst du in der Docker-Oberfläche („Abbild aktualisieren“ bzw. „Pull“ und Projekt neu erstellen). Deine Daten bleiben dabei im Ordner `daten`.
+Das Node.js-Image aktualisierst du in der Docker-Oberfläche („Image aktualisieren“ bzw. „Pull“ und Projekt neu erstellen). Deine Daten bleiben dabei im Ordner `daten`.
 
 ## Sicherung
 backsAIde schreibt jeden Tag selbst eine geprüfte Sicherung in den Ordner `sicherung` (das vierte Volume, `./sicherung:/backup`). Ab Werk bleiben die neuesten 14; einstellbar im Browser unter Menü, Über backsAIde und Export (dort auch das Angebot, ältere zu löschen). Sichere zusätzlich den Ordner `sicherung` mit der Sicherungsfunktion deines NAS auf ein anderes Gerät; diese Dateien sind immer vollständig, das Projekt muss dafür nicht gestoppt werden. Im Browser lädst du unter Menü, Über backsAIde und Export, Sicherung jederzeit dieselbe Sicherung als Datei herunter. Alle Notizen darin sind verschlüsselt.

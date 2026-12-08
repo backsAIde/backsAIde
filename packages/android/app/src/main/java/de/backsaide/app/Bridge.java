@@ -47,6 +47,15 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         /** 7.1: reads text aloud with an offline voice; {@link Speaker} statuses. */
         default int speak(String text, String lang) { return Speaker.UNAVAILABLE; }
         default void stopSpeak() { }
+        /**
+         * 8.6.0: shows the system prompt (finger, face or the phone's PIN) that unlocks {@code signer} and signs the
+         * challenge with it. Blocks until the person decided; never on the main thread.
+         */
+        default FingerKey.Result fingerPrompt(java.security.Signature signer, String challenge) { return FingerKey.Result.error("unavailable"); }
+        /** 9.0.0: the page shows its dark (true) or light (false) design; the system bars follow it. */
+        default void pageTheme(boolean dark) { }
+        /** 9.0.0: the phone is in night mode. */
+        default boolean night() { return false; }
     }
 
     private final LocalStore store;
@@ -57,9 +66,13 @@ final class Bridge implements WebViewCompat.WebMessageListener {
     /** The main frame's reply channel, for events (the background sync brought something). */
     private volatile JavaScriptReplyProxy events;
 
+    /** 8.6.0: the screen-lock key instead of the authenticator code (see {@link FingerOps}). */
+    private final FingerOps finger;
+
     Bridge(LocalStore store, Host host) {
         this.store = store;
         this.host = host;
+        this.finger = new FingerOps(store.net::requestOwn, host);
     }
 
     @Override
@@ -79,7 +92,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             return;
         }
         // 7.1: "speak" waits for the speech engine at its first use; it must not hold up the store's queue.
-        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak");
+        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak") || op.startsWith("finger");
         (net ? pool : serial).execute(() -> {
             JSONObject r;
             try {
@@ -177,7 +190,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             case "status": {
                 Net.Cfg c = store.config();
                 JSONObject s = new JSONObject().put("configured", c != null).put("online", store.net.online).put("pending", store.sync.pending())
-                        .put("lock", host.lockOn()).put("lockPossible", host.lockPossible()).put("revoked", store.sync.revoked);
+                        .put("lock", host.lockOn()).put("lockPossible", host.lockPossible()).put("revoked", store.sync.revoked).put("night", host.night());
                 return r.put("value", s.toString());
             }
             case "setLock":
@@ -224,10 +237,23 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             case "stopSpeak":
                 host.stopSpeak();
                 return r;
+            case "fingerInfo":
+                return finger.info();
+            case "fingerEnrol":
+                return finger.enrol(str(m, "code"));
+            case "fingerProof":
+                return finger.proof(str(m, "purpose"));
             case "print": {
                 String title = str(m, "title").replaceAll("[\\p{Cntrl}]", " ").trim();
                 host.print(title.isEmpty() ? "backsAIde" : title.substring(0, Math.min(120, title.length())));
                 return r;
+            }
+            case "theme": {
+                // 9.0.0: {op:"theme", mode:"light"|"dark"}: the theme the page shows now, for the system bars.
+                Boolean dark = Palette.parseMode(str(m, "mode"));
+                if (dark == null) return r.put("status", 400).put("error", "mode");
+                host.pageTheme(dark);
+                return r.put("status", 200);
             }
             default:
                 return r.put("status", 400).put("error", "op");

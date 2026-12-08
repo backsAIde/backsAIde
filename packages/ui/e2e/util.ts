@@ -57,6 +57,16 @@ export async function login(page: Page, token: string, code: string): Promise<vo
   await expect(page.locator('.ws')).toBeVisible();
 }
 
+/**
+ * Removes a person a spec made for itself, with the admin session of the page. All specs share one server and its
+ * member limit (10 by default, users.spec checks it): people left behind made the later specs fail with member_limit.
+ */
+export async function removePerson(page: Page, id: string): Promise<void> {
+  if (!id) return;
+  const r = await page.request.fetch(`${state().base}/v3/users/${id}`, { method: 'DELETE', headers: { origin: state().base } });
+  if (r.status() !== 200) throw new Error(`remove person: ${r.status()} ${await r.text()}`);
+}
+
 /** Reads a note from the server with the page's own session cookie. */
 export async function serverNote(page: Page, vault: string, path: string): Promise<{ status: number; content: string; rev: number }> {
   const r = await page.request.get(`${state().base}/v3/vaults/${vault}/note?path=${encodeURIComponent(path)}`);

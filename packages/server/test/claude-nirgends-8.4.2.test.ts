@@ -5,7 +5,7 @@ import { claudeOnServer } from '../src/ext/term/launch.js';
 import { extBoot, type ExtBooted, type TestExtension, type Who } from './support/ext-boot.js';
 
 /**
- * 8.4.2 (linux7, 29.11.2026): Rechner-Agent away, no Claude Code on the server. The server tried anyway and the
+ * 8.4.2 (Linux test server, 29.11.2026): Rechner-Agent away, no Claude Code on the server. The server tried anyway and the
  * cockpit said "Die Verbindung von Claude zu deinen Notizen ließ sich nicht einrichten" (wrong). Now: 409
  * `claude_nowhere`, and the projects list says Claude cannot start anywhere.
  */

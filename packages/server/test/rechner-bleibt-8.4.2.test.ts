@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 /**
- * 8.4.2 (linux7, 29.11.2026): the server restarted for an update; the Rechner-Agent wrote "Server nicht erreichbar,
+ * 8.4.2 (Linux test server, 29.11.2026): the server restarted for an update; the Rechner-Agent wrote "Server nicht erreichbar,
  * neuer Versuch läuft …" and was gone, without an error. Its retry timer was unref'd, so an agent without running
  * sessions had nothing that kept Node alive. A real agent process with no server must stay alive and keep trying.
  */

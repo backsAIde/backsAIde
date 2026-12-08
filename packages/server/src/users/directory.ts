@@ -1,4 +1,5 @@
 import type { MailAccount, MailPending, McpServerEntry, ModuleSwitches } from '@backsaide/core';
+import type { HintSeen } from '../hinweise.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -72,6 +73,10 @@ export interface User {
   mailPending?: MailPending[];
   /** 8.3.0: the last version whose "Was ist neu" the person confirmed (missing: created before 8.3.0, see neuigkeiten.ts). */
   neuigkeiten?: string;
+  /** 8.8.0: the rating prompt: 'fertig' or an ISO time before which it waits (missing: not asked; bewertung.ts). */
+  bewertung?: string;
+  /** 9.0.0: hints the person dismissed ("Später"), with a fingerprint of their content (hinweise.ts). */
+  hinweise?: HintSeen[];
 }
 
 export interface Device {

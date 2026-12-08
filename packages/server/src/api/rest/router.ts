@@ -168,7 +168,7 @@ export class Router {
  * browser session or app alone cannot make them. Backup codes are not taken. 403 code_required asks for it. Routes
  * ask for it with the `freshCode` flag.
  */
-async function freshCode(c: Call, body: unknown): Promise<void> {
+export async function freshCode(c: Call, body: unknown): Promise<void> {
   const code = isObj(body) && typeof body.code === 'string' ? body.code : undefined;
   const r = await c.service.mfaFresh(c.session, code);
   if (r === 'ok') return;

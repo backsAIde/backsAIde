@@ -17,9 +17,20 @@ if (!plan.ok) {
   process.exit(1);
 }
 if (plan.dev) console.warn('WARNUNG: Testbau mit dem öffentlichen Entwicklerschlüssel. Diese App darf nie verteilt werden.');
-// Old APKs of this version go first, so no stale file (for example an older test build under the release name) is left
-// for embed-apk to pick up when this build fails or only makes the -dev APK.
-for (const old of [`dist/backsAIde-${version}.apk`, `dist/backsAIde-${version}-dev.apk`]) rmSync(old, { force: true });
+// 8.6.0: BSA_APK_TEST_APP=1 makes a second app next to the real one (de.backsaide.app.test, "backsAIde Test") for trying
+// out a build on a phone without touching the installed app and its data. Only with the public development key. Such a
+// build is never embedded.
+const testApp = process.env.BSA_APK_TEST_APP === '1';
+if (testApp && !plan.dev) {
+  console.error('BSA_APK_TEST_APP=1 only for a test build with the development key (BSA_ALLOW_DEV_SIGNING=1).');
+  process.exit(1);
+}
+const APP_ID = testApp ? 'de.backsaide.app.test' : 'de.backsaide.app';
+const out = testApp ? plan.out.replace(/\.apk$/, '-testapp.apk') : plan.out;
+// Each build first removes only its own earlier output, so no stale file is left when it fails. A development build
+// therefore never deletes the release-signed APK of its version (security review 8.6.0); a stale file under the release
+// name is never embedded either, because embed-apk.mjs accepts only the release certificate (checkReleaseCerts).
+rmSync(out, { force: true });
 
 // No machine-specific defaults: both tools must be named, a missing one stops with a clear message.
 // ("Fehlt", not "ABBRUCH": the tests tell a missing tool apart from a refused signing key.)
@@ -70,16 +81,27 @@ cpSync('packages/ui/dist-web', join(work, 'assets/web'), { recursive: true });
 for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) writeFileSync(join(work, 'assets', f), legalFileFor(f, editionOf()));
 
 // The Gradle namespace replaces the package attribute; aapt2 still needs it.
-const manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ');
+let manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ');
+if (testApp) manifest = manifest.replace('android:label="backsAIde"', 'android:label="backsAIde Test"');
 writeFileSync(join(work, 'AndroidManifest.xml'), manifest);
+let resDir = join(src, 'res');
+if (testApp) {
+  // The launcher shortcut names its target app; it must be the test app itself.
+  resDir = join(work, 'res');
+  cpSync(join(src, 'res'), resDir, { recursive: true });
+  const sc = join(resDir, 'xml', 'shortcuts.xml');
+  writeFileSync(sc, readFileSync(sc, 'utf8').replace('android:targetPackage="de.backsaide.app"', `android:targetPackage="${APP_ID}"`));
+}
 
-run(exe(bt, 'aapt2'), ['compile', '--dir', join(src, 'res'), '-o', join(work, 'res.zip')]);
+run(exe(bt, 'aapt2'), ['compile', '--dir', resDir, '-o', join(work, 'res.zip')]);
 run(exe(bt, 'aapt2'), [
   'link', '-o', join(work, 'base.apk'), '-I', androidJar, '--manifest', join(work, 'AndroidManifest.xml'),
   '--java', join(work, 'gen'), '--min-sdk-version', '26', '--target-sdk-version', '34',
   '--version-code', String(versionCode), '--version-name', version, join(work, 'res.zip'),
   // 7.1: only a test build with the public development key can be debuggable (web view inspection in the emulator).
   ...(plan.dev && process.env.BSA_APK_DEBUGGABLE === '1' ? ['--debug-mode'] : []),
+  // The code keeps its package (R stays de.backsaide.app); only the installed app id changes.
+  ...(testApp ? ['--rename-manifest-package', APP_ID, '--custom-package', 'de.backsaide.app'] : []),
 ]);
 
 const javaFiles = [];
@@ -101,7 +123,6 @@ run(exe(join(JDK, 'bin'), 'jar'), ['uf', join(work, 'base.apk'), '-C', join(work
 run(exe(join(JDK, 'bin'), 'jar'), ['uf', join(work, 'base.apk'), '-C', work, 'assets']);
 run(exe(bt, 'zipalign'), ['-p', '-f', '4', join(work, 'base.apk'), join(work, 'aligned.apk')]);
 
-const out = plan.out;
 mkdirSync('dist', { recursive: true });
 if (plan.password !== undefined) process.env.BSA_KS_PASS = plan.password; // handed over by environment, so it never shows up in a process list
 run(join(bt, 'apksigner.bat'), ['sign', ...plan.args, '--out', out, join(work, 'aligned.apk')]);

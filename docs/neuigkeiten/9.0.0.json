@@ -1,0 +1,23 @@
+{
+  "version": "9.0.0",
+  "date": "2026-12-08",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Neue Gestaltung „Papier mit Lila“: ruhiges warmes Papier, schwarze Schrift, Lila nur dort, wo du etwas tun kannst. Hell und dunkel, alle Texte gut lesbar. Die Schriften liefert dein eigener Server aus, nicht Google.",
+    "Eine Kopfzeile auf jeder Seite. Es steht höchstens ein Hinweis oben, die übrigen warten hinter der Glocke; „Später“ merkt sich der Server für alle deine Geräte, bis sich der Inhalt ändert.",
+    "Verwaltung und Einstellungen sind aufgeräumt: Probleme stehen oben, mit einem klaren nächsten Schritt. Admins können den Server neu starten, ohne einen neuen Hauptschlüssel.",
+    "Agenten-Cockpit in den Farben der App, auch im dunklen Thema, mit weniger Knöpfen. Android-App: hell und dunkel wie das Handy, ruhigere App-Sperre, beim Tippen mehr Platz für die Notiz.",
+    "Startet dein Server neu, merkt das die App auf dem Handy: Sie öffnet ihn wieder und sagt dir Bescheid, damit sich auch der Rechner-Agent wieder verbindet.",
+    "Behoben am Handy: Änderungen ohne Verbindung gehen raus, sobald du wieder online bist. Lange Titel brechen um, die Zurück-Taste schließt erst Menü und Dialog, die Tastatur geht nach der App-Sperre wieder, und die App startet auch unter Android 15."
+  ],
+  "en": [
+    "New design “Paper with violet”: calm warm paper, black text, violet only where you can act. Light and dark, every text easy to read. The fonts come from your own server, not from Google.",
+    "One header on every page. At most one banner is shown at the top, the others wait behind the bell; the server remembers “Later” for all your devices until the content changes.",
+    "Administration and settings are tidied up: problems come first, each with a clear next step. Admins can restart the server without a new master key.",
+    "Agent cockpit in the colours of the app, also in the dark theme, with fewer buttons. Android app: light and dark like the phone, a calmer app lock, more room for the note while typing.",
+    "When your server restarts, the phone app notices: it opens the server again and tells you, so the Rechner-Agent reconnects as well.",
+    "Fixed on the phone: changes made offline are sent as soon as you are back online. Long titles wrap, the back key closes the menu and dialogs first, the keyboard works again after the app lock, and the app starts on Android 15 too."
+  ]
+}

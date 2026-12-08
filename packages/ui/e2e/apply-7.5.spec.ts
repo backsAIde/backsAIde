@@ -18,10 +18,21 @@ test('apply → admin accepts → pick up the code once → pairing with mandato
   await page.getByRole('tab', { name: /^Bewerbungen/ }).click();
   const on = page.getByLabel('Bewerbungen annehmen');
   await expect(on).not.toBeChecked();
+  // 9.0.0: the reload after the switch comes back late (slow line); the text typed in the meantime stays.
+  let slow = true;
+  await page.route('**/v3/admin/applications', async (route) => {
+    if (slow && route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
   await on.check();
   await expect(page.getByText(`${s.base}/bewerben`)).toBeVisible();
-  await page.getByLabel(/Kurzer Begrüßungstext/).fill('Willkommen in der Test-Runde.');
+  const intro = page.getByLabel(/Kurzer Begrüßungstext/);
+  await intro.fill('Willkommen in der Test-Runde.');
+  await page.waitForTimeout(2000);
+  slow = false;
+  await expect(intro).toHaveValue('Willkommen in der Test-Runde.');
   await page.getByRole('button', { name: 'Text speichern' }).click();
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
 
   // The applicant, in a browser of their own.
   const ctx = await browser.newContext({ locale: 'de-DE' });

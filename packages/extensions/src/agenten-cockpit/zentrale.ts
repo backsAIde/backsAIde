@@ -14,14 +14,16 @@ export const ZENTRALE_HTML = [
   '<div id="z-counts" class="tiles"></div>',
   '<div class="zgrid">',
   // 7.6.0 (owner): every person has their own folder, each project a folder in it; Claude starts in the project.
-  '<section class="zbox" aria-label="Projekte"><h3>Projekte</h3><p id="z-proj-where" class="muted"></p><div id="z-projects" class="chips"></div>',
+  '<section class="zbox" aria-label="Projekte"><h3>Projekte</h3><p id="z-proj-where" class="muted"></p><div id="z-machines"></div><div id="z-projects" class="chips"></div>',
   '<div class="newproj"><label for="z-proj-in" class="sr-only">Name des neuen Projekts</label><input id="z-proj-in" name="z-proj-in" data-action="form" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Neues Projekt, z. B. Kalender-App"><button data-action="z-proj-new" class="small" title="Projektordner anlegen und Claude darin starten">Anlegen und starten</button></div></section>',
   '<section class="zbox" aria-label="Tagesaufgaben"><h3>Tagesaufgaben</h3><div id="z-tasks"></div></section>',
   // 7.7.0: the subscription limits from Claude's status line (read from the terminal output, no credentials).
   '<section class="zbox" aria-label="Abo-Verbrauch"><h3>Abo-Verbrauch</h3><div id="z-usage"></div></section>',
   '<section class="zbox" aria-label="Briefings"><h3>Briefings</h3><div id="z-briefs" class="chips"></div></section>',
   '</div>',
-  '<section class="zbox" aria-label="Skills nach Bereich"><h3>Skills</h3><div id="z-skills"></div></section>',
+  // 9.0.0 (design audit P1.4): the former quick start lives here: own commands and agents as chips, and its buttons.
+  '<section class="zbox" aria-label="Skills nach Bereich"><h3>Skills</h3><div id="z-skills"></div><div id="z-own"></div>',
+  '<div class="actions"><button data-action="refresh" class="small" title="Skills, eigene Befehle und Agenten neu einlesen">Listen neu laden</button><button data-action="skills-install" class="small" title="Fertige Skills für die Arbeit mit deinen Notizen in deinen Skills-Ordner legen (vorhandene bleiben unverändert)">Skill-Paket einrichten</button></div></section>',
   '</details>',
 ].join('');
 
@@ -95,7 +97,7 @@ export interface SkillInfo {
  * `data-id` is the index into `order` (ids from outside never reach the page).
  */
 export function skillMatrixHtml(skills: SkillInfo[], used: string[] = []): { html: string; order: string[] } {
-  if (skills.length === 0) return { html: '<p class="muted">Noch keine Skills. „Skill-Paket einrichten“ (unten im Schnellstart) legt neun fertige an.</p>', order: [] };
+  if (skills.length === 0) return { html: '<p class="muted">Noch keine Skills. „Skill-Paket einrichten“ (hier unten) legt neun fertige an.</p>', order: [] };
   const rank = (n: string): number => {
     const f = FIRST.indexOf(n);
     if (f >= 0) return f;
@@ -150,9 +152,68 @@ export function projectsHtml(names: string[]): string {
   return names.map((n, i) => `<button class="chip" data-action="z-proj" data-id="p${i}" title="Neuer Claude-Reiter in diesem Projektordner">${esc(n)}</button>`).join('');
 }
 
-export function projectsWhere(place: string): string {
+export function projectsWhere(place: string, machine = ''): string {
   if (place === 'none') return 'Claude startet zurzeit nirgends: dein Rechner ist nicht verbunden, und auf dem Server ist Claude nicht erlaubt. Starte den Rechner-Agenten auf deinem PC.';
-  return place === 'pc' ? 'Auf deinem Rechner, im Arbeitsordner des Rechner-Agenten. Claude startet direkt im gewählten Projekt.' : 'Auf dem Server, in deinem eigenen Ordner ~/arbeit. Claude startet direkt im gewählten Projekt.';
+  const pc = machine ? `Auf deinem Rechner „${machine}“` : 'Auf deinem Rechner';
+  return place === 'pc' ? `${pc}, im Arbeitsordner des Rechner-Agenten. Claude startet direkt im gewählten Projekt.` : 'Auf dem Server, in deinem eigenen Ordner ~/arbeit. Claude startet direkt im gewählten Projekt.';
+}
+
+/** 8.7.0: one of the person's computers as `terminal.projects` lists them (in the order new sessions try them). */
+export interface Machine {
+  id: string;
+  name: string;
+  connected: boolean;
+}
+
+/** The computers of an answer of `terminal.projects` (checked, at most 20). */
+export function machinesOf(r: unknown): Machine[] {
+  const list = (r as { machines?: unknown } | null)?.machines;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((m): m is Machine => typeof m === 'object' && m !== null && typeof (m as Machine).id === 'string' && /^[0-9a-f]{16}$/.test((m as Machine).id) && typeof (m as Machine).name === 'string' && typeof (m as Machine).connected === 'boolean')
+    .slice(0, 20);
+}
+
+/**
+ * 8.7.0 (owner, 06.12.2026): with two or more computers the person picks which one Claude tries first. When it does
+ * not answer within a few seconds, Claude starts on the next connected one by itself. One chip per computer (`data-id`
+ * = m<index>), the first one pressed.
+ */
+export function machinesHtml(list: Machine[]): string {
+  if (list.length < 2) return '';
+  const chips = list.map((m, i) => `<button class="chip" data-action="z-machine" data-id="m${i}" aria-pressed="${i === 0 ? 'true' : 'false'}" title="${i === 0 ? 'Diesen Rechner versucht Claude zuerst' : 'Diesen Rechner zuerst versuchen'}">${esc(m.name)} <span class="muted">${m.connected ? 'verbunden' : 'nicht verbunden'}</span></button>`).join('');
+  return `<p class="muted">Claude versucht zuerst „${esc(list[0]?.name ?? '')}“. Antwortet dieser Rechner nicht, startet Claude von selbst auf dem nächsten verbundenen.</p><div class="chips" role="group" aria-label="Welcher Rechner zuerst">${chips}</div>`;
+}
+
+/**
+ * 8.7.0: where a new session runs, for the note of its tab: "Läuft auf Werkstatt-PC, Surface war nicht erreichbar." From
+ * the answer of `terminal.list` and the session id; '' when the session is not on a computer (or the server is older).
+ */
+export function whereNote(list: unknown, id: string): string {
+  if (!Array.isArray(list)) return '';
+  const s = (list as { id?: unknown; machine?: unknown; skipped?: unknown }[]).find((x) => x.id === id);
+  if (!s || typeof s.machine !== 'string' || s.machine === '') return '';
+  const skipped = Array.isArray(s.skipped) ? s.skipped.filter((n): n is string => typeof n === 'string' && n !== '') : [];
+  if (skipped.length === 0) return `Läuft auf „${s.machine}“.`;
+  const names = skipped.map((n) => `„${n}“`);
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
+  return `Läuft auf „${s.machine}“, ${who} ${skipped.length === 1 ? 'war' : 'waren'} nicht erreichbar.`;
+}
+
+/**
+ * 8.6.0: commands (PowerShell and Bash) are blocked for Claude on the person's computer by default; the switch is only
+ * there, in the tray menu of the Rechner-Agent (never from the server or this page). Said where it applies.
+ */
+export const COMMANDS_BLOCKED = 'Befehle gesperrt: Claude darf auf deinem PC keine Befehle ausführen (PowerShell und Bash). Ändern kannst du das nur am PC: Symbol des Rechner-Agenten unten rechts › „Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)“.';
+
+/**
+ * The hint above for an answer of `terminal.projects`, or '' (on the server, allowed, or an older agent). 8.7.0: with
+ * `machine` (where the session runs) only when the answer is about that computer (review 8.7.0, I1).
+ */
+export function commandsNote(r: unknown, machine = ''): string {
+  const x = (r ?? {}) as { place?: unknown; commands?: unknown; machine?: unknown };
+  if (machine !== '' && typeof x.machine === 'string' && x.machine !== machine) return '';
+  return x.place === 'pc' && x.commands === 'blocked' ? COMMANDS_BLOCKED : '';
 }
 
 // ---- today's tasks ----------------------------------------------------------------------------------------------
@@ -260,6 +321,16 @@ export function parseUsage(text: string, at: number): Usage | null {
   const w = part('Woche');
   if (f.p === null && w.p === null) return null;
   return { five: f.p, fiveUntil: f.until, week: w.p, weekUntil: w.until, none: false, at };
+}
+
+/** 9.0.0 (design audit P1.3): the head line without numbers. */
+export const USAGE_NONE = 'Verbrauch: noch keine Angabe';
+
+/** 9.0.0 (design audit P1.3): the usage in the cockpit's head line, "5 Std. 23 % · Woche 41 %" (only the parts known). */
+export function usageLine(u: Usage | null): string {
+  if (u === null || u.none) return USAGE_NONE;
+  const parts = [u.five === null ? '' : `5 Std. ${u.five} %`, u.week === null ? '' : `Woche ${u.week} %`].filter(Boolean);
+  return parts.length ? parts.join(' · ') : USAGE_NONE;
 }
 
 /** The usage box: two bars with the reset times, or a plain hint. */

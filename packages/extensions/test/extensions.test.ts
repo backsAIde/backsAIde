@@ -120,5 +120,7 @@ test('page parts are Worker code: no window, no document; their interfaces are p
   assert.equal(compactTableHtml({ columns: [{ label: 'A<' }], rows: [{ path: 'p"q.md', cells: ['<i>'] }] }), '<table><thead><tr><th>A&lt;</th></tr></thead><tbody><tr><td title="p&quot;q.md">&lt;i&gt;</td></tr></tbody></table>');
   const v = await import('../src/agenten-cockpit/view.js');
   for (const a of ['new-claude', 'new-shell', 'popout', 'key', 'note', 'take', 'refresh', 'save', 'now', 'form']) assert.ok(v.COCKPIT_HTML.includes(`data-action="${a}"`), a);
-  for (const id of ['tabs', 'terms', 'quick-c', 'quick-s', 'quick-a', 'state', 'hint']) assert.ok(v.COCKPIT_HTML.includes(`id="${id}"`), id);
+  // 9.0.0 (design audit P1.4): the quick start rows are gone; own commands and agents are in the Skills box (z-own).
+  for (const id of ['tabs', 'terms', 'z-own', 'z-skills', 'state', 'hint', 'usage']) assert.ok(v.COCKPIT_HTML.includes(`id="${id}"`), id);
+  for (const id of ['quick-c', 'quick-s', 'quick-a']) assert.ok(!v.COCKPIT_HTML.includes(`id="${id}"`), id);
 });

@@ -6,6 +6,11 @@ export const API_VERSION = 3 as const;
 /** Free software since 7.0: the licence and where its source code is (AGPL-3.0 § 13). The one place to change them. */
 export const LICENSE_ID = 'AGPL-3.0-or-later' as const;
 export const SOURCE_URL = 'https://github.com/backsAIde/backsAIde' as const;
+/** 8.8.0: where people rate the project and give feedback (GitHub Discussions; the app only opens the link, sends nothing). */
+export const FEEDBACK_URL = `${SOURCE_URL}/discussions` as const;
+/** 8.8.0: the answers of the rating prompt ("Gefällt dir backsAIde?"), shared by page and server. */
+export const RATING_CHOICES = ['jetzt', 'spaeter', 'nie'] as const;
+export type RatingChoice = (typeof RATING_CHOICES)[number];
 /** Source code of one release (tag `v<version>`); the repository root for anything that is not a plain version ("dev"). */
 export function sourceUrlFor(version: string): string {
   return /^\d+\.\d+\.\d+$/.test(version) ? `${SOURCE_URL}/tree/v${version}` : SOURCE_URL;

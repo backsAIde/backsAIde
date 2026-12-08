@@ -218,6 +218,7 @@ test('Android share: text and a picture into the chosen vault through the app; o
   // Sign in through the app's native side (key, then a code from the authenticator).
   let p = await appPage(browser, fake);
   await p.getByLabel('Serveradresse').fill(s.base);
+  await p.getByText('Mit Zugangsschlüssel anmelden').click(); // 9.0.0: the second way in the app, folded away
   await p.getByLabel('Zugangsschlüssel').fill(appToken);
   await p.getByRole('button', { name: 'Öffnen' }).click();
   await expect(p.getByLabel('Code aus der Authenticator-App')).toBeVisible();

@@ -8,6 +8,164 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.0.0] – 08.12.2026
+
+Neue Gestaltung „Papier mit Lila“ nach den Gestaltungsprüfungen vom 06. und 07.12.2026 (Web und Android), dazu
+Fehlerbehebungen für die Android-App und das Handy. Erste Veröffentlichung seit 8.5.1: enthält alle Änderungen von
+8.6.0, 8.7.0 und 8.8.0 (nur intern gebaut). Details, Sicherheitsprüfung und Grenzen: `docs/versionen/9.0.0.md`.
+
+### Neu
+- **Gestaltungssystem:** Farben, Abstände, Schriftgrößen und Rundungen als Tokens, hell und dunkel, alle Text- und
+  Rahmenkontraste nach WCAG AA (im Test nachgerechnet). Lila nur dort, wo man handeln soll; Verlauf nur im Logo.
+- **Schriften Source Sans 3 und Source Serif 4** (SIL OFL 1.1), vom eigenen Server unter `/fonts/` ausgeliefert, keine
+  Anfrage an Google oder ein CDN.
+- **Knöpfe in Stufen** (ruhig, `.primary` höchstens einmal je Bereich, `.soft`, `.link`, `.danger`), eine Regel für
+  alle Felder, gefüllte Abzeichen (ok, offen, Warnung), Hinweiskasten `.info`, Symbole aus Lucide (ISC).
+- **App-Rahmen:** eine Kopfzeile auf jeder Seite, höchstens ein Hinweis sichtbar, die übrigen hinter einer Glocke mit Zähler, „Später“
+  serverseitig mit Inhalts-Fingerabdruck (`GET`/`POST /v3/me/hinweise`), Reiter unter 480 px als Auswahlliste,
+  neue Anmeldeseite, in der App bei offener Tastatur nur Notiz und Formatleiste.
+- **Verwaltung und Einstellungen:** Zustand sortiert (Probleme oben mit nächstem Schritt, Ausgeschaltetes
+  eingeklappt), Knopf „Server neu starten“ für Admins (`/v2/server/restart`, mit Bestätigung und Protokolleintrag),
+  Hinweis im Container statt MAC-Adresse, kein Ergebnis „in Ordnung“ vor der ersten Sicherung.
+- **Agenten-Cockpit:** Farben der App über den Erweiterungsrahmen (folgt dem Thema sofort), ein Hauptknopf „+ Claude“,
+  Verbrauch fest im Kopf, Gruppen „Sitzung“, „Einfügen“, „Erweitern“, Steuertasten ohne Sitzung gesperrt.
+- **Android:** Tag- und Nachtthema wie das Handy, Systemleisten in der Flächenfarbe, kein weißes Aufblitzen, App-Sperre
+  als geprüfter Zustandsautomat, Benachrichtigungsfrage erst nach dem Koppeln, eigenes Benachrichtigungssymbol.
+- **Server nach Neustart:** Die App prüft etwa alle 15 Minuten, ob der Server nach einem Neustart gesperrt ist, öffnet
+  ihn mit ihrem Schlüssel und meldet das (sonst „Server gesperrt“), damit sich auch der Rechner-Agent wieder verbindet.
+
+### Behoben
+- Aus der Sicherheitsprüfung des Baus: L1 bis L6, I1 und I7; aus der unabhängigen Gegenkontrolle S1 bis S3
+  (Warnungen nie eingeklappt, Tastatur unter dem Sperrbild gesperrt, Neustart wartet auf laufende Arbeit).
+- Nach der Design-Gegenprobe: dunkle Feldrahmen in Dialogen 3:1, Einstellungen/Verwaltung mit Liste links auf breiten
+  Bildschirmen, flacheres Hinweisband am Handy, kein Ziehgriff in Bestätigungen, Symbole in der Dateileiste,
+  größere Klickflächen, „Anhalten“ im Cockpit abgesetzt, ETag für Oberflächen-Dateien.
+- Schnellwechsler: Enter öffnet immer die Notiz zum eingetippten Text, auch wenn die Liste auf einem langsamen Gerät
+  noch nicht nachgezogen hat.
+- Ein Klick auf einen Suchtreffer holt den Fokus nicht mehr in die Notiz zurück, wenn gleich danach ein Fenster wie
+  der Schnellwechsler aufgeht; die nächsten Tasten landen dort und nicht in der Notiz dahinter.
+- Verwaltung: Ein Text, der getippt wird, während eine Antwort des Servers noch unterwegs ist (Begrüßungstext der
+  Bewerbungen, Höchstzahl der Mitglieder), wird nicht mehr von der verspäteten Antwort überschrieben.
+- Warnzeichen: überall dieselbe tiefrote Scheibe mit hellem Dreieck, im dunklen Modus mit hellem Rand gut sichtbar.
+- Einstellungen: die gewählte Akzentfarbe behält ihre Farbe; die Seitenliste ist links bündig.
+- Handy: Eigenschaften einer Notiz starten zugeklappt; Wertfeld in voller Breite, „×“ direkt daneben.
+- Eine unbekannte Notiz bietet „Neue Notiz mit diesem Namen“ an; Wortzählung bei Live-Notizen.
+- **Android-App offline:** Änderungen an bestehenden Notizen ohne Verbindung werden gemerkt und gesendet, sobald die
+  Verbindung zurück ist. Vorher kam endlos „Speichern nicht möglich“.
+- **Lange Notiztitel** brechen am Handy um, statt die Seite über den Bildschirmrand zu schieben (Fehler seit 8.2.4);
+  die Statuszeile unter dem Titel springt nicht mehr.
+- „Notizen“ im Hauptmenü holt eine Notiz aus der Graph-Ansicht zurück.
+- **Android, Zurück-Taste:** schließt zuerst ein offenes Hauptmenü und einen offenen Dialog, statt die Seite zu
+  verlassen.
+- **Android:** Die Tastatur funktioniert nach der App-Sperre wieder.
+- **Agenten-Cockpit am Handy:** Das Terminal bleibt in seinem Bereich, ein Tipp setzt den Fokus in die Eingabezeile.
+- **Android 15:** Die App stürzt beim Start nicht mehr ab (gemeldet auf einem Xiaomi-Handy).
+
+### Bekannte Grenzen
+- Das Cockpit behält wegen seiner CSP die Systemschrift. Keine Suche in der Kopfzeile.
+
+## [8.8.0] – 08.12.2026 (veröffentlicht mit 9.0.0)
+
+Funde aus dem Handytest vom 06.12.2026 und Wunsch des Inhabers. Interner Build, veröffentlicht mit 9.0.0; enthält
+alle Änderungen von 8.6.0 und 8.7.0 (beide nur intern im Praxistest gebaut). Details: `docs/versionen/8.8.0.md`.
+
+### Neu
+- **Bewerten und Rückmeldung:** „Bewerten“ in der Fußzeile jeder Seite und ein Abschnitt unter Menü › Über führen zu
+  den GitHub-Discussions des öffentlichen Projekts und zur Projektseite (Stern). backsAIde sendet dabei nichts.
+- **Einblendung „Gefällt dir backsAIde?“:** ab drei Tagen nach dem Anlegen des Kontos beim Start der Seite, auf jedem
+  Gerät, mit „Jetzt bewerten“ (öffnet GitHub, fragt nie wieder), „Später“ (14 Tage) und „Nicht mehr anzeigen“. Die Wahl
+  liegt beim Konto auf dem Server und gilt auf allen Geräten (`GET`/`POST /v3/me/bewertung`); in der Auskunft enthalten.
+- **Tasten „Bild ↑“ / „Bild ↓“** im Cockpit (Page Up/Down für Claudes Vollbild-Ansicht).
+- **Handy-Bedienung:** Hinter dem Agenten-Cockpit ist die Reiterzeile ausgeblendet, der Stift oben führt zur letzten
+  Notiz zurück. Seitenleisten und das Menü ☰ schließen per Wischen nach links. Das Logo bringt alles in die
+  Ausgangsposition (Menü und Seitenleisten zu, letzte Notiz vorn). Die Bewertungs-Knöpfe stehen gleich groß untereinander.
+
+### Behoben
+- **NAS/Docker: sauberes Anhalten.** Beim Anhalten des Containers (`docker stop`, Neustart, Update des Images)
+  stürzte das Startskript mit `EPERM` ab, weil ihm das Recht fehlte, das Signal an backsAIde weiterzugeben; der Server
+  endete ohne geordnetes Herunterfahren. Alle Compose-Dateien erhalten `KILL` unter `cap_add`, das Startskript meldet
+  den Fall statt abzustürzen. Gefunden im Praxistest mit Docker. **Wer backsAIde schon in Docker betreibt: in der eigenen
+  `compose.yaml` unter `cap_add` die Zeile `- KILL` ergänzen** (Test `nas-stop-8.8.0.test.ts`).
+- **Cockpit am Handy zu klein:** Die Seite meldet Erweiterungsrahmen die sichtbare Höhe (`viewport` → `--bsa-vh`);
+  auf Touch-Geräten füllt das Terminal sie unabhängig von der Höhenstufe, die Steuertasten stehen in einer Zeile direkt
+  darunter.
+- **Zurückblättern am Handy:** Auf dem zweiten Bildschirm des Terminals (Claudes Vollbild-Ansicht, ohne Verlauf) wird
+  Wischen in Bild hoch/runter für das Programm übersetzt.
+
+## [8.7.0] – 06.12.2026 (veröffentlicht mit 9.0.0)
+
+Wünsche des Inhabers vom 06.12.2026 und Funde aus dem Praxistest. Im Praxistest gebaut, veröffentlicht mit 9.0.0. Details,
+Sicherheitsprüfung und Grenzen: `docs/versionen/8.7.0.md`.
+
+### Neu
+- **Agenten-Cockpit mit mehreren Rechnern:** Neue Sitzungen versuchen die Rechner der Person in fester Reihenfolge
+  (gewählter Rechner, sonst Kopplungsreihenfolge) statt immer den zuletzt verbundenen. Wer nicht binnen 4 Sekunden auf
+  einen Ping antwortet oder den Start ablehnt, gibt an den nächsten verbundenen ab. Der Reiter nennt den Rechner und
+  die übersprungenen, das Protokoll vermerkt den Wechsel (`rechner.switch`). Wahl in Kommandozentrale › Projekte
+  (`PUT /v3/vaults/<v>/ext/<ext>/machine`, RPC `terminal.machine`). Projektliste und Vorgänge fragen den ersten
+  antwortenden Rechner.
+- **Eingabezeile auf Touch-Geräten:** Unter dem Cockpit-Terminal eine eigene Eingabezeile, xterm nimmt dort keine
+  Tastatur an (Android-Tastaturen setzten Text doppelt ein, xterm.js #3600/#4173). Text geht als markiertes Einfügen
+  plus Enter, wenn das Programm es verlangt. Wischen scrollt den Verlauf (xterm.js #5489). Am PC unverändert.
+- **Test-App ohne Bildschirmschutz:** nur `de.backsaide.app.test` erlaubt Bildschirmfotos (für die Anleitung); die
+  echte App behält `FLAG_SECURE`. Die Identitätsprüfung der App protokolliert im Fehlerfall Art und Adresse
+  (`logcat`, Tag `BSA`), ohne Codes oder Schlüssel.
+
+### Bekannt
+- Fortsetzen eines Chats bleibt auf dem ersten Rechner der Reihenfolge, auch wenn der Chat auf einem anderen lief.
+- Die Eingabezeile erscheint auf jedem Gerät mit grobem Zeiger, also auch auf Tablets mit Tastatur.
+- Der Fehler 599 beim Koppeln der Test-App ist nicht nachgestellt; Vermutung und Diagnoseweg in der Versionsnotiz.
+
+## [8.6.0] – 03.12.2026 (veröffentlicht mit 9.0.0)
+
+Wünsche des Inhabers vom 02.12.2026 und Funde aus dem Praxistest. Im Praxistest gebaut, veröffentlicht mit 9.0.0. Details,
+Sicherheitsprüfung und Grenzen: `docs/versionen/8.6.0.md`.
+
+### Neu
+- **Agenten-Cockpit in der Android-App:** Eine Claude-Sitzung auf dem eigenen PC bestätigt die Displaysperre des Handys
+  (Finger, Gesicht oder PIN) statt des Authenticator-Codes. Ab Android 11, einmal mit einem Code eingerichtet, gilt
+  90 Tage. Schlüssel im Android-Keystore, signiert nur bei entsperrtem Handy; der Server kennt nur den öffentlichen
+  Schlüssel. Im Browser sichtbar und entfernbar unter Schlüssel › Geräte, jedes Einrichten und Entfernen ist ein
+  Vorgang. Der Browser fragt weiter nach dem Code.
+- **Eine Suche für alles:** Die normale Suche findet auch Funktionen und einzelne Einstellungen, oben vor den Notizen,
+  mit Alltagswörtern („Handy“, „Backup“, „Abmeldezeit“). Ein Klick öffnet die Seite und zeigt die Einstellung. Nur, was
+  die Person erreichen kann. Browser und App.
+- **Koppeln über die öffentliche Adresse:** QR-Code, Koppel-Links, Koppel-Text des Rechner-Agenten, Konnektor-Adresse,
+  Bewerbungslink und Statusadresse nehmen immer die bestätigte öffentliche Adresse des Servers (`publicUrl` in
+  `/v2/health`). Verwaltung › Zustand zeigt sie unter „Adresse zum Koppeln“.
+- Bauskript: `BSA_APK_TEST_APP=1` baut eine Test-App `de.backsaide.app.test` neben der echten (nur Entwicklerschlüssel).
+- **Rechner-Agent: ein Schalter für Befehle.** Claude darf auf dem PC Befehle nur ausführen, wenn es dort erlaubt ist,
+  jetzt für PowerShell und Bash gemeinsam (dazu Befehle im Hintergrund, Werkzeug `Monitor`). Voreinstellung gesperrt;
+  eine Einstellung von 8.2 bis 8.5 mit nur „Bash“ gesperrt sperrt ab jetzt auch PowerShell. Menüpunkt im Symbol:
+  „Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)“. Das Agenten-Cockpit zeigt beim Start einer
+  Sitzung auf dem PC „Befehle gesperrt“ und wo man es ändert.
+- **Claude-Werkzeuge mit Kennzeichen:** Alle Werkzeuge für Claude (MCP) sagen jetzt, ob sie nur lesen, etwas ersetzen
+  oder löschen können, ob ein zweiter Aufruf etwas ändert und ob sie nach außen wirken (Mail-Anbieter, Erweiterungen).
+
+### Behoben
+- **Sicherheit (alt seit 6.3):** Pfade mit Punkt- oder leeren Abschnitten lehnt der Server mit `400 bad_path` ab, der
+  Seitenfilter der App ebenso. Darüber hätte die Seite in der App Wege erreichen können, die Schlüssel ausgeben.
+- **Windows-Server:** Verwaltung › Zustand warnte fälschlich „PC lässt sich nicht aufwecken“ (GitHub-Issue #1).
+- Ein Entwicklungsbau der App löscht die echt signierte APK derselben Version nicht mehr.
+- **Oberfläche:** Die Reiter auf Einstellungen, Schlüssel und Verwaltung brechen auf Tablet und PC in eine weitere Zeile
+  um, statt neben freiem Platz seitlich zu scrollen (nur auf schmalen Handys bleibt eine wischbare Zeile). Auf dem Handy
+  verbreiterte eine lange Auswahlliste die ganze Seite (Einstellungen › Erweiterungen, Verwaltung › Zustand), und die
+  Werkzeugleiste des Arbeitsbereichs verdeckte im Hauptmenü den Eintrag „Verwaltung“. Alle Seiten headless auf 390, 820
+  und 1440 Pixel Breite geprüft.
+
+### Sicherheitsprüfung mit unabhängiger Gegenkontrolle (vor dem Build behoben)
+- Hoch: Punkt- und Leerabschnitte im Pfad; dazu verlangen die Displaysperre-Wege die Kopfzeile `X-BSA-Native` der
+  nativen App-Seite.
+- Mittel: Displaysperre-Schlüssel sichtbar, entfernbar, mit Vorgang, 90 Tage, nur bei entsperrtem Handy.
+- Niedrig: öffentliche Adresse nur nach bestätigter Domain-Selbstprüfung; Schnellwechsler trennt die Art eines Eintrags
+  vom Notizpfad; Enter führt keine ungewählte Funktion aus.
+- Bewusst offen: keine Schlüssel-Bestätigung (Key Attestation) beim Einrichten der Displaysperre; Entwurf liegt vor.
+- Zweite Gegenkontrolle (03.12.): Die Sperrliste des Rechner-Agenten verliert die Befehls-Werkzeuge nicht mehr an der
+  Grenze von 40 Namen, ein kaputter Eintrag sperrt Befehle (fail closed); `mail_verschieben` gilt als entfernend
+  (Ziel kann der Papierkorb sein); die öffentliche Adresse wird alle 6 Stunden neu geprüft und folgt einem neuen
+  Proxy-Zertifikat. Offen für den nächsten Build: Härtung gegen einen übernommenen Server (Einstellungsdateien,
+  Hooks), siehe Versionsnotiz.
+
 ## [8.5.1] – 30.11.2026
 
 Fehlerbehebung. Details: `docs/versionen/8.5.1.md`.

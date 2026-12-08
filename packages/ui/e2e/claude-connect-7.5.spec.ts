@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { createHash, randomBytes } from 'node:crypto';
 import { Client, must, totp } from './harness.js';
 import { pathAllowed } from './fake-native.js';
-import { freshOwnerCode, login, state, watchConsole } from './util.js';
+import { freshOwnerCode, login, removePerson, state, watchConsole } from './util.js';
 
 /**
  * 7.5: connecting Claude without the long access key. A member who joined by pairing code (never saw a key) opens the
@@ -17,6 +17,7 @@ const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 let clientId = '';
 let owner: Page;
 let memberSid = '';
+let memberId = '';
 /** The member's authenticator secret: allowing needs a fresh code of the app (7.5.1). */
 let memberSecret = '';
 let member: { ctx: BrowserContext; page: Page; errors: string[] } | null = null;
@@ -86,6 +87,7 @@ test.beforeAll(async ({ browser }) => {
   // A member who joins by pairing code, sets up the second factor and has a browser session; nobody types a key.
   const r = await owner.request.fetch(`${base()}/v3/users`, { method: 'POST', headers: { origin: base(), 'content-type': 'application/json' }, data: JSON.stringify({ name: 'Clara Konnektor', role: 'member' }) });
   const made = (await r.json()) as { id: string; pairing: { code: string } };
+  memberId = made.id;
   const paired = must(await new Client(s.base, null, '').call<{ token: string }>('POST', '/v2/pair', { code: made.pairing.code, label: 'Clara Handy' }), 'pair');
   const pc = new Client(s.base, paired.token, 'cc75'.repeat(8));
   const pb = must(await pc.call<{ secret: string }>('POST', '/v2/mfa/begin'), 'mfa');
@@ -99,6 +101,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await member?.ctx.close();
+  await removePerson(owner, memberId);
   await owner.close();
 });
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect, test, type Browser, type Download, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { Client, must, totp } from './harness.js';
-import { freshOwnerCode, login, state, watchConsole } from './util.js';
+import { freshOwnerCode, login, removePerson, state, watchConsole } from './util.js';
 
 /**
  * 6.8 exports in the browser: the "Exportieren" dialog of a note (Markdown, text, HTML, Word), the export menu of an
@@ -17,6 +17,7 @@ let page: Page;
 let errors: string[] = [];
 let vault = '';
 let erikaSid = '';
+let erikaId = '';
 
 const base = (): string => state().base;
 const api = async (p: Page, method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown) => {
@@ -75,6 +76,7 @@ test.beforeAll(async ({ browser }) => {
   await put('Geheim/Lohn.md', `---\nstatus: STRENG-GEHEIM\n---\nSTRENG-GEHEIM ![[geheim.png]]\n`);
   // Erika edits the vault but may not see the folder "Geheim".
   const made = (await api(page, 'POST', '/v3/users', { name: 'Erika Export', role: 'member' })).body as { id: string; pairing: { code: string } };
+  erikaId = made.id;
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/members/${made.id}`, { role: 'editor' })).status, body: {} }, 'member');
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/rules`, { userId: made.id, folder: 'Geheim', role: 'none' })).status, body: {} }, 'rule');
   const paired = must(await new Client(s.base, null, '').call<{ token: string }>('POST', '/v2/pair', { code: made.pairing.code, label: 'Erika Laptop' }), 'pair');
@@ -92,6 +94,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  await removePerson(page, erikaId);
   await page.close();
 });
 

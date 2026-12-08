@@ -1,0 +1,21 @@
+{
+  "version": "8.8.0",
+  "date": "2026-12-08",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Agenten-Cockpit auf dem Handy: Das Terminal füllt jetzt den sichtbaren Bildschirm, auch mit offener Tastatur. Die Steuertasten stehen in einer Reihe direkt darunter.",
+    "Zurückblättern am Handy: Wischen im Terminal blättert jetzt auch in Claudes Vollbild-Ansicht. Neu sind die Tasten „Bild ↑“ und „Bild ↓“.",
+    "Handy: Hinter dem Agenten-Cockpit ist die Reiterzeile ausgeblendet, der Stift oben führt zurück zu deiner Notiz. Seitenleisten und Menü schließt du mit einem Wisch nach links. Ein Tipp aufs Logo bringt alles in die Ausgangsposition.",
+    "Neu: „Bewerten“ unten auf jeder Seite und unter „Über backsAIde“. Ab dem dritten Tag fragt backsAIde einmal nach, mit „Jetzt bewerten“, „Später“ und „Nicht mehr anzeigen“; die Wahl gilt auf allen Geräten. backsAIde sendet dabei nichts.",
+    "NAS und Docker: Der Container hält jetzt sauber an. Betreibst du backsAIde schon in Docker, ergänze in deiner compose.yaml unter „cap_add“ die Zeile „- KILL“."
+  ],
+  "en": [
+    "Agent cockpit on the phone: the terminal now fills the visible screen, also with the keyboard open. The steering keys sit in one row right below it.",
+    "Scrolling back on the phone: swiping in the terminal now also pages in Claude's full-screen view. New keys “Bild ↑” and “Bild ↓” (Page Up/Down).",
+    "Phone: behind the agent cockpit the tab row is hidden, the pencil at the top takes you back to your note. Close the side bars and the menu with a swipe to the left. A tap on the logo brings everything back to the start.",
+    "New: “Rate” at the bottom of every page and under “About backsAIde”. From the third day backsAIde asks once, with “Rate now”, “Later” and “Do not show again”; the choice counts on all devices. backsAIde sends nothing.",
+    "NAS and Docker: the container now stops cleanly. If you already run backsAIde in Docker, add the line “- KILL” under “cap_add” in your compose.yaml."
+  ]
+}

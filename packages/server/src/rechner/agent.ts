@@ -19,7 +19,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { inHomeNet, localNets, macsOf, sendWake } from '../wake.js';
 import { VERSION } from '../version.generated.js';
 import { EDITION, VERSION_LABEL } from '../edition.js';
-import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
+import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
 
 /**
  * 7.3: the Rechner-Agent on the person's own computer (`backsaide-server.cjs rechner …`). It connects itself to the
@@ -67,9 +67,33 @@ export interface AgentConfig {
   blocked: string[];
 }
 
-/** 8.2: Claude Code's tools blocked unless the person allows them at pairing. */
-export const DEFAULT_BLOCKED = ['Bash'];
+/**
+ * 8.6.0: Claude Code's tools that run commands on this computer, always blocked or allowed together (one switch
+ * "Befehle"). Names as in Claude Code's tools reference (2.1.335): `Bash`, `PowerShell` (Windows; a Bash deny rule turns
+ * it off only with Git Bash installed and without CLAUDE_CODE_USE_POWERSHELL_TOOL=1) and `Monitor` (runs a command in
+ * the background, "as Bash does").
+ */
+export const COMMAND_TOOLS = ['Bash', 'PowerShell', 'Monitor'] as const;
+/** 8.2: Claude Code's tools blocked unless the person allows them at pairing (8.6.0: all command tools). */
+export const DEFAULT_BLOCKED: readonly string[] = COMMAND_TOOLS;
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
+/** 8.6.0: the tray menu entry that switches commands (same text in rechner-tray.ps1 and in the cockpit). */
+export const COMMANDS_MENU = 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)';
+const isCommandTool = (n: string): boolean => COMMAND_TOOLS.some((c) => c.toLowerCase() === n.toLowerCase());
+
+/**
+ * 8.6.0: one command tool in a list means all of them (a list from before 8.6.0 with only "Bash" blocks PowerShell too).
+ * The command tools come first, so the cap of 40 names never cuts one of them off. An entry that is not a plain tool
+ * name (a hand-edited file, "Bash " with a space) counts as a damaged list: commands stay blocked (fail closed).
+ */
+export function withCommandGroup(list: readonly string[]): string[] {
+  const valid = list.filter((x) => TOOL_NAME.test(x));
+  const out = valid.filter((x) => !isCommandTool(x));
+  return valid.length < list.length || valid.some(isCommandTool) ? [...COMMAND_TOOLS, ...out].slice(0, 40) : out.slice(0, 40);
+}
+
+/** 8.6.0: whether Claude may not run commands on this computer with this list. */
+export const commandsBlocked = (list: readonly string[]): boolean => list.some(isCommandTool);
 
 /**
  * 8.2: the block list from the pairing options: `--erlauben Bash` takes Bash off the default list, `--sperren A,B` adds
@@ -79,18 +103,23 @@ export function blockedTools(allow: string | undefined, block: string | undefine
   return changeBlocked(DEFAULT_BLOCKED, allow, block);
 }
 
-/** 8.2.1: the same change applied to an existing list (`rechner werkzeuge`): other blocked tools stay blocked. */
+/**
+ * 8.2.1: the same change applied to an existing list (`rechner werkzeuge`): other blocked tools stay blocked. 8.6.0:
+ * allowing or blocking one command tool (Bash, PowerShell, Monitor) allows or blocks all of them.
+ */
 export function changeBlocked(current: readonly string[], allow: string | undefined, block: string | undefined): string[] {
   const list = (s: string | undefined): string[] => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   for (const n of [...list(allow), ...list(block)]) if (!TOOL_NAME.test(n)) throw new Error(`Ungültiger Werkzeugname: ${n.slice(0, 40)}`);
-  const allowed = new Set(list(allow).map((x) => x.toLowerCase()));
-  const out = current.filter((x) => !allowed.has(x.toLowerCase()));
-  for (const n of list(block)) if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n);
-  return out.slice(0, 40);
+  const group = (names: string[]): string[] => (names.some(isCommandTool) ? [...names.filter((x) => !isCommandTool(x)), ...COMMAND_TOOLS] : names);
+  const allowed = new Set(group(list(allow)).map((x) => x.toLowerCase()));
+  const out = withCommandGroup(current).filter((x) => !allowed.has(x.toLowerCase()));
+  for (const n of group(list(block))) if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n);
+  return withCommandGroup(out);
 }
 
 /** What is blocked, as the agent says it after pairing or a change. */
-const blockedText = (blocked: string[]): string => (blocked.length ? `Für Claude gesperrt: ${blocked.join(', ')}.` : 'Für Claude ist kein Werkzeug gesperrt (auch Befehle auf diesem Rechner sind erlaubt).');
+const blockedText = (blocked: string[]): string =>
+  `${commandsBlocked(blocked) ? 'Befehle (PowerShell und Bash) sind für Claude auf diesem Rechner gesperrt.' : 'Claude darf auf diesem Rechner Befehle ausführen (PowerShell und Bash).'}${blocked.some((x) => !isCommandTool(x)) ? ` Außerdem gesperrt: ${blocked.filter((x) => !isCommandTool(x)).join(', ')}.` : ''}`;
 
 export interface AgentSecrets {
   token: string;
@@ -196,9 +225,12 @@ export async function loadConfig(dir: string): Promise<{ cfg: AgentConfig; secre
   return { cfg: { url: j.url, pin: j.pin, ausweis: typeof j.ausweis === 'string' && isPin(j.ausweis) ? j.ausweis : null, wake: macsOf(j.wake), bound: j.bound === true, wakeNets: Array.isArray(j.wakeNets) ? j.wakeNets.filter((n): n is string => typeof n === 'string' && /^\d{1,3}(\.\d{1,3}){2}$/.test(n)).slice(0, 16) : [], name: j.name, device: j.device, workdir: j.workdir, max: j.max, blocked: blockedOf(j) }, secrets };
 }
 
-/** 8.2: a pairing from before 8.2 has no list: Bash is blocked from now on. Only plain tool names count. */
+/**
+ * 8.2: a pairing from before 8.2 has no list: commands are blocked from now on. Only plain tool names count. 8.6.0: a
+ * list with only "Bash" (8.2 to 8.5) blocks all command tools.
+ */
 function blockedOf(j: { blocked?: unknown }): string[] {
-  return Array.isArray(j.blocked) ? j.blocked.filter((x): x is string => typeof x === 'string' && TOOL_NAME.test(x)).slice(0, 40) : [...DEFAULT_BLOCKED];
+  return Array.isArray(j.blocked) ? withCommandGroup(j.blocked.map((x) => (typeof x === 'string' ? x : ''))) : [...DEFAULT_BLOCKED];
 }
 
 /**
@@ -374,7 +406,7 @@ function deviceHeaders(cfg: AgentConfig, secrets: AgentSecrets): Record<string, 
   return {
     authorization: `Bearer ${secrets.token}`,
     'x-device': cfg.device,
-    'x-device-label': encodeURIComponent(`Rechner ${cfg.name}`.slice(0, 60)),
+    'x-device-label': encodeURIComponent(`${RECHNER_LABEL_PREFIX}${cfg.name}`.slice(0, 60)),
     ...(secrets.deviceSecret ? { 'x-device-secret': secrets.deviceSecret } : {}),
   };
 }
@@ -397,7 +429,7 @@ export async function pairRechner(o: { url: string; code: string; pin?: string |
   if (id.verdict !== 'ok' && !(id.verdict === 'old_server' && !given)) throw new Error(AUSWEIS_FAIL);
   const ausweis = id.verdict === 'ok' ? id.fingerprint : null;
   const sessionPin = id.verdict === 'ok' ? id.pin : pin;
-  const paired = await call(url, sessionPin, 'POST', '/v2/pair', {}, JSON.stringify({ code: o.code.trim().slice(0, 40), label: `Rechner ${name}` }));
+  const paired = await call(url, sessionPin, 'POST', '/v2/pair', {}, JSON.stringify({ code: o.code.trim().slice(0, 40), label: `${RECHNER_LABEL_PREFIX}${name}` }));
   if (paired.status !== 201) throw new Error(paired.status === 429 ? 'Zu viele Versuche. Bitte etwas warten.' : 'Der Koppelcode wurde nicht angenommen (falsch, abgelaufen oder schon benutzt).');
   const token = (JSON.parse(paired.text) as { token?: unknown }).token;
   if (typeof token !== 'string') throw new Error('Der Server hat keinen Schlüssel geschickt.');
@@ -655,7 +687,7 @@ export class RechnerAgent {
     const wait = this.deps.retryMs ? this.deps.retryMs(this.attempt) : Math.min(60_000, 2000 * 2 ** Math.min(this.attempt, 5));
     this.attempt++;
     if (this.attempt === 1) this.log('Server nicht erreichbar, neuer Versuch läuft …');
-    // 8.4.2 (linux7, 29.11.2026): this timer keeps the agent alive while the server is away. It was unref'd, so an
+    // 8.4.2 (Linux test server, 29.11.2026): this timer keeps the agent alive while the server is away. It was unref'd, so an
     // agent without running sessions ended silently after "neuer Versuch läuft" and never came back. stop() clears it.
     this.retry = setTimeout(() => {
       this.retry = null;
@@ -712,12 +744,22 @@ export class RechnerAgent {
         return;
       }
       case 'projects':
-        this.send({ t: 'projects', req: m.req, names: await projectList(this.cfg.workdir) });
+        // 8.6.0: with the answer whether commands are blocked here, so the cockpit can say so (and where to change it).
+        this.send({ t: 'projects', req: m.req, names: await projectList(this.cfg.workdir), cmds: commandsBlocked(await this.blockedNow()) ? 'blocked' : 'allowed' });
         return;
       case 'bye':
         this.log(`Der Server beendet die Verbindung: ${m.why}`);
         return;
     }
+  }
+
+  /**
+   * The tools blocked on this computer now (8.2.1: read again each time, so a change with `rechner werkzeuge` counts
+   * without restarting the agent). If the file cannot be read, the list this agent started with stays (never fewer
+   * blocks than before by a read error). 8.6.0: command tools always as a group.
+   */
+  private async blockedNow(): Promise<string[]> {
+    return withCommandGroup((await loadBlocked(this.dir)) ?? (Array.isArray(this.cfg.blocked) ? this.cfg.blocked : DEFAULT_BLOCKED));
   }
 
   private async open(id: string, cols: number, rows: number, token: string, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], chat = false, resume: string | null = null): Promise<void> {
@@ -750,7 +792,7 @@ export class RechnerAgent {
     // 8.2 (security review 8.2, D3): the tools blocked on this computer (chosen here, default Bash). 8.2.1: read again
     // at every session start, so a change with `rechner werkzeuge` counts without restarting the agent. If the file
     // cannot be read, the list this agent started with stays (never fewer blocks than before by a read error).
-    const blocked = ((await loadBlocked(this.dir)) ?? (Array.isArray(this.cfg.blocked) ? this.cfg.blocked : DEFAULT_BLOCKED)).filter((x) => TOOL_NAME.test(x));
+    const blocked = await this.blockedNow();
     // 8.4.0: a chat session gets the fixed chat arguments (stream-json both ways, questions about tools on stdio, manual
     // permission mode, only the user settings and backsAIde's MCP servers) and never the status line or Remote Control.
     const resumeArgs = chat && resume !== null && resumeIdOk(resume) ? ['--resume', resume] : [];
@@ -918,7 +960,8 @@ export class RechnerAgent {
 
 /**
  * `rechner koppeln <server address> <code> [--pin <fingerprint>] [--name <name>] [--ordner <folder>] [--max <n>]
- *  [--erlauben <Tool,...>] [--sperren <Tool,...>]` (8.2: Bash is blocked unless allowed here),
+ *  [--erlauben <Tool,...>] [--sperren <Tool,...>]` (8.2: commands are blocked unless allowed here; 8.6.0: Bash,
+ *  PowerShell and Monitor together),
  * `rechner start`, `rechner status`, `rechner werkzeuge [--erlauben <Tool,...>] [--sperren <Tool,...>]` (8.2.1: change
  * the block list on this computer), `rechner trennen`.
  */
@@ -941,7 +984,7 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
       const blocked = blockedTools(opt('erlauben'), opt('sperren'));
       const cfg = await pairRechner({ url, code, pin: opt('pin') ?? null, ausweis: opt('ausweis') ?? null, ...(opt('name') ? { name: opt('name') as string } : {}), ...(opt('ordner') ? { workdir: opt('ordner') as string } : {}), ...(max ? { max: Number(max) } : {}), dir, blocked });
       console.log(`Gekoppelt: dieser Rechner heißt „${cfg.name}“, Arbeitsordner ${cfg.workdir}.`);
-      console.log(`${blockedText(cfg.blocked)} Ändern: Symbol › „Claude darf Befehle ausführen (Bash)“ oder "rechner werkzeuge --erlauben Bash".`);
+      console.log(`${blockedText(cfg.blocked)} Ändern: Symbol › „${COMMANDS_MENU}“ oder "rechner werkzeuge --erlauben Bash".`);
       console.log('Er steht jetzt in backsAIde unter Menü › Schlüssel › Geräte und kann dort jederzeit widerrufen werden.');
       console.log('Zum Starten: das Symbol „backsAIde Rechner“ (oder "rechner start").');
       return 0;

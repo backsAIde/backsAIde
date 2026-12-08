@@ -270,6 +270,72 @@ jede Notiz-Operation geht durch `NoteService`, das die Rechte ein zweites Mal pr
     nimmt der Server den letzten Eintrag aus `X-Forwarded-For`; sonst steht dort die Adresse des Proxys, für beide Seiten
     gleich (`sameNetwork` dann wertlos). Tests:
     `test/oauth.test.ts`, `test/claude-connect-7.5.test.ts`, E2E `packages/ui/e2e/claude-connect-7.5.spec.ts`.
+- **Displaysperre statt Code im Agenten-Cockpit (seit 8.6.0, nur Android-App):** Mit eingeschalteter
+  Zwei-Faktor-Anmeldung braucht jede Claude-Sitzung auf dem Rechner der Person einen frischen Code
+  (`rechnerStepUp`, Sicherheitsprüfung 8.2, D3). In der App darf stattdessen die Displaysperre des Handys bestätigen
+  (Finger, Gesicht oder PIN/Muster/Passwort des Handys). Im Browser bleibt es beim Code.
+  - **Schlüssel:** `FingerKey.java` erzeugt im Android-Keystore ein EC-Schlüsselpaar P-256 (Alias `bsa-finger`), nur
+    zum Signieren, `setUserAuthenticationRequired(true)`, `setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG |
+    AUTH_DEVICE_CREDENTIAL)` (jede einzelne Signatur verlangt eine Entsperrung) und seit der Sicherheitsprüfung 8.6.0
+    `setUnlockedDeviceRequired(true)` (signiert nur bei entsperrtem Handy). Erst ab Android 11 (API 30); darunter geht
+    ein solcher Schlüssel mit Geräte-PIN über `BiometricPrompt` nicht, die App fragt dort weiter nach dem Code. Die
+    Abfrage ist das `BiometricPrompt` der Plattform (`android.hardware.biometrics`), keine neue Abhängigkeit;
+    Berechtigung `USE_BIOMETRIC`. Laut Android-Doku macht ein neu angelegter Finger den Schlüssel nicht ungültig, sobald
+    die Geräte-PIN erlaubt ist; Entfernen oder Zurücksetzen der Displaysperre schon (`KeyPermanentlyInvalidatedException`,
+    die App löscht ihn dann auf dem Handy und auf dem Server). Wer die PIN des Handys kennt, kann bestätigen: so gewollt
+    („Finger, sonst Gesicht/PIN“).
+  - **Server (`finger.ts`, `mfa.ts`):** Der öffentliche Schlüssel (SPKI, Base64) steht als Feld `fk` am Freigabe-Eintrag
+    des Geräts in der Zwei-Faktor-Datei der Person (`bound`), `fa` ist der Zeitpunkt des Einrichtens. Er gilt
+    `FINGER_MAX_AGE_MS` = 90 Tage (danach `enrolled: false`, die App richtet ihn mit einem Code neu ein; ein Zeitpunkt in
+    der Zukunft gilt nicht). Er lebt und stirbt mit der Freigabe: neue Freigabe des Geräts, Gerät sperren oder entfernen
+    (`afterRevoke` → `mfa.forget`), Zwei-Faktor aus oder zurückgesetzt löschen ihn. Keine Änderung an Notizen oder
+    anderen Datenformaten; ein älterer Server liest die Felder nicht.
+  - **Wege** (alle `noClaude`, nur App: Bearer-Schlüssel mit Geräte-Geheimnis, Gerät gehört zu genau diesem Schlüssel,
+    Zwei-Faktor an; Reserve-, Claude- und Agenten-Schlüssel und der Browser nie; seit der Sicherheitsprüfung 8.6.0 nur
+    mit der Kopfzeile `X-BSA-Native: 1`, sonst `403 finger_unavailable`, siehe unten):
+    `GET /v3/me/finger` → `{ available, enrolled, since? }`;
+    `POST /v3/me/finger {publicKey, code}` richtet ein und verlangt **einen frischen Code** der Authenticator-App (sonst
+    könnte eine gestohlene Sitzung ihren eigenen Schlüssel anmelden), nur P-256, sonst `400 bad_key`;
+    `DELETE /v3/me/finger` entfernt (ohne Code, nimmt nur einen Weg weg);
+    `POST /v3/me/finger/challenge {purpose: "rechner"}` → `{ challenge }` (`v1.rechner.<32 Zufallsbytes base64url>`, nur
+    im Speicher unter SHA-256, 2 Minuten, einmalig, gebunden an Person, Zugangsschlüssel, Gerät und Zweck, höchstens 5
+    offene je Person).
+  - **Im Browser (Sicherheitsprüfung 8.6.0, M2):** Die Geräteliste (`GET /v2/tokens`, Feld `finger`) zeigt bei eigenen
+    Geräten „Displaysperre eingerichtet seit …“; `DELETE /v3/devices/<id>/finger` entfernt sie (nur eigene Geräte, auch
+    ein Admin nicht für andere, ohne Code). Jedes Einrichten und Entfernen schreibt `fingerNote` als Vorgang der Person
+    („Sicherheit: Displaysperre am Handy“); ein voller oder gesperrter Speicher verliert nur die Notiz, nie die Aktion.
+  - **Start:** `POST /v3/vaults/<v>/ext/<e>/terminal` nimmt statt `code` auch `finger: {challenge, signature}`. Die App
+    signiert `"backsAIde-finger-v1\n" + challenge` (SHA-256 mit ECDSA, DER). `rechnerStepUp` prüft das nur für den Start
+    auf dem Rechner, für keinen anderen Schritt mit frischem Code (Claude-Schlüssel, Koppelcodes bleiben beim Code).
+    Jeder Fehlschlag (falsche Signatur, unbekannte, verbrauchte oder abgelaufene Challenge) zählt wie ein falscher Code
+    in derselben Drossel (`mfaCheck`): `403 finger_invalid`, gesperrt `429 too_many_attempts`.
+  - **App:** Nur die Java-Seite ruft die Wege unter `/v3/me/finger` (`Net.requestOwn`, setzt `X-BSA-Native: 1`); die
+    Seite in der WebView erreicht sie nicht (`Net.pathAllowed`) und kann keine Kopfzeilen setzen. Brücken-Operationen
+    `fingerInfo`, `fingerEnrol {code}`, `fingerProof {purpose}` (`FingerOps.java`). Java signiert nur
+    eine Challenge, die es selbst beim Server geholt hat und die genau die Form des Servers hat; die Seite bekommt
+    Challenge und Signatur zum Mitsenden, den privaten Schlüssel nie. Abmelden löscht den Schlüssel mit den anderen
+    Keystore-Schlüsseln.
+  - **Seite (`ext/terminal.ts`, `startInApp`):** In der App mit eingerichtetem Schlüssel erscheint statt des Code-Felds
+    die Abfrage des Handys. Abgebrochen oder abgelehnt: der gewohnte Code-Dialog. Ohne Schlüssel bietet der Code-Dialog
+    „Ab jetzt in dieser App mit Finger bestätigen …“ an (Haken vorbelegt): derselbe eine Code richtet ein, danach
+    startet die Sitzung gleich mit dem Finger. Ein Server vor 8.6.0 kennt den Weg nicht: nur Code.
+  - **Restrisiko:** keine Schlüssel-Bestätigung (Key Attestation). Der Server prüft nicht, dass der Schlüssel aus dem
+    Hardware-Keystore eines echten Geräts mit Bindung an die Displaysperre stammt. Entwurf (Challenge über
+    `setAttestationChallenge`, Kette bis zu den Google-Wurzeln, Sperrliste, Erweiterung 1.3.6.1.4.1.11129.2.1.17; zuerst
+    nur protokollieren) in `.planning/agent-fingerabdruck.md`.
+  - **Testbau:** `BSA_SIGNING=C:/gibt-es-nicht.json BSA_ALLOW_DEV_SIGNING=1 BSA_APK_TEST_APP=1 node scripts/build-apk.mjs`
+    baut `dist/backsAIde-<v>-dev-testapp.apk` mit der Kennung `de.backsaide.app.test` und dem Namen „backsAIde Test“
+    (nur mit dem Entwicklerschlüssel; lässt die APKs der Version in Ruhe, auch die echt signierte).
+  - **Tests:** `packages/server/test/finger-8.6.test.ts`, `packages/ui/test/finger-8.6.test.ts`,
+    `packages/ui/test/displaysperre-8.6.test.ts`, `FingerOpsTest.java`, `NetTest.java`, `apk-signing.test.ts`.
+  - **Datenschutz:** Biometrische Daten verlassen das Handy nie; Android prüft Finger oder Gesicht selbst. Der Server
+    speichert nur einen öffentlichen Schlüssel und einen Zeitpunkt je Gerät und sieht nur Signaturen
+    (`docs/RECHTSPRUEFUNG-8.6.0.md`).
+- **Pfade mit Punkt- und Leerabschnitten (seit 8.6.0, Sicherheitsprüfung 8.6.0 H1):** `http.ts` lehnt einen rohen
+  Anfragepfad (bis `?` oder `#`) mit einem `.`- oder `..`-Abschnitt (auch prozentkodiert), einem leeren inneren
+  Abschnitt oder einem Backslash für alle mit `400 bad_path` ab, bevor `new URL` ihn faltet. Vorher wurde etwa
+  `/v2/./tokens` zu `/v2/tokens`, ein Weg, den der Filter der App für die Seite nie erlaubt; `Net.pathAllowed` lehnt
+  solche Pfade jetzt ebenfalls ab. Tests: `test/raw-path-8.5.2.test.ts`, `NetTest.java`.
 
 ## 8. Notizen, Versionen, Echtzeit-Vorbereitung
 
@@ -430,6 +496,34 @@ packages/ui/src/
   `build-ui` schreibt die Zahlen nach `packages/ui/bundle-size.json`.
 - **Tests**: Komponenten mit happy-dom (`test/components.test.ts`), Modell (`test/workspace-model.test.ts`),
   Browser-Tests mit Playwright gegen den gebauten Server (`e2e/`, Testdaten nur example.org).
+- **Öffentliche Adresse beim Koppeln (seit 8.6.0):**
+  - **Regel:** Hat der Server eine bestätigte öffentliche Adresse, nehmen QR-Code, Koppel-Link (Android, iPhone,
+    anderes Gerät), der Koppel-Text des Rechner-Agenten, der Koppel-Link für neue Benutzer (Verwaltung), die
+    Konnektor-Adresse für Claude, der Bewerbungslink und die Statusadresse für Überwachungsprogramme immer diese, egal
+    über welche Adresse der Browser am PC den Server geöffnet hat. Heimnetz-Server (eigenes Zertifikat, `pin`) bleiben
+    wie bisher (LAN-IP für das Handy).
+  - **Woher:** `publicOrigin(env, certFile, tlsPort, probe)` in `server/src/zustand/probes.ts`: `BSA_PUBLIC_URL` (nur
+    https) so wie eingetragen, sonst ein DNS-Name (ohne Platzhalter und Heimnetz-Namen wie `.local`, `.lan`,
+    `fritz.box`, höchstens die ersten 5) eines nicht selbst signierten Zertifikats (`BSA_TLS_CERT`/Let's Encrypt, sonst
+    `BSA_TLS_CERT_PUBLIC` hinter einem Proxy), aber **nur, wenn die Domain-Selbstprüfung (`probeDomain`) unter diesem
+    Namen genau diesen Prozess erreicht** (Sicherheitsprüfung 8.6.0, LOW 3: ein Proxy-Zertifikat kann mehrere Namen
+    tragen). Bedient der Server sein Zertifikat selbst auf einem anderen Port als 443, kommt dieser Port dazu.
+    Berechnet beim Start, nach jedem Neuladen des Zertifikats (`watchTls`, Parameter `onReload`) und einmal pro Stunde
+    (`cli.ts`, `setPublicOrigin` in `http.ts`). Nie aus Kopfzeilen der Anfrage.
+  - **Weg zur Seite:** Feld `publicUrl` in `GET /v2/health` (`"https://host[:port]"` oder `null`). Begründung für diesen
+    Ort: Die Adresse steht ohnehin im öffentlichen Zertifikat (und in den CT-Logs) bzw. ist die vom Betreiber als
+    öffentlich eingetragene Adresse; `/v2/health` liefert schon öffentlich Fingerabdruck und LAN-Adressen, und die
+    Koppel-Seite liest es bereits. Eine angemeldete Stelle hätte nichts geschützt, nur einen zweiten Abruf gebraucht.
+  - **Seite:** `packages/ui/src/public-origin.ts` (`publicUrlOf` prüft das Format streng, `shareOrigin`, Hook
+    `useShareOrigin`), benutzt in `account.tsx` (PairTab, Rechner, Claude), `admin.tsx` (PairingCard), `apply.tsx`
+    (Bewerbungslink), `zustand.tsx` (Statusadresse und `PairingAddress`: Verwaltung › Zustand zeigt unter „Adresse zum
+    Koppeln“, welche Adresse gilt, oder warum keine bestätigt ist).
+  - **Tests:** `server/test/koppeln-oeffentlich-8.6.0.test.ts` (mit `fixtures/multi-san-cert.pem`),
+    `ui/test/koppeln-8.6.0.test.ts`.
+  - **Hinweis/Risiko:** Ein Rechner-Agent im selben Heimnetz bekommt nun die öffentliche Adresse. Leitet der Router die
+    eigene Domain nicht nach innen zurück (kein „NAT-Loopback“), erreicht er den Server darüber nicht; dann den
+    Koppel-Text von Hand auf die interne Adresse ändern (oder im Router NAT-Loopback einschalten). Das gilt nur für
+    Server mit öffentlicher Adresse.
 
 ## 16. Regeln für Beiträge
 
@@ -551,7 +645,19 @@ packages/ui/src/workspace/source.ts   NativeSource (REST v3 über die App, Offli
   `append|list|clear` (Listen), `prune`, `login`, `pair`, `logout`, `status`, `setLock`, `operator`, `setOperator`,
   `pendingPair`. Speicher- und Sync-Operationen laufen nacheinander, Anfragen parallel. Ohne
   `WEB_MESSAGE_LISTENER` (WebView älter als 82) zeigt die App einen Hinweis; kein Rückfall auf `addJavascriptInterface`.
-  Die CSP der Seite hat `frame-src 'none'`.
+  Die CSP der Seite hat `frame-src 'none'`. Seit 8.6.0 dazu `fingerInfo`, `fingerEnrol`, `fingerProof`
+  (`FingerOps.java`, `FingerKey.java`: Displaysperre statt Code im Agenten-Cockpit, Abschnitt 7); `Net.requestOwn` setzt
+  für die Wege der nativen Seite die Kopfzeile `X-BSA-Native: 1`, und `Net.pathAllowed` lehnt Pfade mit Punkt- oder
+  Leerabschnitten ab. Seit 9.0.0 dazu `theme` (`{ op: 'theme', mode: 'light'|'dark' }`: das Thema, das die Seite zeigt;
+  Systemleisten folgen ihm; `Palette.parseMode` nimmt nur genau diese zwei Werte, sonst 400), und `status` meldet
+  `night` (Nachtmodus des Handys). Die App ruft `window.__bsaTheme(mode)` beim Laden der eigenen Seite und bei jedem
+  Tag/Nacht-Wechsel (`Palette.themeScript`, nur für die eigene Herkunft). Abschnitt 35.
+- **App-Sperre (seit 9.0.0, `LockState.java`):** reiner Zustandsautomat ohne Android-Typen (`OPEN`, `COVER`, `PROMPT`),
+  `MainActivity` füttert ihn mit den Lebenszyklus-Ereignissen. Start gesperrt, nur ein OK einer offenen Abfrage öffnet;
+  über `GRACE_MS` (30 s) weg sperrt wieder, die Zeit in der eigenen Entsperr-Abfrage zählt nicht; nach Abbrechen kein
+  neuer Prompt von selbst; Tipps bei offener Abfrage zählen erst nach `STALE_MS` (60 s); monotone Uhr
+  (`SystemClock.elapsedRealtime`). Gesperrt verliert die WebView den Fokus und ist für Bedienhilfen verborgen. Farben
+  der nativen Teile in `Palette.java` und `res/values(-night)/colors.xml`.
 - **Speichernamen** (`BridgeGate.entry/list`): `boot` (Einstellungen, `/v3/me`), `legacy` (ungesendete Notizen der alten
   App), `vault:<v>` (Offline-Kopie `{ rev, notes }`), `cursor:<v>` (Änderungsnummer der Kopie), `y:<v>:<n>` (Dokument
   `{ v, cid, epoch, role, state, path }`), `s1:<v>:<n>` (Sync Step 1), `ep:<v>:<n>` (Epoche), seit 6.4 `ops:<v>`
@@ -594,7 +700,8 @@ packages/ui/src/workspace/source.ts   NativeSource (REST v3 über die App, Offli
 - **Tests:** JVM (`packages/android/app/src/test`): `BlockStoreTest` (verschlüsselt, Namen unlesbar, anderer Schlüssel,
   Manipulation, prune), `BridgeGateTest` (Herkunft, Rahmen, Namen, Pfade), `NetTest` (Geräte-Geheimnis),
   `BlockSyncServerTest` (gegen einen echten Server, `test/support/engine-server.ts`), `PinningTest` (falsches
-  Zertifikat). Seite: `e2e/x-app.spec.ts` mit `e2e/fake-native.ts` (bildet die Java-Seite nach). Server:
+  Zertifikat), seit 9.0.0 `LockStateTest` (Zustandsfolgen, Grenzen 30/60 s, Zufallsläufe) und `PaletteTest` (Java-Farben
+  gleich `colors.xml`, strenges `parseMode`). Seite: `e2e/x-app.spec.ts` mit `e2e/fake-native.ts` (bildet die Java-Seite nach). Server:
   `collab-http.test.ts`, `migration-cli.test.ts`.
 
 ## 20. Suche und Abfrage-Engine (seit 6.4)
@@ -655,6 +762,43 @@ packages/ui/src/workspace/search.ts  Suche in der Seite, Regex über den Server,
   Relevanz, unscharf), `packages/server/test/query.test.ts`, `packages/ui/test/search.test.ts`, `e2e/workspace.spec.ts`
   (Suchansicht, `query`-Blöcke). **Nicht gegen ein laufendes Obsidian geprüft** (Schritt des Besitzers, siehe
   `docs/versionen/6.4.0.md`).
+- **Funktionen in der Suche (seit 8.6.0):**
+  - **Was:** Die normale Suche findet auch Funktionen (die Befehle der Befehlsliste) und einzelne Einstellungen. Sie
+    stehen oben unter „Funktionen“, die Notizen darunter wie bisher. Gilt im Schnellwechsler (Lupe ⌕ oben, Strg+O) und
+    in der Suchansicht links (Reiter „Suche“), im Browser und in der Android-App (gleiche Oberfläche). Die Befehlsliste
+    (Strg+P) zeigt einzelne Einstellungen zusätzlich, sobald etwas getippt ist.
+  - **Dateien:** `packages/ui/src/app/find.ts` (Verzeichnis `SETTINGS`, Suchwörter `COMMAND_WORDS`, `findFunctions`,
+    `matchScore`, `revealSetting`, Auswahl im Schnellwechsler), `App.tsx` (`findCommands`, `openFound`),
+    `Workspace.tsx` (`functionsFor`, Schnellwechsler mit Gruppen), `Panes.tsx` (`SearchPane` mit Teil „Funktionen“),
+    `Palette.tsx` (Gruppenüberschriften), `commands.ts` (`Command.words`, `Command.where`).
+  - **Verzeichnis der Einstellungen:** Jeder Eintrag nennt Seite, Reiter, die sichtbare Überschrift oder Beschriftung
+    (`at`), Alltagswörter (`words`) und die Bedingung (`when`, `module`). Nur was es auf den Seiten wirklich gibt; der
+    Test `suche-8.6.0.test.ts` prüft, dass jede Überschrift im Quelltext einer Seite steht und jeder Reiter existiert.
+  - **Treffer:** Alle getippten Wörter müssen im Namen, in den Alltagswörtern oder im Ort („Einstellungen › Sitzung“)
+    vorkommen, ohne Groß/Klein, Akzente und Bindestriche („zwei faktor“ = „Zwei-Faktor“, „schlussel“ = „Schlüssel“).
+    Reihenfolge: Name beginnt mit der Eingabe, dann Name enthält alle Wörter, dann Treffer über Alltagswörter. Höchstens
+    8. Keine Funktionen bei Suchsyntax (`:`, `[`, `]`, `/`, `"`, `(`, `)`, `#`, führendes `-`) und unter 2 Zeichen.
+  - **Sprachen:** Namen und Alltagswörter laufen über `t()`, Englisch in `i18n-en.ts`; Sprachdateien können sie
+    übersetzen. Die deutschen Wörter zählen in jeder Sprache mit.
+  - **Rechte:** Nur was die Person gerade erreichen kann: Admin-Einträge nur für Admins und nie in der App (die
+    Verwaltung gibt es dort nicht), „Tresore und Rechte“ auch für Besitzer geteilter Tresore, „Altdaten“ nur für den
+    Besitzer, App-Sperre nur in der App, automatische Abmeldung und Import nur im Browser, Module, die aus sind, fallen
+    weg; Befehle nur, wenn ihr `when` gerade wahr ist.
+  - **Auswahl:** Ein Befehl läuft wie aus der Befehlsliste. Eine Einstellung öffnet Seite und Reiter
+    (`requestSettingsTab`, `requestAdminTab`, Schlüssel-Reiter), die Seite wird dafür neu aufgebaut (`key={jump}`), dann
+    sucht `revealSetting` die Überschrift oder Beschriftung (bis 5 s, weil Seiten ihre Daten nachladen), scrollt sie in
+    die Mitte, umrandet sie 2,5 s (`.bsa-found`) und setzt den Fokus: auf das Feld einer Beschriftung, sonst auf die
+    Überschrift (Bildschirmleser liest sie vor). Reiterknöpfe gleichen Namens werden übergangen. Hängt eine Einstellung
+    von Daten ab (etwa „Längere Zeit bis zur Abmeldung“ nur bei eingeschalteter Abmeldung), öffnet die Suche den Reiter.
+  - **Schnellwechsler (Sicherheitsprüfung 8.6.0, LOW 4 und 5):** Die Art eines Eintrags (Notiz, Funktion, neue Notiz)
+    ist ein eigenes Feld, nie aus dem Notizpfad gelesen (ein Pfad darf Steuerzeichen enthalten und hätte sonst eine
+    Funktion vortäuschen können). Nach dem Tippen nimmt Enter die beste Notiz oder „Neue Notiz „…“ anlegen“ (am Ende der
+    Liste, solange keine Notiz genau so heißt); eine Funktion läuft nur, wenn sie mit Pfeiltasten oder Maus gewählt wurde.
+  - **Barrierefreiheit:** Liste bleibt Combobox mit Listbox; Gruppenüberschriften sind `role="presentation"`, der Ort
+    steht als Text in jeder Option. In der Suchansicht ein eigener Abschnitt mit Überschrift und normalen Knöpfen.
+  - **AdminTab** liegt jetzt in `app/types.ts`; `requestAdminTab` nimmt jeden Reiter, die Verwaltung nimmt die Anfrage
+    immer ab und fällt bei einem Reiter, den die Person nicht hat, auf den ersten zurück.
+  - **Tests:** `packages/ui/test/suche-8.6.0.test.ts`, `packages/ui/e2e/v-suche-8.6.0.spec.ts`.
 
 ## 21. Arbeitsbereich, Graph und Darstellung (seit 6.5)
 
@@ -1413,3 +1557,187 @@ Ausführlich in `docs/versionen/8.3.0.md`. Kurz zum Wiederfinden:
 - **Beenden:** `cli.ts` `stop` (keine neuen Verbindungen, 15 s trennen, 60 s Exit 1). Test `shutdown-8.3.test.ts` nur
   unter Linux mit gebautem Programm.
 - **Name:** `ui/app/brand.tsx` `Name`, `branded(text)` für übersetzte Texte mit „backsAIde“ (Schlüssel bleiben gleich).
+
+## 32. Neu in 8.7.0: Rechner-Reihenfolge, Eingabezeile auf Touch-Geräten, Test-App
+
+- **Rechner-Reihenfolge (`ext/term/rechner-hub.ts`):** `ordered(userId)` sortiert die verbundenen Agenten nach
+  `HubDeps.order` (aus `AgentGate.rechnerOrder`: `rechnerFirst[userId]` vorn, dann `rechnerDevices` in
+  Einfügereihenfolge = Kopplungsreihenfolge), Unbekannte zuletzt, neueste zuerst. `answering(list)` pingt alle außer
+  dem letzten gleichzeitig (`probe`, `probeMs` = 4000, Pong über `Conn.pongs`); der letzte gilt ohne Ping als
+  erreichbar. `open()` probiert die Kandidaten der Reihe nach, wechselt bei Fehlern aus `SWITCH_ON` (offline, timeout,
+  full, claude_missing, pty_missing, update, refused), nicht bei Aufruffehlern; `resume` nur auf dem ersten. Ergebnis
+  `RemotePty.machine` und `.skipped`, Audit `rechner.switch`. `reachable()` (erster Antwortender) bedient `projects()`,
+  `logList()`, `logGet()`; `machines(userId)` liefert `MachineInfo[]` für das Cockpit.
+- **Namen:** `nameOf` nimmt den Namen aus dem Hello des Agenten, sonst das Geräte-Label ohne `RECHNER_LABEL_PREFIX`
+  (`rechner/protocol.ts`, auch beim Koppeln in `agent.ts` benutzt).
+- **Wahl:** `TermService.setFirstMachine` (Rechte über `claudeRights`, gleiche wie `projects()`), Route
+  `PUT /v3/vaults/<v>/ext/<ext>/machine` mit `{ id: <16 hex> | null }`, RPC `terminal.machine` (Seite, Recht
+  `process:terminal`, nicht für Gäste). Gespeichert in `ExtState.rechnerFirst` (per `Object.defineProperty`), gelöscht in
+  `dropUser`.
+- **Cockpit (`extensions/src/agenten-cockpit`):** `machinesHtml` (ab zwei Rechnern), `whereNote`, `startNote` (fragt
+  `projects()` und `list()` gleichzeitig; klassisch und Chat).
+- **Touch-Eingabe (`ui/src/ext/touch-input.ts`, `frame-terminal.ts`):** `isTouchDevice` über `(pointer: coarse)`;
+  dann `disableStdin`, verstecktes Textfeld `inputmode="none"`, ohne Fokus, eigene Eingabezeile. Mit
+  `bracketedPasteMode` geht die Zeile als `ESC[200~…ESC[201~
+` (ESC aus dem Text entfernt), sonst Text und 60 ms später
+  `
+`. `attachTouchScroll` scrollt per Finger.
+- **Android:** `MainActivity.secureWindow(packageName)` ist nur für `de.backsaide.app.test` falsch; `Ausweis.describe`
+  schreibt den Grund einer gescheiterten Identitätsprüfung nach `logcat` (Tag `BSA`, ohne Abfrageteil, lange
+  schlüsselähnliche Folgen entfernt). Test `App87Test`.
+- **Tests:** `server/test/rechner-wechsel-8.7.0.test.ts`, `extensions/test/rechner-wechsel-8.7.0.test.ts`,
+  `ui/test/touch-input-8.7.test.ts`, Android `App87Test`.
+
+## 33. Neu in 8.8.0: sichtbare Höhe für Rahmen, Blättern auf dem zweiten Bildschirm, Bewerten, Bewertungs-Einblendung
+
+- **Sichtbare Höhe (`ui/src/ext/frame.ts`, `frame-runtime.ts`, `protocol.ts`):** `ExtFrame.watchViewport()` (nach
+  `connect`, nicht für versteckte Rahmen) schickt `{ type: 'viewport', px }` mit `visibleHeight(el)` = min(Höhe des
+  nächsten scrollenden Vorfahren `scrollPane`, `visualViewport.height`), bei `resize` von `visualViewport` (sonst `window`) und per
+  `ResizeObserver` auf den Bereich; nur bei Änderung. Die Laufzeit setzt `--bsa-vh` in einem eigenen `<style>` (`:root`, 120 bis 4000 px, kein `style`-Attribut) und
+  reicht nichts an den Worker (`ToWorker` schließt `viewport` aus). Grund: Der Rahmen wächst mit seinem Inhalt, `vh`
+  im Rahmen ist seine eigene Höhe.
+- **Cockpit (`extensions/src/agenten-cockpit/style.css`):** unter `@media (pointer: coarse)` `.drawer` als Spalte,
+  `.terms` zuerst, `.keys` eine wischbare Zeile, `#drawer-size` aus, `.term` = `max(240px, var(--bsa-vh) - 64px)` für
+  alle Höhenstufen.
+- **Blättern (`touch-input.ts` `pageKeys`, `frame-terminal.ts`):** auf `buffer.active.type === 'alternate'` schickt
+  das Wischen `ESC[5~`/`ESC[6~` über `onInput` (eine Taste je `rows/2` Zeilen, Rest bleibt stehen), sonst Verlauf wie
+  8.7.0. Neue NAV-Tasten `kPgUp`/`kPgDn` in `view.ts`.
+- **Bewerten:** `FEEDBACK_URL` (`core/src/index.ts`) in Fußzeile (`App.tsx`) und `AboutView` (`about.tsx`),
+  Übersetzungen in `i18n-en.ts`.
+- **Bewertungs-Einblendung:** Antworten `RATING_CHOICES` in `@backsaide/core`; Logik rein in `server/src/bewertung.ts`
+  (`ratingDue`, `nextRating` gibt `null` = nichts speichern, `ratingText`; Endzustand `fertig`;
+  `RATING_FIRST_MS` 3 Tage, `RATING_LATER_MS` 14 Tage), Feld `User.bewertung` (`users/directory.ts`),
+  `UserService.ratingDue`/`setRating`, Routen `GET`/`POST /v3/me/bewertung` (`noClaude`), Auskunft `bewertung`
+  (`service.ts`). Seite: `ui/src/app/bewertung.tsx` (`loadRatingDue`, `RatingDialog`), in `App.tsx` nach
+  `loadUnseenNews` nur ohne Neuigkeiten.
+- **Tests:** `ui/e2e/v-cockpit-handy-8.8.spec.ts`, `ui/test/ext-worker-6.9c.test.ts` (Höhe im echten Rahmen),
+  `ui/test/touch-input-8.7.test.ts` (Blättern), `server/test/bewertung-8.8.test.ts`, `ui/e2e/v-bewertung-8.8.spec.ts`.
+
+## 34. Neu in 9.0.0 (Server)
+
+Serverteile zur Gestaltungsprüfung vom 06.12.2026 (Punkte F1, F2, F3 und F6 aus „Außerhalb der Gestaltung“).
+
+- **Hinweis gesehen (F1):** Logik rein in `server/src/hinweise.ts` (`parseHint`, `nextHints`, `hintView`, `hintsText`),
+  Feld `User.hinweise` (`users/directory.ts`, verschlüsselt im Verzeichnis wie `bewertung`, keine Umwandlung alter
+  Daten: fehlt das Feld, ist nichts ausgeblendet), `UserService.hintsSeen`/`dismissHint`, Routen `GET`/`POST
+  /v3/me/hinweise` (`noClaude`). Ein Eintrag ist `{id, fp, at, until}`: Kennung des Hinweises (`^[a-z][a-z0-9-]{0,31}$`),
+  Fingerabdruck des Inhalts, den die Seite bildet (`^[A-Za-z0-9_.:,|=+-]{0,128}$`, z. B. welche Prüfungen warnen),
+  und bis wann (`days` 1 bis 365, Vorgabe 14; `null` = bis sich der Inhalt ändert). Ein Hinweis bleibt weg, solange
+  ein gültiger Eintrag mit gleicher Kennung und gleichem Fingerabdruck da ist; ein anderer Fingerabdruck bringt ihn
+  sofort zurück. Höchstens 32 Einträge je Person (der älteste fällt weg), abgelaufene werden beim nächsten Schreiben
+  entfernt. Die gleiche Anfrage (gleicher Fingerabdruck und gleiche Frist) noch einmal schreibt nichts (kein ständiges
+  Neuschreiben des Verzeichnisses); eine andere Frist ersetzt den Eintrag, so wird aus „Später“ (14 Tage) ein „nicht
+  mehr zeigen“ (`null`) (Prüfung 9.0.0, I7). Jede gespeicherte Änderung schreibt das ganze Verzeichnis neu, deshalb
+  höchstens 30 Änderungen je Person in 10 Minuten und mindestens 1 Sekunde Abstand (`HintWriteLimit`, im Speicher,
+  je `userId`); darüber 429 `too_many`, ohne zu schreiben (Prüfung 9.0.0, L3). Gilt für alle Geräte der Person; nie
+  im Browser gespeichert. In der Auskunft nach Art. 15 als `ausgeblendeteHinweise`.
+- **Server neu starten (F2):** `GET`/`POST /v2/server/restart` in `api/rest/v2.ts` (neben `/v2/master-key/restart`,
+  weil dort `env.updater` bereitliegt). Nur Admins (`admin`), kein Claude (`noClaude`), Ändern nur im Browser
+  (`browserOnly`, damit gilt der Schutz gegen fremde Seiten aus `signIn`: eigene `Origin` und JSON-Pflicht).
+  Der Rumpf braucht `{ "confirm": true }`, sonst 400 `confirm_required`. Ohne `BSA_RESTART_AFTER_UPDATE=1` 409
+  `no_self_restart` (niemand würde den Server wieder starten). Läuft gerade etwas, das der Neustart abschneiden würde,
+  409 `busy` mit `what` (Prüfung 9.0.0, L4): Herunterladen einer Sicherung (`backupBusy`, `backup_download`), Sicherung
+  oder Wiederherstellungstest der Sicherungszentrale (`Zustand.busy`, `backup`/`restore_test`), ein Export oder
+  Umzug-Paket (`exportsRunning`, `export`), ein Import (`importBusy`, `import`) oder das Vorbereiten eines neuen
+  Hauptschlüssels (`Service.restartBlocker`, `master_key`). Das Wiederherstellen aus einer Sicherung gibt es nur vor
+  der Einrichtung, dann kann sich noch kein Admin anmelden. Die gleiche Prüfung gilt für `/v2/master-key/restart`;
+  beide Routen teilen den Merker `restarting`, so schließt nie zweimal jemand den Dienst. Vor dem Ende muss ein
+  Eintrag `server.restart` ins Sicherheitsprotokoll (`ext/audit.ts`, Service `logServerRestart`): Fehlt das Protokoll
+  oder scheitert das Schreiben, 503 `audit_unavailable` und kein Neustart (Prüfung 9.0.0, L5). Dann 202, nach 500 ms
+  `service.close()` und `restartNow()` (Exit 0), wie beim Neustart nach dem Hauptschlüssel-Tausch. Ein zweiter Aufruf
+  in der Zeit: 409 `restarting`. Bewusst ohne frischen Authenticator-Code (Entscheidung des Betreibers zur Prüfung
+  9.0.0): Ein Neustart ändert keine Daten, Rechte oder Schlüssel, er betrifft nur die Erreichbarkeit für kurze Zeit; er
+  ist schon auf Admins im Browser mit eigener `Origin`, ausdrückliche Bestätigung und Eintrag im Sicherheitsprotokoll
+  beschränkt, und wer eine Admin-Sitzung hat, könnte Schlimmeres tun als neu starten. Neu gestartet wird vom Dienstverwalter: systemd `Restart=always`, Windows-Dienst (Schleife in
+  `backsaide-service.cs`), Docker `restart: unless-stopped` (NAS-Pakete, `nas-start.cjs` gibt den Exit-Code weiter).
+  Danach ist der Server gesperrt, bis sich ein Gerät eines Admins anmeldet (wie nach jedem Neustart).
+- **Container (F3):** `wake.ts` `detectContainer` (`/.dockerenv`, `/run/.containerenv`, Variable `container`,
+  `/proc/1/cgroup` mit docker/containerd/kubepods/libpod/lxc; nur unter Linux), einmal beim Start. `WakeInfo.container`;
+  im Container sind `macs` leer und `standby` `null`, weil die virtuelle Karte des Containers zum Aufwecken nutzlos ist.
+  Sichtbar in `GET /v3/admin/wecken` (`own.container`), `GET /v3/me/server-wake` und `GET /v3/me/rechner` (`wake`).
+  Die offiziellen NAS-Pakete nutzen das unveränderte Node.js-Abbild, deshalb entscheidet die Datei `/.dockerenv`.
+- **Sicherung ohne Widerspruch (F6):** `backupOverview().last.result` ist `none` (noch keine Sicherung), `ok` oder
+  `error`. Die Seite zeigt „Ergebnis: in Ordnung“ nur bei `ok`.
+- **Tests:** `server/test/server-9.0.0.test.ts`.
+
+## 35. Gestaltungssystem 9.0 (Papier mit Lila)
+
+Grundregel: Farbe nur dort, wo man handeln soll; ein Verlauf (`--brand-grad`) nur im Logo. Alle Farben, Abstände,
+Schriftgrößen, Rundungen und Schatten sind Tokens in `ui/src/styles.css` (`:root`, `:root[data-theme='dark']`,
+`:root[data-theme='auto']` in `@media (prefers-color-scheme: dark)`). Die Farbwerte stehen gespiegelt in `PALETTE`
+(`ui/src/theme.ts`); ein Test hält beide gleich. Neue Stile nehmen nur Tokens, keine festen Farben.
+
+- **Farben (hell / dunkel):** `--bg` #F7F5EC / #111014, `--surface` #FFFCF0 / #1A191E, `--surface-2` #F2F0E5 /
+  #232228, `--raised` #FFFDF7 / #2B2A30, `--text` #1C1B1A / #EDEDED, `--muted` #62615C / #AAA5B8, `--line` #DAD8CE /
+  #3A3840, `--line-strong` (= `--field-border`) #878580 / #6E6B78, `--accent` #5746AF / #A594F9, `--accent-hover`
+  #46378F / #B9AAFF, `--on-accent` #FFFCF0 / #100F0F, `--accent-soft`, `--accent-text`, `--focus`, `--danger(-soft,
+  -text)`, `--warn(-soft)`, `--ok(-soft)` und die Füllungen der Abzeichen `--ok-fill` #17784A / #126A40, `--warn-fill`
+  #A84F0C / #94450A, `--alarm-fill` #8A1C15 / #7E1A12 (tiefes Rot, Warnzeichen als Scheibe, im Dunkeln mit hellem Rand) mit `--on-*-fill` in Textweiß.
+- **Kontraste (WCAG 2.x AA):** jede Schrift (Text, gedämpft, Links, Statustexte) mindestens 4,5 : 1 auf `bg`, `surface`,
+  `surface-2` und `raised`; Feld- und Knopfrahmen (`--line-strong`) mindestens 3 : 1 gegen Seite, Karte und graue
+  Fläche (gemessen 3,6 hell, 3,4 dunkel); Hauptknopf 7,0 / 7,5; Abzeichen 5,3 bis 6,2. Eine eigene Akzentfarbe wird
+  mit `readableAccent` so lange aufgehellt bzw. abgedunkelt, bis sie 4,5 : 1 auf der Karte erreicht; `onAccent` wählt die
+  Schrift darauf. Gesperrte Teile sind von WCAG ausgenommen, sehen aber flach grau aus.
+- **Abstände:** `--space-1` bis `--space-8` = 4, 8, 12, 16, 24, 32 px (`--gap` = 16 px). Bedienhöhen `--ctl` 32 px,
+  `--ctl-sm` 28 px, Leiste `--bar` 44 px, Lesebreite `--line-width` 46rem.
+- **Schriftgrößen:** Skala zur eingestellten Textgröße `--ui-size` (Vorgabe 15 px): `--fs-xs` 0,8, `--fs-sm` 0,9,
+  `--fs-md` 1, `--fs-lg` 1,15, `--fs-xl` 1,45, `--fs-2xl` 1,8.
+- **Rundungen:** `--radius` 6 px (Einstellung „Rundung“), `--radius-sm` die Hälfte, `--radius-lg` +4 px (10 px),
+  `--radius-pill` für Abzeichen. Schatten `--shadow`, `--shadow-pop` (dunkel ohne Linienschatten).
+- **Knopfstufen:** `button`/`a.btn` ruhig mit Rahmen (Normalfall); `.primary` voll lila, **höchstens einer je Bereich**
+  (Dialog, Karte, Formular); `.soft` lila getönt für zweite Schritte; `.link` reiner Text, unterstrichen; `.danger` roter
+  Rahmen. `button.on`/`aria-pressed` = getönt mit lila Rahmen. `:disabled` flach grau ohne Hover. Keine Verläufe,
+  keine Textschatten. Knopfreihen in `.actions` (Flex, Umbruch, Abstand `--space-2`); Knöpfe hintereinander im Fließtext
+  bekommen den Abstand über eine `:where(p, li, td, dd)`-Regel.
+- **Felder:** eine Regel für alle Textfelder (auch ohne `type`), `select` und `textarea`: Höhe `--ctl`, Rahmen
+  `--field-border`, Fokus in `--accent`; `::placeholder` in `--muted` mit voller Deckkraft; Kästchen, Optionsfelder,
+  Regler und `progress` mit `accent-color`. Zahlenfelder 8 Zeichen breit.
+- **Abzeichen:** `.badge` grau, `.badge.ok` grün gefüllt, `.badge.warn` orange gefüllt („offen“, Zähler),
+  `.badge.alarm` rot gefüllt (Warn-Dreieck, „besondere Rechte“). Statuswerte bleiben grau, nur der Haken ist grün.
+- **Hinweiskasten `.info`:** ruhiger Kasten mit lila Kante links, z. B. die Code-Frage bei der Anmeldung (statt Rot).
+- **Symbole (`ui/src/icons.tsx`):** `<Icon name label?>` mit Lucide (`lucide-static` 1.88.0, nur zum Bauen,
+  Lizenz ISC, von Feather abgeleitete Symbole MIT), 18 px, Strich 1,75, Farbe der Schrift. Jedes Symbol einzeln aus
+  `lucide-static/dist/esm/icons/<name>.mjs` eingebunden (`ui/src/lucide.d.ts`); das Markup kommt zur Bauzeit aus dem
+  Paket, nie aus Daten. Neben sichtbarem Text ohne `label` (dekorativ), allein mit `label` (zugänglicher Name). Neue
+  Symbole in `ICON_NAMES` eintragen; Lizenztexte in `LIZENZEN.md` und `NOTICE`.
+- **Schriften:** Source Sans 3 (`--font-ui`) und Source Serif 4 (`--font-read`, Überschriften und Lesetext), die
+  Original-Dateien von Adobe als variable WOFF2 (unverändert, `ui/assets/fonts/<familie>/`, je mit `LICENSE.md`, SIL
+  OFL 1.1, reservierter Name „Source“). `scripts/build-ui.mjs` legt sie unter `/fonts/<familie>/<datei>` in die Assets
+  (`font/woff2`, Lizenz als Text) und bricht ab, wenn `app.css` eine Schrift verlangt, die nicht mitkommt. Keine
+  Anfrage an Google oder ein CDN (CSP `font-src 'self' data:`). Ersatz: Systemschriften.
+- **Hinweise (`ui/src/app/hinweise.ts`, Server Abschnitt 34):** `orderBanners` (Warnung > Sicherheit > Empfehlung),
+  höchstens ein Hinweis sichtbar, der Rest hinter „{n} weitere Hinweise“. `fingerprint(parts)` bildet den Fingerabdruck
+  des Inhalts in den Zeichen, die der Server annimmt (höchstens 128, sonst FNV-1a-Hash). `loadSeenHints` (`GET
+  /v3/me/hinweise`, ein älterer Server: leer, also alle Hinweise sichtbar), `dismissHint(id, fp)` (`POST`); `seenHint`
+  blendet nur bei gleicher Kennung und gleichem Fingerabdruck aus. Nichts im Browser-Speicher.
+- **Tastatur offen (`ui/src/app/keyboard.ts`):** `watchKeyboard` setzt `kb-open` an `<html>`, wenn ein Editorfeld
+  (`.cm-content`, `.cm-editor`, `.mobile-toolbar`) den Fokus hat und die sichtbare Höhe unter `KB_SHARE` (70 %) der
+  größten gesehenen Höhe liegt; Drehen setzt die größte Höhe neu. Die CSS blendet dann Kopfzeile, Hinweise, Fußzeile,
+  Seitenleiste, Reiter, Notizkopf, Eigenschaften und Statuszeile aus.
+- **Reiter unter 480 px (`Tabs` in `ui/src/common.tsx`):** neben der Reiterzeile eine Auswahlliste `.tabs-select` mit
+  denselben Werten und demselben `onChange`; die CSS zeigt unter 480 px nur die Liste (volle Breite).
+- **Cockpit-Tokens über den Rahmen (`ui/src/ext/theme-tokens.ts`):** Die Seite gibt Erweiterungsrahmen die Tokens aus
+  `TOKEN_NAMES` als `--bsa-<name>`: zuerst als `<style>` im Rahmendokument vor dem Stylesheet der Erweiterung
+  (`frameDocument(..., tokens)`), dann bei jeder Änderung (`MutationObserver` auf `data-theme`/`style`/`class` von
+  `<html>`, `prefers-color-scheme`) als Nachricht `{ type: 'theme', theme, tokens }`. Nur bekannte Namen, Farben nach
+  strengem Muster (Hex, `rgb(a)`), `radius` als Länge; so kommt nie `;`, Klammern, `url(` oder ein Kommentar ins CSS.
+  Die Laufzeit (`frame-runtime.ts`) prüft erneut, setzt `html[data-theme]` und schreibt in ihr eigenes `<style>`; die
+  Nachricht geht nie an den Worker (`ToWorker` schließt sie aus). Das Cockpit (`extensions/src/agenten-cockpit/
+  style.css`) nimmt nur diese Tokens, keine eigenen Farben, keine Verläufe. Die Schrift bleibt die Systemschrift, weil
+  die CSP des Rahmens nur `font-src data:` erlaubt.
+- **Android-Brücke (Abschnitt 19):** `window.__bsaTheme(mode)` wird beim Laden des Moduls `theme.ts` definiert; die App
+  ruft es nach dem Laden und bei jedem Tag/Nacht-Wechsel. Beim Start liest die Seite einmal `status.night`
+  (`watchPhoneTheme`); „Automatisch“ folgt in der App diesem Wert statt `prefers-color-scheme` (die WebView meldet den
+  Nachtmodus nicht immer). Die Seite antwortet mit `op: 'theme'` und dem Thema, das sie zeigt (nur bei Änderung), damit
+  Status- und Navigationsleiste ihre Flächenfarbe tragen. `values-night` (`isLightTheme=false`) und Fenster-Hintergrund
+  in der Flächenfarbe verhindern das weiße Aufblitzen. `theme-color` in `index.html` und Manifest: #F7F5EC / #111014.
+- **Tests, die das System bewachen:** `ui/test/tokens-9.0.test.ts` (Kontraste hell und dunkel, `auto` gleich dunkel,
+  `styles.css` gleich `PALETTE`, festgelegte Farben des Inhabers, Abzeichen und Knöpfe nutzen die Tokens, Verlauf nur im
+  Logo, keine Textschatten und Altfarben, Schriften nur vom eigenen Server samt Lizenz, Symbole ohne Skript),
+  `ui/test/rahmen-9.0.test.ts` (Hinweise, Reiter-Auswahlliste, `kb-open`, unbekannte Notiz, Thema-Brücke),
+  `ui/test/cockpit-theme-9.0.test.ts` (Token-Prüfung, Rahmendokument, Laufzeit gibt `theme` nicht weiter),
+  `extensions/test/cockpit-9.0-design.test.ts` (ein Hauptknopf, nur App-Tokens, Gruppen, Handy-Anordnung),
+  `ui/test/verwaltung-9.0.test.ts` und `verwaltung-app-9.0.test.ts` (Zustand, Neustart, Container, Sicherung, Knöpfe
+  neben Feldern, Klartext statt `browser_only`), `ui/test/theme.test.ts`, `ui/e2e/v-rahmen-9.0.spec.ts` (Handy mit
+  offener Tastatur mindestens 250 px zum Schreiben, Schnellwechsler, Reiter), `ui/e2e/v-design-7.4.spec.ts` (angepasst),
+  Android `PaletteTest` und `LockStateTest`.

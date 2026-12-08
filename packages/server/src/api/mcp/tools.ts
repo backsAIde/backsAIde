@@ -12,6 +12,7 @@ import { ExtError } from '../../ext/rights.js';
 import { claudeAtLeast } from '../../vaults/acl.js';
 import { parseMeldung, verlaufZuEintraegen } from '../../app/vorgaenge.js';
 import { MAIL_TOOLS, isMailNote, mailGerahmt } from './mail-tools.js';
+import { ADD, OUTWARD, READ, REPLACE, type ToolHints } from './hints.js';
 
 /**
  * The tools Claude gets over MCP (6.0). They run on the application services and the index, with the rights of the
@@ -38,8 +39,13 @@ export interface Tool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  /** Only read: the tool is marked read-only for the client. */
+  /**
+   * The agent cockpit lets Claude run it without asking (agentgate.ts): it reads (mail_lesen also marks the mail as
+   * read). What the client is told is in `hints`.
+   */
   readOnly?: boolean;
+  /** 8.6.0: the MCP tool annotations sent with tools/list (hints.ts). */
+  hints: ToolHints;
   /** 8.0.0: the module the tool belongs to (absent for the person when off). */
   module?: ModuleId;
   run(service: Service, args: Record<string, unknown>, ctx: ToolCtx): Promise<ToolOut>;
@@ -128,6 +134,7 @@ export const TOOLS: Tool[] = [
   {
     // Kept under its old name (7.0) so a Claude that still knows it gets an answer; there is nothing to unlock any more.
     name: 'license_status',
+    hints: READ,
     description: 'Show the backsAIde server version, its Server-ID and its licence: free software under the GNU AGPL-3.0, without trial, seats or licence codes.',
     inputSchema: { type: 'object', properties: {}, required: [] },
     readOnly: true,
@@ -138,6 +145,7 @@ export const TOOLS: Tool[] = [
   {
     // 8.5.0: Claude checks at the start of a session that it talks to the person's own server, before it writes.
     name: 'server_ausweis',
+    hints: READ,
     description: 'Identity check of this backsAIde server: its identity fingerprint and the Kontrollwort the person set in backsAIde. Call it at the start of a session before you write anything, and compare both with what the person told you in their own instructions. If either differs or the Kontrollwort is missing although the person gave you one, write nothing and warn the person: this may not be their server; they should lock this Claude key under Menu › Keys.',
     inputSchema: { type: 'object', properties: {}, required: [] },
     readOnly: true,
@@ -153,6 +161,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'list_vaults',
+    hints: READ,
     description: 'The vaults (note collections) this connection can see, with what Claude may do in each: read, append (read, create notes, add to the end) or write (also replace).',
     inputSchema: { type: 'object', properties: {}, required: [] },
     readOnly: true,
@@ -163,6 +172,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'list_notes',
+    hints: READ,
     description: 'List all notes (path, last change). Optional folder prefix.',
     inputSchema: obj({ folder: str('Only notes below this folder, e.g. "Projekte"') }, []),
     readOnly: true,
@@ -175,6 +185,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'recent_notes',
+    hints: READ,
     description: 'The most recently changed notes, newest first.',
     inputSchema: obj({ limit: { type: 'number', description: 'How many (default 10, max 50)' } }, []),
     readOnly: true,
@@ -187,6 +198,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'read_note',
+    hints: READ,
     description: 'Read the full text of a note. The second part of the answer gives its revision: pass it as baseRev to write_note when replacing the note.',
     inputSchema: obj({ path: str('Note path, e.g. "Projekte/Idee.md"') }, ['path']),
     readOnly: true,
@@ -201,6 +213,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'read_pinnwand',
+    hints: READ,
     module: 'pinnwand',
     description: 'Read a Pinnwand (a .pinnwand board of cards and connections; an Obsidian .canvas file is read the same way) as a readable outline: its cards (text, file, link, group) with place, size and content, and the connections between them. File cards name the file only; read that file with read_note.',
     inputSchema: obj({ path: str('Path of a .pinnwand file, e.g. "Projekte/Plan.pinnwand"') }, ['path']),
@@ -221,6 +234,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'search_notes',
+    hints: READ,
     description: 'Search all notes for a text (case-insensitive) in title and content.',
     inputSchema: obj({ query: str('Text to find') }, ['query']),
     readOnly: true,
@@ -242,6 +256,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'query',
+    hints: READ,
     description: 'Search notes with Obsidian\'s search syntax: words (all must match), "exact phrase", OR, -exclude, (groups), /regex/, file:, path:, content:, match-case:, ignore-case:, tag:#x, line:(a b), block:(a b), section:(a b), task:, task-todo:, task-done:, [property], [property:value], [property:>5], [property:null]. Returns matching notes with the matching lines.',
     inputSchema: obj({
       query: str('Search in Obsidian syntax, e.g. tag:#project task-todo:(call OR email)'),
@@ -275,6 +290,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'write_note',
+    hints: REPLACE,
     description: 'Create a note. To replace an existing note set overwrite to true and pass baseRev, the revision read_note showed; changes others made since are merged in, and when they clash the write is refused (read again and retry). Use append_note to add to a note.',
     inputSchema: obj({ path: str('Note path ending in .md'), content: str('Full text'), overwrite: { type: 'boolean', description: 'Replace an existing note' }, baseRev: { type: 'number', description: 'Revision the new text is based on (from read_note); required with overwrite' } }, ['path', 'content']),
     async run(service, a, ctx) {
@@ -291,6 +307,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'append_note',
+    hints: ADD,
     description: 'Add text to the end of a note (creates it if missing). Safe against parallel edits.',
     inputSchema: obj({ path: str('Note path ending in .md'), text: str('Text to add') }, ['path', 'text']),
     async run(service, a, ctx) {
@@ -301,6 +318,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'backlinks',
+    hints: READ,
     description: 'Notes that link to (or embed) the given note, resolved like Obsidian (shortest path, folders, case, .md optional).',
     inputSchema: obj({ path: str('Note path') }, ['path']),
     readOnly: true,
@@ -314,6 +332,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'outgoing_links',
+    hints: READ,
     description: 'Links and embeds in a note and where they point (resolved or unresolved; a note this connection may not read counts as unresolved).',
     inputSchema: obj({ path: str('Note path') }, ['path']),
     readOnly: true,
@@ -327,6 +346,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'tags',
+    hints: READ,
     description: 'All tags with counts (nested tags like #a/b count for #a too), or with "tag" the notes carrying it.',
     inputSchema: obj({ tag: str('Optional tag, e.g. "projekt" or "projekt/alpha"') }, []),
     readOnly: true,
@@ -345,6 +365,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'properties',
+    hints: READ,
     description: 'Front matter properties of the vault with their type, or with "name" the notes and their value of that property.',
     inputSchema: obj({ name: str('Optional property name') }, []),
     readOnly: true,
@@ -363,6 +384,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'tasks',
+    hints: READ,
     module: 'aufgaben',
     description: 'Tasks (- [ ] and - [x]) across the vault. A task is assigned to people by name in its line: @Paula, @[Paula Muster] or @Paula_Muster.',
     inputSchema: obj({
@@ -382,6 +404,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'base_query',
+    hints: READ,
     module: 'ansichten',
     description: 'Run a database view (an .ansicht file by path, or an Obsidian .base file or base YAML) or a Dataview query (DQL: TABLE/LIST/TASK … FROM … WHERE … SORT …, no JavaScript) over the notes you may read, and get the rows as a Markdown table (or CSV). Formulas use Obsidian\'s Bases functions (file.hasTag(), file.inFolder(), if(), date(), now() …).',
     inputSchema: obj({
@@ -422,6 +445,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'list_attachments',
+    hints: READ,
     description: 'Files stored with the notes (pictures, PDFs, ...). In a note they appear as ![name](bsa:HASH) for a picture or [name](bsa:HASH) for another file; HASH is the id used by read_attachment.',
     inputSchema: obj({}, []),
     readOnly: true,
@@ -433,6 +457,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'read_attachment',
+    hints: READ,
     description: 'Shows an attached picture (PNG, JPEG, GIF, WebP) up to 5 MB. Other files cannot be read here; they are only listed.',
     inputSchema: { type: 'object', properties: { hash: str('The HASH from bsa:HASH in a note or from list_attachments') }, required: ['hash'] },
     readOnly: true,
@@ -451,6 +476,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'skills_catalog',
+    hints: READ,
     module: 'skills',
     description: "The skill library of this server (Agent Skills stored in backsAIde): one line per skill with name, its folder, what it is for, and whether it contains scripts. Call this first when a task might match one of the skills; then load the matching skill with skill_get.",
     inputSchema: { type: 'object', properties: { query: str('Optional word to filter by name, folder or purpose') }, required: [] },
@@ -470,6 +496,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'skill_get',
+    hints: READ,
     module: 'skills',
     description: 'Load one skill from the library by name: its SKILL.md instructions and the list of its other files (load those with skill_file only when the instructions need them).',
     inputSchema: { type: 'object', properties: { name: str('Skill name from skills_catalog') }, required: ['name'] },
@@ -491,6 +518,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'skill_file',
+    hints: READ,
     module: 'skills',
     description: 'Read one supporting file of a skill (reference, template, script source) as text. Reading a script never runs it.',
     inputSchema: { type: 'object', properties: { name: str('Skill name'), path: str('File path inside the skill, e.g. "references/guide.md"') }, required: ['name', 'path'] },
@@ -509,6 +537,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'extension_commands',
+    hints: READ,
     description: 'Commands that extensions switched on in a vault offer to Claude (6.9). Run one with run_extension_command.',
     inputSchema: obj({}, []),
     readOnly: true,
@@ -524,6 +553,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'run_extension_command',
+    hints: OUTWARD,
     description: 'Runs a command of an extension (see extension_commands). It acts with your rights and the rights of the extension, whichever is narrower; Claude rules apply.',
     inputSchema: obj({ extension: str('Extension id'), command: str('Command name'), input: { type: 'object', description: 'Input of the command (optional)' } }, ['extension', 'command']),
     async run(service, a, ctx) {
@@ -541,6 +571,7 @@ export const TOOLS: Tool[] = [
   // person, never anybody else's; not tied to a vault.
   {
     name: 'vorgaenge_liste',
+    hints: READ,
     module: 'cockpit',
     description: "The person's Vorgänge (shared work state: what Claude in the agent cockpit, Claude on a PC and the person did lately), newest first: id, source (cockpit, pc, andere), title, start, end or running, last commands. Read one with vorgang_lesen.",
     inputSchema: { type: 'object', properties: {}, required: [] },
@@ -553,6 +584,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'vorgang_lesen',
+    hints: READ,
     module: 'cockpit',
     description: 'Read one Vorgang (from vorgaenge_liste) with its full history: who (du = the person, claude, werkzeug = a tool call) did what, when. Use it to pick up where another Claude session left off.',
     inputSchema: { type: 'object', properties: { id: str('Id from vorgaenge_liste') }, required: ['id'] },
@@ -566,6 +598,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'vorgang_melden',
+    hints: ADD,
     module: 'cockpit',
     description: 'Report the state of your work as a Vorgang, so the person and every other Claude session (agent cockpit, PC) see it at once. Without id a new Vorgang is made and its id returned; with the id of an own Vorgang the history is added to it. "verlauf" is Markdown: lines starting with "Du:", "Claude:" or "Werkzeug:" begin a new entry. Keep it short: what was asked, what was done, what is open.',
     inputSchema: {

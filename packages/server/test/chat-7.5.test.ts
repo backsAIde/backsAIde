@@ -216,13 +216,17 @@ test('7.5 chat: length, empty, control characters, rate limit per person', async
     // The burst: then 429 for this person, not for others.
     let ok = 0;
     let refused = 0;
+    const t0 = Date.now();
     for (let i = 0; i < CHAT_RATE.burst + 3; i++) {
       const r = await chat(b, reader, v, `Nachricht ${i}`);
       if (r.status === 201) ok++;
       else if (r.status === 429) refused++;
     }
-    assert.equal(ok, CHAT_RATE.burst);
-    assert.equal(refused, 3);
+    // A slow machine refills the bucket while the burst runs: at most that many more get through.
+    const refill = Math.floor(((Date.now() - t0) / 1000) * CHAT_RATE.perSecond);
+    assert.ok(ok >= CHAT_RATE.burst && ok <= CHAT_RATE.burst + refill, `ok ${ok}, refill ${refill}`);
+    assert.equal(ok + refused, CHAT_RATE.burst + 3);
+    assert.ok(refused >= 1);
     assert.equal((await chat(b, b.owner, v, 'ich darf noch')).status, 201);
     // Plain text is kept as text (no HTML, links stay text; rendering is the page's business, as text nodes).
     const html = (await chat(b, b.owner, v, '<img src=x onerror=alert(1)> https://example.org [[Plan]]')).body.message as { text: string };

@@ -50,8 +50,17 @@ export function allNews(notes: readonly NewsEntry[], current: string, lang: 'de'
     .map((e) => inLang(e, lang));
 }
 
+/**
+ * 9.0.0: the last published version before it. 8.6.0 to 8.8.0 were only internal builds (test servers); whoever
+ * confirmed one of them there still sees everything since this release once, so nobody misses a step.
+ */
+export const NEWS_LAST_RELEASE = '8.5.1';
+const NEWS_REPLAY_UNTIL = '9.0.0';
+
 /** The notes newer than what the person saw (missing: NEWS_BASELINE) and not newer than the running version. */
 export function unseenNews(notes: readonly NewsEntry[], seen: string | undefined, current: string, lang: 'de' | 'en'): NewsItem[] {
-  const since = seen ?? NEWS_BASELINE;
+  const own = seen ?? NEWS_BASELINE;
+  const internal = compareVersions(own, NEWS_LAST_RELEASE) > 0 && compareVersions(own, NEWS_REPLAY_UNTIL) < 0;
+  const since = internal ? NEWS_LAST_RELEASE : own;
   return allNews(notes, current, lang).filter((e) => compareVersions(e.version, since) > 0);
 }

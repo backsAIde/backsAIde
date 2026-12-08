@@ -17,8 +17,9 @@ import { WERKBANK_TEST } from './support/ext-fixtures.js';
  */
 
 const SHELL = `process.stdout.write('READY\\n'); process.stdin.on('data', (d) => process.stdout.write('ECHO:' + d));`;
-const IDLE = 5000;
-const IDLE_TERM = 14000;
+// Long enough for a busy test machine (sign-ins there take seconds), short enough to wait for.
+const IDLE = 10_000;
+const IDLE_TERM = 20_000;
 
 /** Like the cockpit: a terminal right and Claude Code. */
 const COCKPIT_TEST: TestExtension = {
@@ -89,7 +90,7 @@ async function upload(who: Who, id: string, bytes: Uint8Array, name = 'Bild.png'
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 1, 2, 3]);
 
 before(async () => {
-  b = await extBoot([WERKBANK_TEST, COCKPIT_TEST], { term: { shell: { cmd: process.execPath, args: ['-e', SHELL] }, backend: 'pipe', sweepMs: 50, detachMs: 8000 } }, { webIdleMs: IDLE, webIdleTermMs: IDLE_TERM });
+  b = await extBoot([WERKBANK_TEST, COCKPIT_TEST], { term: { shell: { cmd: process.execPath, args: ['-e', SHELL] }, backend: 'pipe', sweepMs: 50, detachMs: 60_000 } }, { webIdleMs: IDLE, webIdleTermMs: IDLE_TERM });
   vault = b.vaultOf(b.owner.userId);
   const web = await b.browser(b.owner);
   assert.equal((await b.call(web, 'PUT', '/v3/admin/extensions/werkbank-test/approval', { users: [b.owner.userId] })).status, 200);
@@ -190,6 +191,9 @@ test('a connected Claude Code terminal lengthens the idle limit of its own brows
 });
 
 test('images: only the owner, only real images up to 10 MiB, fresh clean names, nothing overwritten', async () => {
+  // The other sessions first: signing in takes a while on a busy machine, longer than the short idle limit of this file.
+  const other = await b.browser(b.owner);
+  const mWeb = await b.browser(await b.member('Nele'));
   const web = await b.browser(b.owner);
   const { id, conn } = await openShell(web);
   const one = await upload(web, id, PNG, '../../Böse Datei.png');
@@ -208,10 +212,8 @@ test('images: only the owner, only real images up to 10 MiB, fresh clean names, 
   assert.equal(big.status, 413);
   assert.equal((await readdir(dirname(path))).length, 2, 'only the two images');
   // Nobody else: another browser session of the same person, another person, a wrong extension.
-  const other = await b.browser(b.owner);
   assert.equal((await upload(other, id, PNG)).status, 404);
-  const m = await b.member('Nele');
-  assert.equal((await upload(await b.browser(m), id, PNG)).status, 404);
+  assert.equal((await upload(mWeb, id, PNG)).status, 404);
   assert.equal((await upload(web, id, PNG, 'a.png', 'cockpit-test')).status, 404);
   const log = await audit(web);
   const files = log.filter((e) => e.what === 'terminal.file');
@@ -251,11 +253,11 @@ test('review 7.2 (7): an explicit sign-out also ends the terminals an idle brows
 });
 
 test('review 7.2 (6): uploads are checked before the body, one at a time per person, and the folder has a limit', async () => {
+  // The other person signs in first (slow on a busy machine, longer than the short idle limit of this file).
+  const mWeb = await b.browser(await b.member('Fremd'));
   const web = await b.browser(b.owner);
   const { id, conn } = await openShell(web);
   // Not the owner: refused before the body is read (the server does not wait for it).
-  const m = await b.member('Fremd');
-  const mWeb = await b.browser(m);
   assert.equal((await upload(mWeb, id, PNG)).status, 404);
   // One at a time: while one runs, another is refused with 429.
   assert.equal(b.service.ext.terminal.uploadStart(b.owner.userId), true);

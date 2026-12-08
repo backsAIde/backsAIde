@@ -25,6 +25,11 @@ export interface WakeInfo {
   macs: string[];
   /** Can this server sleep at all? false for a Raspberry Pi; null when unknown. */
   standby: boolean | null;
+  /**
+   * 9.0.0 (design audit F3): the server runs in a container (Docker, Podman). Its network cards are then the container's
+   * virtual ones, useless for waking: `macs` stays empty and the page explains that the host computer's MAC is needed.
+   */
+  container: boolean;
 }
 
 /**
@@ -58,8 +63,28 @@ const IS_PI = ((): boolean => {
   }
 })();
 
+/**
+ * 9.0.0: does this process run in a container? Docker puts `/.dockerenv` into every container, Podman
+ * `/run/.containerenv`; systemd-nspawn, LXC and Podman set the variable `container`; cgroup v1 names the runtime in
+ * `/proc/1/cgroup`. The official NAS packages use the plain Node.js image (no own marker), so the files decide there.
+ */
+export function detectContainer(exists: (p: string) => boolean = existsSync, read: (p: string) => string = (p) => readFileSync(p, 'utf8'), env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'linux') return false;
+  if (exists('/.dockerenv') || exists('/run/.containerenv')) return true;
+  if (typeof env.container === 'string' && env.container !== '') return true;
+  try {
+    return /\/(docker|containerd|kubepods|libpod|lxc)[/-]/.test(read('/proc/1/cgroup'));
+  } catch {
+    return false;
+  }
+}
+
+/** Asked once: a process does not move into or out of a container. */
+const IN_CONTAINER = detectContainer();
+
 /** What the server tells its own devices about waking it. */
-export function wakeInfo(nets: ReturnType<typeof networkInterfaces> = interfaces(), platform: NodeJS.Platform = process.platform, pi = IS_PI): WakeInfo {
+export function wakeInfo(nets: ReturnType<typeof networkInterfaces> = interfaces(), platform: NodeJS.Platform = process.platform, pi = IS_PI, container = IN_CONTAINER): WakeInfo {
+  if (container) return { macs: [], standby: null, container: true };
   const macs = new Set<string>();
   for (const list of Object.values(nets)) {
     for (const n of list ?? []) {
@@ -68,7 +93,7 @@ export function wakeInfo(nets: ReturnType<typeof networkInterfaces> = interfaces
     }
   }
   const standby = pi ? false : platform === 'win32' || platform === 'darwin' ? true : null;
-  return { macs: [...macs].slice(0, WAKE_MAX), standby };
+  return { macs: [...macs].slice(0, WAKE_MAX), standby, container: false };
 }
 
 /** Sends the magic packet for each address as a broadcast (port 9). Never throws. */
@@ -105,16 +130,36 @@ export function sendWake(macs: string[], target = '255.255.255.255', port = 9): 
 }
 
 /**
- * Windows: may a magic packet wake this computer? true when a network card has "Wake on Magic Packet" on, false when
- * none has, null when unknown (no Windows, no answer). Changes nothing.
+ * The PowerShell behind probeWakeWindows. Get-NetAdapterPowerManagement shows no card at all without administrator
+ * rights, and the service runs without them (NT SERVICE\backsAIde); found in the field test on 02.12.2026, the health
+ * page then warned wrongly. So when it shows nothing, the physical cards are compared with `powercfg /devicequery
+ * wake_armed`, which needs no administrator rights. Prints "pm <n>", "armed <n>" or "unknown".
+ */
+export const WAKE_PROBE_PS = [
+  '$pm = @(Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue)',
+  "if ($pm.Count -gt 0) { 'pm ' + @($pm | Where-Object { $_.WakeOnMagicPacket -eq 'Enabled' }).Count; return }",
+  '$nics = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { $_.InterfaceDescription })',
+  "if ($nics.Count -eq 0) { 'unknown'; return }",
+  '$armed = @(powercfg /devicequery wake_armed 2>$null | ForEach-Object { $_.Trim() })',
+  "if ($LASTEXITCODE -ne 0) { 'unknown'; return }",
+  "'armed ' + @($nics | Where-Object { $armed -contains $_ }).Count",
+].join('\n');
+
+/** The answer of WAKE_PROBE_PS: true when a card can wake, false when none can, null when unknown. */
+export function parseWakeProbe(out: string): boolean | null {
+  const m = /^(pm|armed) (\d+)$/.exec(out.trim());
+  return m ? Number(m[2]) > 0 : null;
+}
+
+/**
+ * Windows: may a magic packet wake this computer? true when a network card may wake it, false when none may, null when
+ * unknown (no Windows, no answer). Changes nothing.
  */
 export function probeWakeWindows(platform: NodeJS.Platform = process.platform): Promise<boolean | null> {
   if (platform !== 'win32') return Promise.resolve(null);
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue | Where-Object { $_.WakeOnMagicPacket -eq 'Enabled' } | Measure-Object).Count"], { timeout: 20_000, windowsHide: true }, (err, out) => {
-      if (err) return resolve(null);
-      const n = Number(String(out).trim());
-      resolve(Number.isFinite(n) ? n > 0 : null);
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAKE_PROBE_PS], { timeout: 20_000, windowsHide: true }, (err, out) => {
+      resolve(err ? null : parseWakeProbe(String(out)));
     });
   });
 }

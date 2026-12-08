@@ -103,7 +103,10 @@ const RULES = [
   { name: 'own domain', re: /\b([a-z0-9-]+)\.ipv64\.(?:de|net)\b/gi, allow: (m) => IPV64_EXAMPLES.has(m[1].toLowerCase()) },
   { name: 'own name', re: /ktegermany|seurfa|psycho(?!log)/i },
   { name: 'name with umlaut (write Kaepplinger)', re: /Käpplinger/ },
-  { name: 'internal wording', re: /Meisters?|linux7/ },
+  { name: 'internal wording', re: /\bMeisters?\b|\blinux7\b/ },
+  // 8.8.0 (release security check): the owner's machines by folder name or short address. The rule above had
+  // backspace characters instead of word boundaries from 27.11.2026 on and never matched.
+  { name: 'owner machine', re: /Zweigstelle|(?:Server|Testserver) \.7\b/ },
   { name: 'street address outside the legal notice', re: /Raiffeisenstr/, skip: new Set(['IMPRESSUM.md', 'DATENSCHUTZ.md', 'website/impressum.html', 'website/datenschutz.html']) },
   { name: 'user profile path', re: /C:[\\/]+Users[\\/]/i },
   { name: 'personal drive path', re: /(?<![A-Za-z0-9])E:[\\/]/, strip: DRIVE_EXAMPLE },

@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { Client, must, totp } from './harness.js';
-import { freshOwnerCode, login, state, watchConsole } from './util.js';
+import { freshOwnerCode, login, removePerson, state, watchConsole } from './util.js';
 
 /**
  * 7.5 Tresor-Chat in the browser: two people in a shared vault see each other in the chat tab (with the note the other
@@ -15,6 +15,7 @@ let page: Page;
 let errors: string[] = [];
 let vault = '';
 let paulaSid = '';
+let paulaId = '';
 let paula: { ctx: BrowserContext; page: Page; errors: string[] } | null = null;
 
 const base = (): string => state().base;
@@ -70,6 +71,7 @@ test.beforeAll(async ({ browser }) => {
   await put('Geheim/Gehalt.md', '# Gehalt\n\nGEHEIM 5000\n');
   // Paula writes in the vault but may not see the folder "Geheim".
   const made = (await api(page, 'POST', '/v3/users', { name: 'Paula Chat', role: 'member' })).body as { id: string; pairing: { code: string } };
+  paulaId = made.id;
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/members/${made.id}`, { role: 'editor' })).status, body: {} }, 'member');
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/rules`, { userId: made.id, folder: 'Geheim', role: 'none' })).status, body: {} }, 'rule');
   const paired = must(await new Client(s.base, null, '').call<{ token: string }>('POST', '/v2/pair', { code: made.pairing.code, label: 'Paula Laptop' }), 'pair');
@@ -91,6 +93,7 @@ test.afterAll(async () => {
   await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined);
   await page.getByLabel('Tresor wählen').selectOption(state().personalId).catch(() => undefined);
   await page.waitForTimeout(1500);
+  await removePerson(page, paulaId);
   await page.close();
 });
 

@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { buildAuth, deviceGate, signIn } from '../../api/rest/router.js';
 import { HttpError } from '../../api/rest/util.js';
 import type { Service } from '../../service.js';
-import { agentKnowsChat, agentKnowsProjects, parseFromAgent, resumeIdOk, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
+import { agentKnowsChat, agentKnowsProjects, parseFromAgent, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
 import { ExtError } from '../rights.js';
 import type { Pty } from './pty.js';
 import type { LogFile } from './vorgaenge-sync.js';
@@ -18,8 +18,8 @@ import type { LogFile } from './vorgaenge-sync.js';
  *
  * - Only the device key of a registered Rechner-Agent signs in here (no browser cookie, no Origin, no "Für Claude"
  *   key, no reserve key, no phone key); the device is registered and counted like a phone and is gone with its key.
- * - Sessions of a person go only to that person's own agents (the newest connected one for a new session; a running
- *   session stays with the agent that runs it). An agent of one key replaces only an older connection of the same key.
+ * - Sessions of a person go only to that person's own agents (8.7.0: the first that answers in the person's order for
+ *   a new session, up to 8.6 the newest connection; a running session stays with the agent that runs it). An agent of one key replaces only an older connection of the same key.
  * - A lost connection keeps the sessions `graceMs` long: the agent comes back and names the sessions it still runs;
  *   whatever it names that the server does not know (any more) is ended on the computer.
  * - The agent decides what it starts; the server can only ask for Claude Code (see the protocol).
@@ -27,6 +27,13 @@ import type { LogFile } from './vorgaenge-sync.js';
 
 /** 8.5.0: how long a session waits for its agent after a lost connection. */
 export const RECHNER_GRACE_MS = 10 * 60_000;
+
+/** 8.7.0: one of the person's computers for the cockpit (paired name, connected now), in the order of new sessions. */
+export interface MachineInfo {
+  id: string;
+  name: string;
+  connected: boolean;
+}
 
 export interface RechnerInfo {
   name: string;
@@ -46,7 +53,12 @@ interface Conn {
   /** 7.6.0: heard from since the last ping (pong or any message); when it was pinged last. */
   alive: boolean;
   pingAt: number;
+  /** 8.7.0: waiting reachability checks (`probe`), answered by the next pong. */
+  pongs: (() => void)[];
 }
+
+/** 8.7.0: start failures after which a new session tries the person's next computer. */
+const SWITCH_ON = new Set(['rechner_offline', 'rechner_timeout', 'rechner_full', 'claude_missing', 'pty_missing', 'rechner_update', 'rechner_refused']);
 
 interface Wait {
   keyId: string;
@@ -69,6 +81,11 @@ export interface HubOptions {
    * and "+ Claude" ran into "Dein Rechner hat nicht rechtzeitig geantwortet".
    */
   heartbeatMs?: number;
+  /**
+   * 8.7.0: how long the first computer of the person's order may take to answer a ping before a new session goes to the
+   * next one (default 4 s). A sleeping laptop keeps its connection open on the server until the heartbeat cuts it.
+   */
+  probeMs?: number;
 }
 
 export interface HubDeps {
@@ -77,14 +94,21 @@ export interface HubDeps {
   audit: (userId: string, what: string, detail: string) => void;
   /** Device keys that went away: their agents' notes keys go too. */
   sweepKeys?: () => void;
+  /** 8.7.0: the person's Rechner-Agent keys in the order a new session tries them (agentgate.ts rechnerOrder). */
+  order?: (userId: string) => string[];
+  /** 8.7.0: the name a Rechner-Agent was paired under (its device key's label), or null. */
+  label?: (keyId: string) => string | null;
 }
 
 /** One cockpit session that runs on a person's computer (bound to the agent key that runs it). */
-class RemotePty implements Pty {
+export class RemotePty implements Pty {
   readonly backend = 'rechner' as const;
   pid = 0;
   lostAt: number | null = null;
   done = false;
+  /** 8.7.0: the computer it runs on (its paired name) and the ones before it in the order that did not answer. */
+  machine = '';
+  skipped: string[] = [];
   private data: ((d: string) => void)[] = [];
   private errs: ((d: string) => void)[] = [];
   private exits: ((code: number | null) => void)[] = [];
@@ -156,6 +180,7 @@ export class RechnerHub {
   private readonly graceNow: () => number;
   private readonly replyMs: number;
   private readonly heartbeatMs: number;
+  private readonly probeMs: number;
 
   constructor(
     private readonly service: Service,
@@ -168,24 +193,80 @@ export class RechnerHub {
     this.graceNow = opts.graceNow ?? Date.now;
     this.replyMs = opts.replyMs ?? 20_000;
     this.heartbeatMs = opts.heartbeatMs ?? 30_000;
+    this.probeMs = opts.probeMs ?? 4000;
     this.timer = setInterval(() => this.sweep(), opts.sweepMs ?? 5000);
     this.timer.unref();
   }
 
-  /** The person's newest connected agent. */
-  private newest(userId: string): Conn | null {
-    let best: Conn | null = null;
-    for (const c of this.conns.values()) if (c.userId === userId && c.info !== null && (!best || c.at > best.at)) best = c;
-    return best;
+  /**
+   * 8.7.0: the person's connected agents in the person's order (see `HubDeps.order`); agents the order does not know
+   * come last, newest first. Up to 8.6 a new session always went to the newest connection.
+   */
+  private ordered(userId: string): Conn[] {
+    const order = this.deps.order?.(userId) ?? [];
+    const rank = (c: Conn): number => {
+      const i = order.indexOf(c.keyId);
+      return i < 0 ? order.length : i;
+    };
+    return [...this.conns.values()].filter((c) => c.userId === userId && c.info !== null).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
   }
 
-  /** The person's agent as it introduced itself (the newest), or null when none is connected. */
+  /** The first connected agent of the person's order. */
+  private first(userId: string): Conn | null {
+    return this.ordered(userId)[0] ?? null;
+  }
+
+  /**
+   * The name a computer is shown under: the name it gives itself when connected (its pairing name), else the label of
+   * its device key without the "Rechner " the pairing puts in front.
+   */
+  private nameOf(keyId: string, c?: Conn): string {
+    const label = this.deps.label?.(keyId);
+    return c?.info?.name || (label?.startsWith(RECHNER_LABEL_PREFIX) ? label.slice(RECHNER_LABEL_PREFIX.length) : label) || 'Rechner';
+  }
+
+  /** 8.7.0: true when the agent answers a ping within `ms` (a sleeping computer's connection stays open but is silent). */
+  private probe(c: Conn, ms: number): Promise<boolean> {
+    if (c.ws.readyState !== c.ws.OPEN) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const done = (ok: boolean): void => {
+        clearTimeout(timer);
+        c.pongs = c.pongs.filter((f) => f !== hit);
+        resolve(ok);
+      };
+      const hit = (): void => done(true);
+      const timer = setTimeout(() => done(false), ms);
+      c.pongs.push(hit);
+      try {
+        c.ws.ping();
+      } catch {
+        done(false);
+      }
+    });
+  }
+
+  /**
+   * 8.7.0: which of these agents (in order) answer a ping within `probeMs`, all pinged at once. The last one counts as
+   * answering without a ping: with nothing behind it, its own requests time out as before.
+   */
+  private answering(list: Conn[]): Promise<boolean[]> {
+    return Promise.all(list.map((c, i) => (i === list.length - 1 ? Promise.resolve(true) : this.probe(c, this.probeMs))));
+  }
+
+  /** 8.7.0: the first agent of the person's order that answers (where a new session would start now). */
+  private async reachable(userId: string): Promise<Conn | null> {
+    const list = this.ordered(userId);
+    const ok = await this.answering(list);
+    return list.find((_, i) => ok[i]) ?? null;
+  }
+
+  /** The person's agent as it introduced itself (the first of the order), or null when none is connected. */
   info(userId: string): RechnerInfo | null {
-    return this.newest(userId)?.info ?? null;
+    return this.first(userId)?.info ?? null;
   }
 
   connected(userId: string): boolean {
-    return this.newest(userId) !== null;
+    return this.first(userId) !== null;
   }
 
   /** 7.4: all connected agents for the admin overview (who, which computer, since when, how many sessions; never content). */
@@ -227,21 +308,61 @@ export class RechnerHub {
   }
 
   /**
-   * Starts Claude Code on the person's newest connected computer for the cockpit session `id`. `token(keyId)` gives
-   * that agent's own "Für Claude" key for the notes. Rejects with ExtError `rechner_offline`, `rechner_full`,
-   * `agent_not_found`, `claude_missing`, `pty_missing`, `rechner_refused` or `rechner_timeout`.
+   * Starts Claude Code on one of the person's computers for the cockpit session `id`. `token(keyId)` gives that agent's
+   * own "Für Claude" key for the notes. Rejects with ExtError `rechner_offline`, `rechner_full`, `agent_not_found`,
+   * `claude_missing`, `pty_missing`, `rechner_refused` or `rechner_timeout`.
+   *
+   * 8.7.0 (owner, 06.12.2026): the computers are tried in the person's order. One that does not answer a ping within
+   * `probeMs`, or that cannot start the session (away, full, too old, no Claude Code), hands over to the next connected
+   * one; the session tells where it runs and which computers before it were not reachable. Resuming a chat stays on the
+   * first computer (the conversation is stored only there).
    */
-  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], o: { chat?: boolean; resume?: string | null } = {}): Promise<Pty> {
-    const c = this.newest(userId);
-    if (!c || !c.info) throw new ExtError('unavailable', 'rechner_offline');
-    // 7.6.0: an older agent ignores the project and would start in the work folder; it is asked to update instead.
-    if (project !== null && !agentKnowsProjects(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
-    // 8.4.0: an older agent drops `chat` and would start a terminal instead.
+  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], o: { chat?: boolean; resume?: string | null } = {}): Promise<RemotePty> {
     const chat = o.chat === true;
-    if (chat && !agentKnowsChat(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
     const resume = chat && o.resume ? o.resume : null;
     if (resume !== null && !resumeIdOk(resume)) throw new ExtError('bad_request', 'bad_request');
     if (chat && remote !== null) throw new ExtError('bad_request', 'bad_request');
+    const order = this.deps.order?.(userId) ?? [];
+    const list = this.ordered(userId);
+    const tries = resume !== null ? list.slice(0, 1) : list;
+    const ok = await this.answering(tries);
+    let last: Error = new ExtError('unavailable', 'rechner_offline');
+    for (let i = 0; i < tries.length; i++) {
+      const c = tries[i];
+      if (!c) continue;
+      const more = i < tries.length - 1;
+      if (!ok[i]) {
+        last = new ExtError('unavailable', 'rechner_timeout');
+        continue;
+      }
+      let pty: RemotePty;
+      try {
+        pty = await this.openOn(c, userId, id, cols, rows, token, agent, project, remote, mcp, chat, resume);
+      } catch (e) {
+        if (more && e instanceof ExtError && SWITCH_ON.has(e.message)) {
+          last = e;
+          continue;
+        }
+        throw e;
+      }
+      pty.machine = this.nameOf(c.keyId, c);
+      // Everything before it in the order did not take it: not connected, silent, or refused.
+      const at = order.indexOf(c.keyId);
+      const before = at < 0 ? tries.slice(0, i).map((x) => x.keyId) : order.slice(0, at);
+      pty.skipped = before.map((k) => this.nameOf(k, this.conns.get(k)));
+      if (pty.skipped.length) this.deps.audit(userId, 'rechner.switch', `${pty.machine} (${pty.skipped.join(', ')} nicht erreichbar)`);
+      return pty;
+    }
+    throw last;
+  }
+
+  /** Starts the session on this one agent (see `open`). */
+  private async openOn(c: Conn, userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null, remote: string | null, mcp: McpServerEntry[], chat: boolean, resume: string | null): Promise<RemotePty> {
+    if (!c.info || this.conns.get(c.keyId) !== c) throw new ExtError('unavailable', 'rechner_offline');
+    // 7.6.0: an older agent ignores the project and would start in the work folder; it is asked to update instead.
+    if (project !== null && !agentKnowsProjects(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
+    // 8.4.0: an older agent drops `chat` and would start a terminal instead.
+    if (chat && !agentKnowsChat(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
     if (this.running(userId, c.keyId) >= c.info.max) throw new ExtError('limit', 'rechner_full');
     const keyId = c.keyId;
     const pty = new RemotePty(id, userId, keyId, (m) => this.send(keyId, m), (p) => {
@@ -295,25 +416,43 @@ export class RechnerHub {
     return r.path;
   }
 
-  /** 7.6.0: the project folders in the work folder of the person's newest computer (empty for an older agent). */
-  async projects(userId: string): Promise<string[]> {
-    const c = this.newest(userId);
+  /**
+   * 7.6.0: the project folders in the work folder of the person's computer (empty for an older agent). 8.6.0: with
+   * whether Claude may run commands there (`cmds`; an older agent does not say). 8.7.0: of the first computer of the
+   * person's order that answers (where a new session would start), with its name (`machine`).
+   */
+  async projects(userId: string): Promise<{ names: string[]; cmds?: 'blocked' | 'allowed'; machine: string }> {
+    const c = await this.reachable(userId);
     if (!c?.info) throw new ExtError('unavailable', 'rechner_offline');
     if (!agentKnowsProjects(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
+    const machine = this.nameOf(c.keyId, c);
     const r = await this.ask(c.keyId, (req) => ({ t: 'projects', req }));
-    return r.t === 'projects' ? [...r.names].sort((a, b) => a.localeCompare(b, 'de')) : [];
+    if (r.t !== 'projects') return { names: [], machine };
+    return { names: [...r.names].sort((a, b) => a.localeCompare(b, 'de')), ...(r.cmds ? { cmds: r.cmds } : {}), machine };
   }
 
-  /** The session logs in the work folder of the person's newest computer (Vorgänge). */
+  /**
+   * 8.7.0: the person's paired computers in the order a new session tries them, whether each is connected now and
+   * which one the person put first (for the cockpit's choice).
+   */
+  machines(userId: string): MachineInfo[] {
+    const order = this.deps.order?.(userId) ?? [];
+    return order.map((k) => {
+      const c = this.conns.get(k);
+      return { id: k, name: this.nameOf(k, c), connected: c?.info != null && c.userId === userId };
+    });
+  }
+
+  /** The session logs in the work folder of the person's first computer that answers (Vorgänge). */
   async logList(userId: string): Promise<LogFile[]> {
-    const c = this.newest(userId);
+    const c = await this.reachable(userId);
     if (!c) return [];
     const r = await this.ask(c.keyId, (req) => ({ t: 'logs', req }));
     return r.t === 'logs' ? r.files.sort((a, b) => b.mtime - a.mtime) : [];
   }
 
   async logGet(userId: string, uuid: string): Promise<string> {
-    const c = this.newest(userId);
+    const c = await this.reachable(userId);
     if (!c) throw new ExtError('not_found');
     const r = await this.ask(c.keyId, (req) => ({ t: 'log', req, uuid }));
     if (r.t !== 'log' || typeof r.text !== 'string') throw new ExtError('not_found');
@@ -357,9 +496,10 @@ export class RechnerHub {
     await new Promise<void>((resolve) => {
       this.wss.handleUpgrade(req, socket, head, (ws) => {
         resolve();
-        const c: Conn = { ws, userId, keyId, info: null, at: Date.now(), alive: true, pingAt: Date.now() };
+        const c: Conn = { ws, userId, keyId, info: null, at: Date.now(), alive: true, pingAt: Date.now(), pongs: [] };
         ws.on('pong', () => {
           c.alive = true;
+          for (const f of c.pongs.splice(0)) f();
         });
         const first = setTimeout(() => ws.close(4400, 'no hello'), 10_000);
         ws.on('message', (data: Buffer, isBinary: boolean) => {

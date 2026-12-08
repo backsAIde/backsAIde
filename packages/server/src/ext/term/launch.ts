@@ -141,7 +141,7 @@ export async function terminalCommand(mode: LaunchMode, admin: Readonly<AdminExt
 /**
  * 8.4.2: can Claude Code start on this server at all? Under Linux the helper runs it from the system path (the
  * cockpit installer asks for /usr/local/bin/claude), unisolated from the admin's program list. Without it the server
- * must not try (linux7, 29.11.2026: with the Rechner-Agent away the start failed with a wrong text about the notes).
+ * must not try (Linux test server, 29.11.2026: with the Rechner-Agent away the start failed with a wrong text about the notes).
  */
 export function claudeOnServer(mode: LaunchMode, admin: Readonly<AdminExtState>, exists: (p: string) => boolean = existsSync): boolean {
   if (mode.kind === 'off') return false;

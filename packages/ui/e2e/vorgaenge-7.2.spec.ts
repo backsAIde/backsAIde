@@ -57,6 +57,8 @@ test.beforeAll(async ({ browser }) => {
   expect(vorgangId).not.toBe('');
   await page.goto(s().base);
   await expect(page.locator('.ws')).toBeVisible();
+  // The left side bar keeps the tab an earlier spec chose (the layout is stored on the server): the file tree is shown here.
+  await page.locator('aside.side.left').getByRole('tab', { name: 'Dateien' }).click();
 });
 
 test.afterAll(async () => {
@@ -141,7 +143,7 @@ test('7.4: the agent button sits in the top bar and opens the Agenten-Cockpit at
   const icon = await page.locator('.ribbon .icon').first().boundingBox();
   expect(icon?.width ?? 0).toBeGreaterThanOrEqual(34);
   await expect(page.locator('.ribbon .icon[aria-label^="Agent"]')).toHaveCount(0);
-  const agent = page.locator('.tb-slot-right .agent-btn');
+  const agent = page.locator('header.top .agent-btn');
   await expect(agent).toBeVisible();
   await agent.click();
   await expect(page.getByRole('tab', { name: 'Agenten-Cockpit' })).toHaveAttribute('aria-selected', 'true');
@@ -187,9 +189,13 @@ test('a Vorgang reported by Claude over MCP (Bearer key) is marked "gemeldet: Du
   await expect(page.locator('aside.side.left [data-vg-reload]')).toBeVisible();
   // No native browser dialog may show up from here on (they cannot be moved).
   page.on('dialog', (d) => { nativeDialogs.push(d.message()); void d.dismiss(); });
-  const key = (await api('POST', '/v2/tokens', { label: 'E2E Claude Vorgänge', mcp: true })) as { id: string; token: string };
+  // 8.2.1 (audit A1): a Claude key needs a fresh code of the authenticator app.
+  const key = (await api('POST', '/v2/tokens', { label: 'E2E Claude Vorgänge', mcp: true, code: await freshOwnerCode() })) as { id: string; token: string };
   claudeToken = key.token;
-  await api('PUT', `/v3/devices/${key.id}/claude`, { vault: s().personalId, access: 'append' });
+  // Review 8.2 (C1): Vorgänge quote every vault, so the connection also needs the read right on every vault the owner
+  // sees (the earlier specs made several); appending in the personal one is what lets it report.
+  const { vaults } = (await api('GET', '/v3/vaults')) as { vaults: { id: string }[] };
+  for (const v of vaults) await api('PUT', `/v3/devices/${key.id}/claude`, { vault: v.id, access: v.id === s().personalId ? 'append' : 'read' });
   const r = await mcp('vorgang_melden', { titel: 'E2E: per MCP gemeldet', verlauf: 'Du: Bitte die Steuer prüfen.\nClaude: Geprüft, alles da.' });
   expect(r.isError, r.text).toBe(false);
   const id = /id ([A-Za-z0-9-]+)/.exec(r.text)?.[1] ?? '';
@@ -220,8 +226,9 @@ test('"Diesen Vorgang löschen" asks in our own movable dialog; cancel keeps it,
   await page.mouse.move(g.x + g.width / 2 + 120, g.y + g.height / 2 + 60, { steps: 5 });
   await page.mouse.up();
   const after = await dlg.boundingBox();
-  expect(Math.round((after?.x ?? 0) - before.x)).toBe(120);
-  expect(Math.round((after?.y ?? 0) - before.y)).toBe(60);
+  // 9.0.0: a centred dialog may start on a half pixel (its sticky button row changes the height): one pixel of play.
+  expect(Math.abs((after?.x ?? 0) - before.x - 120)).toBeLessThanOrEqual(1);
+  expect(Math.abs((after?.y ?? 0) - before.y - 60)).toBeLessThanOrEqual(1);
   await dlg.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dlg).toHaveCount(0);
   expect((await page.request.get(`${s().base}/v3/vorgaenge/${vorgangId}`)).status()).toBe(200);
@@ -282,7 +289,7 @@ test('settings: both Vorgänge switches are kept on the server (also after a rel
 test('administration: deleting a person asks in our own dialog and names the system account and "sudo userdel -r"', async () => {
   await openMenu('Verwaltung');
   await page.getByRole('tab', { name: 'Benutzer' }).click();
-  const row = page.locator('li.row').filter({ hasText: s().readerName });
+  const row = page.locator('li.user-row').filter({ hasText: s().readerName });
   await row.getByRole('button', { name: 'Löschen' }).click();
   const dlg = confirmDialog();
   await expect(dlg).toContainText(`„${s().readerName}“ endgültig löschen?`);

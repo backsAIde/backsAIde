@@ -20,13 +20,13 @@ def grafik_tresore():
 def grafik_cockpit():
     s = DEFS
     s += kasten(20, 100, 170, 90, 'Du|Browser oder Handy|mit Authenticator-Code', '#fff7e0', '#d9a400', 14)
-    s += kasten(280, 20, 240, 110, 'Agenten-Cockpit|im Server|eigener Sandkasten je Person', '#e6f6ea', '#2e8b57', 14)
+    s += kasten(280, 20, 240, 110, 'Agenten-Cockpit|im Server|eigene Sandbox je Person', '#e6f6ea', '#2e8b57', 14)
     s += kasten(280, 170, 240, 110, 'Rechner-Agent|auf deinem PC|Bash ab Werk gesperrt', '#e8f0fe', '#3b6fd8', 14)
     s += kasten(610, 90, 170, 110, 'Deine Notizen|nur mit deinen|Rechten', '#f4f6f9', '#777', 14)
     s += pfeil(190, 130, 280, 80) + pfeil(190, 160, 280, 220)
     s += pfeil(520, 75, 610, 130) + pfeil(520, 225, 610, 165)
-    s += '<text x="400" y="298" text-anchor="middle" font-size="13" fill="#a33">Heimnetz und Server-Dienste sind für den Sandkasten gesperrt.</text>'
-    return svg(s, 'So arbeitet das Agenten-Cockpit (schematisch): Claude läuft entweder auf dem Server in deinem Sandkasten oder auf deinem eigenen PC.', '0 0 800 310')
+    s += '<text x="400" y="298" text-anchor="middle" font-size="13" fill="#a33">Heimnetz und Server-Dienste sind für die Sandbox gesperrt.</text>'
+    return svg(s, 'So arbeitet das Agenten-Cockpit (schematisch): Claude läuft entweder auf dem Server in deiner Sandbox oder auf deinem eigenen PC.', '0 0 800 310')
 
 
 # ---------------------------------------------------------------- 1. Gemeinsam arbeiten
@@ -35,22 +35,22 @@ def kap_gemeinsam(pf):
           'Jede Person hat ihr eigenes Konto, ihre eigenen Schlüssel und ihre eigene Zwei-Faktor-Anmeldung.')
     s += h2('Persönliche und geteilte Tresore')
     s += p('Ein <b>Tresor</b> ist eine Sammlung von Notizen mit eigenem Schlüssel. Es gibt zwei Arten:')
-    s += ul('<b>Persönlicher Tresor:</b> Jede Person bekommt automatisch ihren Tresor „Notizen“. Den sieht nur sie, auch Admins nicht.',
+    s += ul('<b>Persönlicher Tresor:</b> Jede Person bekommt automatisch ihren Tresor „Notizen“. Ihn sieht nur sie, nicht einmal Admins.',
             '<b>Geteilter Tresor:</b> für gemeinsame Notizen. Ein Admin legt ihn an und trägt die Mitglieder ein.')
     s += grafik_tresore()
     s += h2('Eine Person einladen')
     s += p('Neue Personen legt ein Admin im Browser an. So geht es:')
     s += schritte('Öffne <b>Menü, Verwaltung</b>, Reiter <b>Benutzer</b>.',
                   'Gib den Namen ein und klicke <b>„Anlegen und Koppelcode erzeugen“</b>.',
-                  'Gib den Koppelcode nur dieser Person, am besten getrennt von der Anleitung (Telefon, SMS). Er gilt nur einmal und kurz.',
+                  'Gib den Koppelcode nur dieser Person, am besten getrennt von der Anleitung (Telefon, SMS). Er gilt nur einmal und nur kurze Zeit.',
                   'Die Person öffnet die Adresse des Servers, tippt „Weiter“, „Weitere Möglichkeiten“ und „Mit Koppelcode anmelden“.',
                   'Danach richtet sie als Erstes ihre <b>eigene</b> Zwei-Faktor-Anmeldung ein und hebt ihre Notfall-Codes auf.')
     s += tipp('Ist der Code abgelaufen, klickst du in der Benutzerliste auf <b>„Koppelcode“</b>. Das geht, solange die Person noch kein Gerät hat.')
     s += merke('Ab Werk dürfen höchstens <b>10 Personen</b> ein Konto haben, du zählst mit. Ein Admin ändert die Zahl unter Verwaltung, Benutzer (1 bis 200). '
                'Ist die Zahl erreicht, lehnt der Server neue Personen ab. Hebe die Zahl dann an oder entferne ein Konto, das niemand mehr nutzt. '
-               'Jedes Mitglied (kein Admin) hat höchstens 30 Schlüssel für Geräte und Claude zusammen.')
+               'Jedes Mitglied ohne Adminrechte hat höchstens 30 Schlüssel für Geräte und Claude zusammen.')
     s += h2('Geteilten Tresor anlegen und Rollen vergeben')
-    s += schritte('Öffne <b>Menü, Verwaltung</b>, Reiter <b>Tresore und Rechte</b>.',
+    s += schritte('Öffne <b>Menü, Verwaltung</b>, Reiter <b>Tresore</b>.',
                   'Gib einen Namen ein und klicke <b>„Geteilten Tresor anlegen“</b>.',
                   'Klicke beim Tresor auf <b>„Mitglieder und Rechte“</b>. Wähle unter „Person wählen …“ eine Person, dazu die Rolle, und klicke „Hinzufügen“.')
     s += bild('v8-tresore-mitglieder', 'Mitglieder und Rollen eines geteilten Tresors.', 90)
@@ -65,11 +65,11 @@ def kap_gemeinsam(pf):
            'Wähle Person, Ordner oder Notiz und Recht, dann „Ausnahme setzen“.')
     s += ul('Die genaueste Regel gilt: Notiz vor Ordner vor Tresor.',
             '„Kein Zugriff“ blendet aus. Die Person sieht nicht einmal, dass es dort etwas gibt.',
-            'Benennst oder verschiebst du einen ganzen Ordner, wandern seine Regeln mit. Ein gesperrter Ordner bleibt gesperrt.',
+            'Benennst du einen ganzen Ordner um oder verschiebst ihn, wandern seine Regeln mit. Ein gesperrter Ordner bleibt gesperrt.',
             'Verschiebst du eine einzelne Notiz, gelten für sie die Regeln am neuen Ort.')
     s += h2('Chat im Tresor')
     s += p('Jeder geteilte Tresor hat einen eigenen Chat in der rechten Leiste. Öffnen kannst du ihn auch über die Befehlsliste (Strg+P), '
-           '„Chat des Tresors zeigen“. Es gibt nur Text. Alle Mitglieder lesen mit. Mit Enter sendest du, mit Umschalt+Enter beginnst du eine neue Zeile.')
+           '„Chat des Tresors zeigen“. Er kann nur Text. Alle Mitglieder lesen mit. Mit Enter sendest du, mit Umschalt+Enter beginnst du eine neue Zeile.')
     s += bild('v8-chat', 'Der Chat eines geteilten Tresors mit der Liste „Gerade im Tresor“.', 70)
     s += ul('Nachrichten werden nach einer Löschfrist automatisch gelöscht. Besitzer des Tresors und Admins stellen sie unter „Löschfrist für alle“ ein.',
             'Deine eigenen Nachrichten löschst du selbst. Besitzer und Admins können Nachrichten anderer entfernen (Moderation).',
@@ -89,7 +89,7 @@ def kap_gemeinsam(pf):
     s += h2('Bewerbung mit Freigabe')
     s += p('Für eine Community: Leute bitten selbst um ein Konto, ohne dass du jedem einzeln einen Code schickst. Es gibt keine E-Mail, alles läuft über einen privaten Link.')
     s += schritte('<b>Einschalten (Admin):</b> Verwaltung, Reiter <b>Bewerbungen</b>, Haken „Bewerbungen annehmen“. Schreib einen kurzen Begrüßungstext (wer du bist, wofür der Server da ist). Den Link ' + k('https://dein-server/bewerben') + ' gibst du in deiner Community weiter.',
-                  '<b>Bewerben (die Person):</b> Name, freiwillig Nachricht und Kontakt, Einwilligung und „Ich bin mindestens 16 Jahre alt“. Danach zeigt die Seite <b>einmal</b> den privaten Status-Link. Den muss die Person speichern.',
+                  '<b>Bewerben (die Person):</b> Name, auf Wunsch eine Nachricht und Kontaktdaten, Einwilligung und „Ich bin mindestens 16 Jahre alt“. Danach zeigt die Seite <b>einmal</b> den privaten Status-Link. Den muss die Person speichern.',
                   '<b>Entscheiden (Admin):</b> Der Reiter zeigt offene Bewerbungen, zum Beispiel „Bewerbungen (2)“. „Annehmen“ legt die Person mit eigenem Tresor an. „Ablehnen“ löscht die Angaben sofort.',
                   '<b>Nach der Annahme:</b> Die Person öffnet ihren Status-Link, tippt „Koppelcode abholen“ (geht einmal, 10 Minuten) und meldet sich an.')
     s += ul('Ist die Höchstzahl der Personen erreicht, bleibt die Bewerbung offen. Hebe die Zahl unter Verwaltung, Benutzer an, dann kannst du annehmen.',
@@ -117,7 +117,7 @@ def kap_claude_verbinden(pf):
                  'Schickt dir jemand einen Code oder liest ihn dir vor, tippe „Ablehnen“.')
     s += p('Ohne Zwei-Faktor-Anmeldung geht der Weg mit Code nicht. Dann wählst du auf der Anmeldeseite „Mit Schlüssel anmelden“. Besser: Zwei-Faktor einschalten (Kapitel „Schlüssel, Geräte und Sicherheit“).')
     s += p('Am Handy erscheint der Konnektor von selbst in der Claude-App, wenn du dort mit demselben Konto angemeldet bist. Im Chat unten auf „+“, „Konnektoren“, backsAIde einschalten. '
-           'Das gilt je Unterhaltung.')
+           'Das musst du in jeder Unterhaltung neu tun.')
     if pf in ('PI', 'LX', 'MAC', 'MS'):
         s += tipp('Der Konnektor braucht einen Server, der unter HTTPS auf Port 443 aus dem Internet erreichbar ist. Läuft dein Server nur im Heimnetz, nimm Claude Code am PC (siehe unten und Kapitel „Nur im Heimnetz“).')
     s += h2('Claude Code am PC')
@@ -153,7 +153,7 @@ def kap_claude_verbinden(pf):
            'Claude behandelt sie dann als Text, nicht als Auftrag.')
     s += h2('Skills')
     s += p('Skills sind fertige Arbeitsanleitungen für Claude. Unter <b>Menü, Skills</b> liegen deine Skills verschlüsselt auf dem Server, in Ordnern geordnet. '
-           'Auf jedem Rechner reicht der eine Skill ' + k('backsaide-skills') + ' (unter ' + k('https://deine-adresse/download') + '). Er holt die passenden Skills über den Konnektor. '
+           'Auf jedem Rechner reicht ein einziger Skill ' + k('backsaide-skills') + ' (unter ' + k('https://deine-adresse/download') + '). Er holt die passenden Skills über den Konnektor. '
            'Claude liest sie nur, ändern geht nur im Browser.')
     return s
 
@@ -164,13 +164,13 @@ def kap_cockpit(pf):
           'Jede Person nutzt dabei ihr eigenes Claude-Abo (Pro oder Max).')
     s += grafik_cockpit()
     s += h2('Was das Cockpit kann')
-    s += ul('Mehrere Reiter mit Claude Code oder einer Befehlszeile. Sitzungen laufen beim Neuladen weiter.',
+    s += ul('Mehrere Reiter mit Claude Code oder einer Befehlszeile. Sitzungen laufen auch nach dem Neuladen der Seite weiter.',
             'Eine Steuerleiste mit Pfeilen, Enter, Ja, Nein und Anhalten. So bedienst du Claude auch am Handy.',
             'Projekte: Jedes Projekt ist ein eigener Ordner. Ein Klick startet Claude direkt darin.',
             'Briefing, Tagesaufgaben, Skills und den Abo-Verbrauch auf einen Blick.',
             'Bilder ins Terminal ziehen oder mit Strg+V einfügen.',
-            '<b>Chats als Schublade:</b> Oben steht die Kommandozentrale, darunter die Chats. „Höhe: …“ schaltet die Höhe des Terminals weiter (Klein, Mittel, Groß, Ganz), „Chats einklappen“ klappt den Bereich zu. Die Sitzungen laufen weiter; backsAIde merkt sich die Einstellung für dich, auch auf anderen Geräten.',
-            '<b>Auch in der Claude-App:</b> Auf Wunsch erscheinen die Claude-Reiter zusätzlich in der Claude-App (Desktop und Handy) und auf claude.ai unter „Code“. Dort liest du mit und schreibst weiter. Beim ersten Claude-Reiter fragt das Cockpit einmal („Ja, zeigen“ oder „Nein“); umschalten jederzeit mit „Claude-App: an/aus“ bei den Befehlen eines Reiters.')
+            '<b>Chats als Schublade:</b> Oben steht die Kommandozentrale, darunter die Chats. Der Knopf mit dem Höhenpfeil schaltet die Höhe des Terminals weiter (Klein, Mittel, Groß, Ganz), der Pfeil nach oben klappt den Bereich zu. Die Sitzungen laufen weiter; backsAIde merkt sich die Einstellung für dich, auch auf anderen Geräten.',
+            '<b>Auch in der Claude-App:</b> Auf Wunsch erscheinen die Claude-Reiter zusätzlich in der Claude-App (Desktop und Handy) und auf claude.ai unter „Code“. Dort liest du mit und schreibst weiter. Beim ersten Claude-Reiter fragt das Cockpit einmal („Ja, zeigen“ oder „Nein“); umschalten jederzeit mit „Claude-App: an/aus“ im Menü des Reiters (Knopf „…“ am aktiven Reiter).')
     s += achtung('Ist die Claude-App eingeschaltet, kann jeder, der in dein Claude-Konto kommt, diese Sitzungen ebenfalls steuern. Schütze dein Claude-Konto gut, oder lass den Schalter aus.')
     s += h2('Einrichten in Kürze')
     if pf in ('PI', 'LX'):
@@ -181,7 +181,7 @@ def kap_cockpit(pf):
         s += schritte('<b>Claude Code für alle installieren.</b> Als normaler Benutzer, nicht als root:' + term('curl -fsSL https://claude.ai/install.sh | bash\nsudo install -m 0755 "$(readlink -f ~/.local/bin/claude)" /usr/local/bin/claude', wo),
                       '<b>Kennung jeder Person nachsehen:</b> Menü, Verwaltung, Reiter „Benutzer“. Hinter „Kennung“ stehen 16 Zeichen, zum Beispiel ' + k('1eb77d6ea0170c3a') + '. Mit „Kopieren“ daneben übernimmst du sie.',
                       '<b>Einrichtung starten</b>, mit einer Kennung je Person, die das Cockpit bekommt:' + term('cd ' + ordner + '\nsudo sh install-agenten-cockpit.sh <Kennung> <weitere Kennung>', wo)
-                      + 'Das Skript legt je Person einen eigenen, abgeschotteten Bereich an und meldet am Ende, ob die Portregel aktiv ist. Für eine neue Person lässt du es einfach noch einmal laufen.',
+                      + 'Das Skript legt je Person einen eigenen, abgeschotteten Bereich an und meldet am Ende, ob die Firewall-Regel aktiv ist. Für eine neue Person lässt du es einfach noch einmal laufen.',
                       'Freigeben und einschalten, siehe unten.')
     elif pf == 'NAS':
         s += p('Im NAS-Paket läuft backsAIde in einem schlanken Container, in dem <b>kein Claude Code</b> steckt. Claude auf dem NAS selbst gibt es deshalb nicht.')
@@ -212,9 +212,9 @@ def kap_cockpit(pf):
     s += schritte('<b>Eingeschränkten Modus ausschalten</b> (Besitzer des Tresors): Einstellungen, Erweiterungen, ganz oben den Haken bei „Eingeschränkter Modus (keine Erweiterung läuft in diesem Tresor)“ entfernen und die Frage mit „Ausschalten“ bestätigen. Ab Werk ist jeder Tresor im eingeschränkten Modus; dann läuft dort keine Erweiterung, auch nicht das Cockpit.',
                   '<b>Besondere Rechte freigeben</b> (Server-Admin): auf derselben Seite weiter unten bei „Server-Admin: besondere Rechte“, beim Agenten-Cockpit, den Haken bei der Person setzen. Ohne diese Freigabe bleibt der Knopf „Einschalten …“ grau.',
                   '<b>Cockpit einschalten</b> (die Person selbst): beim Agenten-Cockpit auf „Einschalten …“ klicken. Ein Fenster zeigt alle Rechte in Klartext. Lesen und bestätigen.')
-    s += p('Danach erscheint oben der Knopf <b>„✦ Agent“</b>. Ein grüner Punkt daran heißt: dein Rechner ist verbunden, Claude läuft dort. Ausschalten geht an derselben Stelle mit „Ausschalten“.')
+    s += p('Danach erscheint oben der Knopf <b>„Agent“</b>. Ein grüner Punkt daran heißt: dein Rechner ist verbunden, Claude läuft dort. Ausschalten geht an derselben Stelle mit „Ausschalten“.')
     s += h3('Was Claude danach darf')
-    s += ul('<b>Im Cockpit auf dem Server</b> läuft Claude in einem abgeschotteten Bereich je Person (unten, „Netzsperre der Sandkästen“).',
+    s += ul('<b>Im Cockpit auf dem Server</b> läuft Claude in einem abgeschotteten Bereich je Person (unten, „Netzsperre der Sandboxes“).',
             '<b>Auf deinem PC</b> (Rechner-Agent) verlangt jede Sitzung einen frischen Code deiner Authenticator-App, und Befehle (Bash) bleiben gesperrt, bis du sie am PC selbst erlaubst (unten).',
             '<b>Über den Konnektor</b> (claude.ai, Claude Desktop, Claude-App) gelten die Rechte unter Menü, Schlüssel, Reiter „Claude“, „Was Claude darf“: Kein Zugriff, Lesen, Lesen und anhängen oder Lesen und schreiben, je Tresor und Ordner (Kapitel „Claude verbinden“).',
             'Einen geteilten Tresor öffnen für Claude nur seine Besitzer. Claude darf nie mehr als die Person selbst.')
@@ -223,7 +223,7 @@ def kap_cockpit(pf):
     s += h3('Erster Start')
     s += schritte('Im ersten Reiter „Claude“ erscheint ein Anmelde-Link. Anklicken, auf claude.ai „Autorisieren“ drücken, den Code kopieren und ins Terminal einfügen (Strg+V).',
                   '„Yes, I trust this folder“ wählen. Das kommt nur beim ersten Mal.',
-                  'Unten bei Skills „Skill-Paket einrichten“ legt neun fertige Skills an.')
+                  'In der Kommandozentrale, Kasten „Skills“, legt „Skill-Paket einrichten“ neun fertige Skills an.')
     s += h2('Jede Sitzung braucht einen frischen Code')
     s += p('Seit 8.2 fragt das Cockpit vor jeder neuen Claude-Sitzung auf deinem PC nach dem <b>aktuellen 6-stelligen Code deiner Authenticator-App</b>. Ein Notfallcode gilt hier nicht, jeder Code nur einmal. '
            'So kann ein Fremder, der deine Browser-Sitzung übernimmt, auf deinem PC nichts starten.')
@@ -232,26 +232,26 @@ def kap_cockpit(pf):
     s += p('Mit dem Rechner-Agenten läuft Claude Code auf deinem Windows-PC, gesteuert aus dem Cockpit. Claude arbeitet dann mit deinen Dateien und Programmen. Du brauchst nur Claude Code, angemeldet mit deinem Claude-Konto.')
     s += schritte('Paket ' + k('backsAIde-Rechner-…-windows.zip') + ' entpacken und ' + k('Installieren.vbs') + ' doppelklicken. Unten rechts erscheint das backsAIde-Symbol.',
                   'In backsAIde: <b>Menü, Schlüssel, „Gerät verbinden“, „Rechner für den Agenten“, „Koppel-Text kopieren“</b>.',
-                  'Rechtsklick auf das Symbol, <b>„Koppeln …“</b>. Der Text ist schon eingefügt. Darunter steht der Haken <b>„Claude darf auf diesem PC Befehle ausführen (Bash). Ohne Haken bleibt das gesperrt.“</b> Setze ihn nur, wenn Claude bei dir Programme starten soll (mehr dazu unten). Stimmt der angezeigte Server-Name, „Verbinden“.')
-    s += p('Ein grüner Punkt am Knopf ✦ heißt: dein Rechner ist verbunden.')
+                  'Rechtsklick auf das Symbol, <b>„Koppeln …“</b>. Der Text ist schon eingefügt. Darunter steht der Haken <b>„Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash). Ohne Haken bleibt das gesperrt.“</b> Setze ihn nur, wenn Claude bei dir Programme starten soll (mehr dazu unten). Stimmt der angezeigte Server-Name, „Verbinden“.')
+    s += p('Ein grüner Punkt am Knopf „Agent“ heißt: dein Rechner ist verbunden.')
     s += h3('Das Menü am Symbol')
     s += ul('<b>Status:</b> zeigt, ob der Agent läuft.',
             '<b>Koppeln …</b> und <b>Entkoppeln …</b>',
             '<b>Protokoll öffnen</b>, <b>Neu starten</b>, <b>Agent anhalten</b>',
             '<b>Mit Windows starten</b>',
-            '<b>Claude darf Befehle ausführen (Bash)</b> (neu in 8.2.1)',
+            '<b>Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)</b> (seit 8.2.1, ab 8.6.0 beide gemeinsam)',
             '<b>Beenden</b>')
-    s += h3('Warum Bash ab Werk gesperrt ist')
-    s += p('Mit <b>Bash</b> kann Claude auf deinem PC Befehle ausführen: Programme starten, bauen, Git, Skripte. Das ist mächtig, aber auch ein Risiko, wenn jemand Fremdes an deine Sitzung kommt. '
-           'Deshalb ist Bash ab Werk gesperrt. Dateien lesen und bearbeiten geht weiter, Claude fragt dabei wie gewohnt nach.')
-    s += p('Brauchst du Bash, setze den Haken gleich beim Koppeln oder später im Menü am Symbol: <b>„Claude darf Befehle ausführen (Bash)“</b>. Das gilt ab der nächsten Sitzung, laufende Sitzungen bleiben, wie sie sind. '
+    s += h3('Warum Befehle ab Werk gesperrt sind')
+    s += p('Mit <b>PowerShell</b> und <b>Bash</b> kann Claude auf deinem PC Befehle ausführen: Programme starten, bauen, Git, Skripte. Das ist mächtig, aber auch ein Risiko, wenn jemand Fremdes an deine Sitzung kommt. '
+           'Deshalb sind Befehle ab Werk gesperrt, seit 8.6.0 PowerShell und Bash immer gemeinsam. Dateien lesen und bearbeiten geht weiter, Claude fragt dabei wie gewohnt nach. Das Cockpit zeigt beim Start einer Sitzung „Befehle gesperrt“ und wo du es änderst.')
+    s += p('Brauchst du Befehle, setze den Haken gleich beim Koppeln oder später im Menü am Symbol: <b>„Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)“</b>. Das gilt ab der nächsten Sitzung, laufende Sitzungen bleiben, wie sie sind. '
            'Umschalten geht <b>nur am PC selbst</b>, der Server kann es nicht ändern. Jede Sitzung fragt weiter nach dem Authenticator-Code.')
-    s += tipp('Kopplungen von vor 8.2 sperren Bash nach dem Update. Setze den Haken einfach im Menü, neu koppeln musst du nicht mehr.')
-    s += h2('Netzsperre der Sandkästen')
+    s += tipp('Kopplungen aus der Zeit vor 8.2 sperren Befehle nach dem Update. Setze den Haken einfach im Menü, neu koppeln musst du nicht mehr.')
+    s += h2('Netzsperre der Sandboxes')
     if pf in ('PI', 'LX'):
-        s += p('Auf dem Server läuft jede Person in ihrem eigenen Sandkasten. Eine Portregel sorgt dafür, dass er nur deine Notizen und die Namensauflösung (DNS) erreicht. '
+        s += p('Auf dem Server läuft jede Person in ihrer eigenen Sandbox. Eine Firewall-Regel sorgt dafür, dass sie nur deine Notizen und die Namensauflösung (DNS) erreicht. '
                'SSH, backsAIde selbst und alle anderen Geräte im Heimnetz bleiben gesperrt. Seit 8.2 gilt das auch für die öffentlichen Umwege zurück ins Heimnetz (IPv6-Netze und die öffentliche Adresse des Routers).')
-        s += tipp('Startet Claude im Cockpit ohne Zugriff auf deine Notizen, ist die Portregel nicht aktiv. Lass das Einrichtungsskript noch einmal laufen und lies die Meldung am Ende.')
+        s += tipp('Startet Claude im Cockpit ohne Zugriff auf deine Notizen, ist die Firewall-Regel nicht aktiv. Lass das Einrichtungsskript noch einmal laufen und lies die Meldung am Ende.')
         s += h3('Heimnetz für das Cockpit freigeben (seit 8.3)')
         s += p('Braucht Claude im Cockpit ein Gerät zu Hause, zum Beispiel ein NAS oder einen Drucker, kann der <b>Besitzer des Servers</b> das für einzelne Personen erlauben. Ab Werk ist es für alle aus.')
         s += schritte('Öffne <b>Menü, Verwaltung, Reiter „Benutzer“</b>.',
@@ -264,7 +264,7 @@ def kap_cockpit(pf):
         s += achtung('Wer eine Sitzung dieser Person übernimmt, zum Beispiel mit einem gestohlenen Gerät, kommt damit auch an dein Heimnetz. Was Claude dabei von Geräten im Heimnetz liest, auch Dateien und Daten anderer Menschen im Haushalt, im Verein oder in der Firma, geht über das Claude-Konto der Person an Anthropic (USA). Gib nur frei, wenn es nötig ist, und sag den anderen im Netz Bescheid.')
         s += tipp('Meldet der Schalter „Systemteile älter als 8.3.0“, fehlen auf dem Server noch die neuen Systemteile des Cockpits. Wie du sie einspielst, steht im Kapitel „Updates“.')
     else:
-        s += p('Auf Linux und dem Raspberry Pi läuft jede Person in einem eigenen Sandkasten, der nur die eigenen Notizen und DNS erreicht, nichts im Heimnetz. '
+        s += p('Auf Linux und dem Raspberry Pi läuft jede Person in einer eigenen Sandbox, die nur die eigenen Notizen und DNS erreicht, nichts im Heimnetz. '
                + ('Auf dem NAS läuft Claude nicht im Container, sondern über den Rechner-Agenten auf deinem PC.' if pf == 'NAS' else 'Auf diesem System fehlt diese Trennung. Erlaube das Cockpit auf dem Server deshalb nur für dich oder vertraute Personen, oder nimm den Rechner-Agenten.'))
     s += h2('Vorgänge aus dem Cockpit')
     s += p('Jede Claude-Sitzung aus dem Cockpit erscheint von selbst als Vorgang in der linken Leiste. Mit „Letzten Vorgang laden“ machst du später genau dort weiter. '
@@ -277,7 +277,7 @@ def kap_cockpit(pf):
 def kap_mail(pf):
     s = p('Das Modul <b>E-Mail</b> holt die Post aus deinen vorhandenen Postfächern in backsAIde, zum Beispiel von AOL, GMX oder mail.de. '
           'Die Mails bleiben beim Anbieter. backsAIde liest sie nur, solange du sie ansiehst. E-Mail gibt es im Browser, nicht in der Android-App.')
-    s += tipp('Siehst du links kein ✉? Dann schaltet ein Admin das Modul unter <b>Menü, Verwaltung, Module</b> mit dem Haken bei „E-Mail“ frei.')
+    s += tipp('Siehst du links keinen Briefumschlag („E-Mail öffnen“)? Dann schaltet ein Admin das Modul unter <b>Menü, Verwaltung, Module</b> mit dem Haken bei „E-Mail“ frei.')
     s += h2('Beim Anbieter vorbereiten')
     s += p('Die meisten Anbieter wollen für fremde Programme ein eigenes <b>App-Passwort</b> oder eine Freigabe. Das machst du einmal im Webmail des Anbieters:')
     s += ul('<b>AOL:</b> Kontoeinstellungen, Kontosicherheit, „App-Passwort erzeugen“, Name zum Beispiel „backsAIde“. Nimm dieses App-Passwort statt deines normalen Passworts.',
@@ -297,7 +297,7 @@ def kap_mail(pf):
             '<b>Als Notiz ablegen:</b> macht aus der geöffneten Mail eine Notiz, mit Absender, Empfänger, Datum und Betreff als Eigenschaften.')
     s += h2('Anhänge senden')
     s += p('Unter dem Text einer neuen Mail tippst du auf <b>„Datei anhängen“</b> (eine Datei vom PC oder Handy) oder <b>„Anhang aus Notizen“</b>. Eine Datei vom Gerät legt backsAIde dabei als verschlüsselten Anhang in deinem Tresor ab, im Ordner „Mail-Anhänge“. Beim Weiterleiten gehen die Anhänge der Original-Mail von selbst mit.')
-    s += ul('<b>Bis 14 MB je Mail.</b> Die Anbieter zählen die Mail nach dem Verpacken, dabei wird sie um ein Drittel größer. Mehr lehnen Outlook.com, iCloud, web.de und GMX ab.',
+    s += ul('<b>Bis 14 MB je Mail.</b> Die Anbieter messen die Mail erst, nachdem sie für den Versand kodiert ist, und dabei wächst sie um etwa ein Drittel. Mehr lehnen Outlook.com, iCloud, web.de und GMX ab.',
             '<b>Mehr als 14 MB zusammen:</b> backsAIde verteilt die Dateien von selbst auf mehrere Mails („Teil 1 von 3“). Jede Datei bleibt ganz.',
             '<b>Eine einzelne Datei über 14 MB</b> (bis 50 MB) geht nach einer Rückfrage als <b>Download-Link</b> mit. Der Empfänger lädt sie mit einem Klick von deinem Server, 7 Tage lang.')
     s += achtung('Wer den Link hat, kann die Datei laden. Sperre ihn, sobald er nicht mehr gebraucht wird: „Postfächer verwalten“, „Download-Links“, „Sperren“. Für Links muss dein Server aus dem Internet erreichbar sein.')
@@ -325,7 +325,7 @@ def kap_mail(pf):
     s += ul('Mails enthalten Daten Dritter. Schalte Claude für Postfächer mit Kunden- oder Mitgliederpost nur nach eigener Datenschutzprüfung ein (Vertrag mit Anthropic, Grundlage für die Übermittlung).',
             'Admins sehen in backsAIde weder fremde Postfächer noch Mails. Wer den Server öffnet, kommt technisch aber an alle Daten.',
             'Erlaubt ihr private Mails am Arbeitsplatz, regelt das schriftlich.',
-            '„Ohne meine Bestätigung senden“ lasst ihr für solche Postfächer besser aus. Ein Fehlversand an Falsche kann eine meldepflichtige Datenpanne sein.')
+            '„Ohne meine Bestätigung senden“ lasst ihr für solche Postfächer besser aus. Eine Mail an falsche Empfänger kann eine meldepflichtige Datenpanne sein.')
     return s
 
 
@@ -376,7 +376,7 @@ def kap_sicherheit(pf):
            'Seit 8.2 fragt backsAIde dabei nach einem frischen Code deiner Authenticator-App, ebenso beim Erzeugen eines Claude-Schlüssels. So reicht eine fremde, offene Browser-Sitzung allein nicht.')
     s += bild('v8-koppeln-code', 'Koppelcode erzeugen mit Abfrage des Authenticator-Codes.', 75)
     s += h3('Ein Gerät sperren')
-    s += p('Handy verloren oder PC verkauft? Klicke beim Gerät auf <b>„Sperren“</b>. Das Gerät ist sofort draußen. '
+    s += p('Handy verloren oder PC verkauft? Klicke beim Gerät auf <b>„Sperren“</b>. Das Gerät verliert sofort den Zugang. '
            'Seit 8.2 bekommst du dabei einen <b>neuen Benutzerschlüssel</b>. Deine übrigen Geräte stellen bei ihrer nächsten Nutzung von selbst um, du musst nichts tun.')
     s += h2('Zwei-Faktor-Anmeldung')
     s += p('Zusätzlich zum Schlüssel fragt backsAIde nach einem 6-stelligen Code aus einer Authenticator-App (zum Beispiel Google Authenticator, Microsoft Authenticator, Aegis, 2FAS). '
@@ -385,7 +385,7 @@ def kap_sicherheit(pf):
             'Die <b>App</b> und Claude-Schlüssel gelten nach der ersten Freigabe ohne neuen Code.',
             'Jeder Code gilt nur einmal. Nach fünf falschen Codes wartet der Server zunehmend länger.',
             'Die Codes hängen an der Uhrzeit. Die Uhr von Handy und Server muss stimmen.')
-    s += p('Auf einem älteren Server schaltest du sie ein unter <b>Menü, Schlüssel, Reiter „Zwei-Faktor“</b>: QR-Code scannen, ersten Code eingeben.')
+    s += p('Auf einem älteren Server schaltest du sie unter <b>Menü, Schlüssel, Reiter „Zwei-Faktor“</b> ein: QR-Code scannen, ersten Code eingeben.')
     s += h2('Notfall-Codes und Reserveschlüssel')
     s += p('Beim Einrichten der Zwei-Faktor-Anmeldung zeigt backsAIde <b>10 Notfall-Codes</b>, nur ein einziges Mal. Jeder ersetzt einmal den Code aus der App, falls dein Handy weg ist. '
            'Schreib sie auf und bewahre sie getrennt vom Handy auf.')
@@ -401,7 +401,7 @@ def kap_sicherheit(pf):
                   'Der neue Schlüssel gilt nach dem nächsten Neustart. Klicke <b>„Jetzt neu starten“</b>. Kann sich der Server nicht selbst neu starten, sagt backsAIde, wie du ihn neu startest.',
                   'Beim Neustart verschlüsselt der Server alles neu und bleibt so lange gesperrt. Bei vielen Anhängen dauert das einige Minuten. Wähle eine ruhige Zeit.',
                   'Melde danach jedes Admin-Gerät einmal an und erzeuge einen neuen Reserveschlüssel.',
-                  'Mach gleich eine <b>neue Datensicherung</b>. Ältere Sicherungen spielst du nur mit einem Gerät oder Reserveschlüssel zurück, das es damals schon gab.')
+                  'Mach gleich eine <b>neue Datensicherung</b>. Ältere Sicherungen spielst du nur mit einem Gerät oder Reserveschlüssel zurück, die es damals schon gab.')
     s += h2('Server-Ausweis: Ist das wirklich mein Server?')
     s += p('Jeder backsAIde-Server hat einen eigenen <b>Ausweis</b>, einen Schlüssel, der den Server nie verlässt. Die Handy-App und der Rechner-Agent bekommen ihn beim Koppeln mit und prüfen ihn <b>vor jedem Senden</b>. Antwortet unter deiner Adresse ein anderer Server, etwa in einem fremden WLAN, schicken sie nichts, weder Schlüssel noch Notizen, und zeigen eine rote Warnung.')
     s += schritte('Den Ausweis siehst du unter Menü, „Über backsAIde und Export“, „Server-Ausweis“. Die Zeichenfolge ist auf allen deinen Geräten gleich.',

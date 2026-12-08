@@ -471,7 +471,7 @@ describe('Rechner-Agent: chat sessions on the person\'s computer', () => {
     const args = spawned.at(-1)?.args ?? [];
     assert.deepEqual(args.slice(0, CLAUDE_CHAT_ARGS.length), [...CLAUDE_CHAT_ARGS]);
     assert.ok(args.includes('--mcp-config'));
-    assert.equal(args[args.indexOf('--disallowedTools') + 1], 'Bash', 'the tool block of this computer stays');
+    assert.equal(args[args.indexOf('--disallowedTools') + 1], 'Bash,PowerShell,Monitor', 'the tool block of this computer stays');
     assert.ok(!args.slice(CLAUDE_CHAT_ARGS.length).includes('--settings') && !args.includes('--remote-control'));
     assert.deepEqual(args.slice(-2), ['--resume', SESSION]);
     const ws = new WebSocket(`${b.base.replace('http', 'ws')}/v3/ext/terminal`, { headers: { cookie: web.cookie ?? '', origin: b.base } });

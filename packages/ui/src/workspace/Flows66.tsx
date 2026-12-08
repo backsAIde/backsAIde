@@ -63,6 +63,8 @@ export function useFlows(o: {
   intent: FlowIntent | null;
   onIntentDone(): void;
   onSwitchVault(id: string, intent: FlowIntent): void;
+  /** 9.0.0 (design audit P3.7): a link names a note that is not there; the work area offers to create it. */
+  onMissing?(name: string): void;
 }) {
   const { ws, prefs, locale, say } = o;
   const [asking, setAsking] = useState<AskState | null>(null);
@@ -304,6 +306,7 @@ export function useFlows(o: {
       const p = l.file ? notePath(l.file) : null;
       const n = p ? findNote(p) ?? findNote(l.file ?? '') : null;
       if (n) ws.open(n.path);
+      else if (l.file && o.onMissing && o.canWrite) o.onMissing(l.file);
       else if (l.file) say(t('„{n}“ gibt es nicht (oder du siehst sie nicht).', { n: l.file }));
       return;
     }

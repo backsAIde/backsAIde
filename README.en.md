@@ -8,6 +8,30 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.0.0</b> (08.12.2026): new design, agent cockpit on the phone, one search for everything</summary>
+
+First release since 8.5.1, also includes 8.6.0, 8.7.0 and 8.8.0 (built internally only).
+
+- **New design “Paper with violet”:** warm paper, violet only where you can act, light and dark readable to WCAG AA.
+  Fonts from your own server, no request to Google. One header on every page, at most one banner shown (the rest
+  behind the bell), administration with problems first, admins can restart the server.
+- **Agent cockpit in the Android app:** confirm Claude sessions on your own PC with fingerprint, face or PIN instead
+  of the code. The terminal fills the screen, its own input line, swipe to scroll back. If a PC does not answer, the
+  session starts on the next connected one.
+- **One search for everything:** also finds functions and single settings. **Pairing** always uses the public
+  address. **Rate** leads to GitHub Discussions; backsAIde sends nothing.
+- **Android app:** light and dark like the phone, a calmer app lock; reopens the server after a restart. Changes made
+  offline are sent later; no crash at start on Android 15.
+- **Security:** paths with dot or empty segments are refused (old since 6.3). Rechner agent: one switch for commands
+  (PowerShell and Bash together), locked by default.
+- **Updating from 8.5.1:** install the server over the old one, notes stay unchanged. Bring the Rechner agent and the
+  Android app to 9.0.0, then check the switch for commands in the agent's tray icon. **If you run Docker:** add the
+  line `- KILL` under `cap_add` in your own `compose.yaml`. New manuals. Details in `docs/versionen/8.6.0.md` to
+  `9.0.0.md` (German).
+
+</details>
+
+<details>
 <summary><b>8.5.1</b> (30.11.2026): the Rechner agent connects again</summary>
 
 - **Rechner agent:** 8.5.0 no longer connected to the server and kept restarting. Fixed, please bring the Rechner

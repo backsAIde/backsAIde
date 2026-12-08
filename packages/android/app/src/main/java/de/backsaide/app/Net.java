@@ -131,8 +131,27 @@ final class Net {
         int q = path.indexOf('?');
         String p = (q < 0 ? path : path.substring(0, q)).toLowerCase(java.util.Locale.ROOT);
         if (p.contains("%2e") || p.contains("%2f") || p.contains("%5c")) return false;
+        // Security review 8.6.0 (H1): "." segments and empty segments are folded away by the server and the HTTP stack
+        // (/v2/./tokens is /v2/tokens), so the checks below would see another path than the one sent: refused.
+        if (p.contains("//") || p.contains("/./") || p.endsWith("/.") || p.contains("\\")) return false;
         String clean = p.endsWith("/") ? p.substring(0, p.length() - 1) : p;
-        return !clean.equals("/v2/pair") && !clean.startsWith("/v2/pairings") && !clean.startsWith("/v2/mfa/verify") && !clean.matches("/v3/users/[^/]+/pairing.*");
+        // 8.6.0: the screen-lock key ({@link FingerKey}) is enrolled and used only by the native side, never by the page.
+        return !clean.equals("/v2/pair") && !clean.startsWith("/v2/pairings") && !clean.startsWith("/v2/mfa/verify") && !clean.matches("/v3/users/[^/]+/pairing.*")
+                && !clean.startsWith("/v3/me/finger");
+    }
+
+    /** 8.6.0: the paths only the native side calls for the screen-lock key (never the page, see {@link #pathAllowed}). */
+    static boolean ownPath(String method, String path) {
+        return ("GET".equals(method) || "POST".equals(method) || "DELETE".equals(method)) && "/v3/me/finger".equals(path)
+                || "POST".equals(method) && "/v3/me/finger/challenge".equals(path);
+    }
+
+    /** 8.6.0: a request of the native side itself to one of {@link #ownPath}. Same sending as {@link #request}; never throws. */
+    Resp requestOwn(String method, String path, String body) {
+        Cfg c = cfg.get();
+        if (c == null) return new Resp(401, "{\"error\":\"unauthorized\"}");
+        if (!ownPath(method, path)) return new Resp(400, "{\"error\":\"bad_path\"}");
+        return exchange(c, method, path, body, true);
     }
 
     /** {@link #pathAllowed} and the method: the page may list and revoke keys, but never mint one (I1). */
@@ -150,10 +169,18 @@ final class Net {
         Cfg c = cfg.get();
         if (c == null) return new Resp(401, "{\"error\":\"unauthorized\"}");
         if (!allowed(method, path)) return new Resp(400, "{\"error\":\"bad_path\"}");
+        return exchange(c, method, path, body, false);
+    }
+
+    /**
+     * One JSON request after its path was checked; {@code own} marks the native side's own requests ({@link #send}).
+     * 8.6.0: both kinds count alike for waking the server ({@link #afterSuccess}, {@link #afterFailure}).
+     */
+    private Resp exchange(Cfg c, String method, String path, String body, boolean own) {
         c = adopted(c);
         if (c == null) return new Resp(Ausweis.OTHER_SERVER, "{\"error\":\"other_server\"}");
         try {
-            Resp r = send(c, method, path, body == null || body.isEmpty() ? null : body.getBytes(StandardCharsets.UTF_8), sink);
+            Resp r = send(c, method, path, body == null || body.isEmpty() ? null : body.getBytes(StandardCharsets.UTF_8), sink, "application/json", null, own);
             online = true;
             afterSuccess(c);
             return r;
@@ -199,17 +226,26 @@ final class Net {
      * A changed key (renewal) makes one new check; another server throws {@link Ausweis.OtherServer} and gets nothing.
      */
     static Resp send(Cfg c, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName) throws IOException {
-        if (c.ausweis.isEmpty()) return sendTo(c, null, method, path, body, sink, contentType, fileName);
+        return send(c, method, path, body, sink, contentType, fileName, false);
+    }
+
+    /**
+     * {@code own}: a request of the native side itself ({@link #requestOwn}); it carries {@code X-BSA-Native: 1}, which
+     * the server's screen-lock routes require (review 8.6.0, hardening). A page request never gets it: the page names
+     * only method, path and body.
+     */
+    static Resp send(Cfg c, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName, boolean own) throws IOException {
+        if (c.ausweis.isEmpty()) return sendTo(c, null, method, path, body, sink, contentType, fileName, own);
         try {
-            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName);
+            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName, own);
         } catch (IOException e) {
             if (!Pinning.isKeyChanged(e)) throw e;
             Ausweis.forget();
-            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName);
+            return sendTo(c, Ausweis.ensure(c), method, path, body, sink, contentType, fileName, own);
         }
     }
 
-    private static Resp sendTo(Cfg c, String guard, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName) throws IOException {
+    private static Resp sendTo(Cfg c, String guard, String method, String path, byte[] body, SecretSink sink, String contentType, String fileName, boolean own) throws IOException {
         HttpURLConnection h = Pinning.open(c.server + path, c.pin, c.pin.isEmpty() ? guard : null, null);
         try {
             h.setConnectTimeout(10_000);
@@ -223,6 +259,7 @@ final class Net {
             if (!c.secret.isEmpty()) h.setRequestProperty("X-Device-Secret", c.secret);
             if (!c.proof.isEmpty()) h.setRequestProperty("X-Device-Proof", c.proof);
             if (fileName != null) h.setRequestProperty("X-File-Name", fileName);
+            if (own) h.setRequestProperty("X-BSA-Native", "1");
             if (body != null) {
                 h.setRequestProperty("Content-Type", contentType);
                 h.setDoOutput(true);

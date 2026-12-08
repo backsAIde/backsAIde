@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import { cleanLeftovers } from './backup.js';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { watchFile } from 'node:fs';
 import { join } from 'node:path';
 import { VERSION } from './version.generated.js';
 import { EDITION, VERSION_LABEL } from './edition.js';
@@ -9,7 +10,7 @@ import { UPDATE_PUBLIC_KEY } from './update/updatekey.js';
 import { createUpdateControl } from './update/control.js';
 import { AutoUpdate } from './update/auto.js';
 import type { Server } from 'node:http';
-import { createHttpServer, setSelfTls } from './http.js';
+import { createHttpServer, setPublicOrigin, setSelfTls } from './http.js';
 import { ensureSelfTls, lanAddresses, pinForPeople } from './selftls.js';
 import { proxyCertFiles, proxyProbe } from './tlspins.js';
 import { isPin, pinnedRequest } from './pinfetch.js';
@@ -19,6 +20,7 @@ import { downloadHandler } from './download.js';
 import { legalHandler } from './legal.js';
 import { mcpHandler } from './mcp.js';
 import { proxyTrustWarning } from './netinfo.js';
+import { publicOrigin } from './zustand/probes.js';
 import { loadTls, watchTls } from './tls.js';
 import { acmeFiles, challengeServer, keepFresh, LETS_ENCRYPT } from './acme.js';
 import { Service } from './service.js';
@@ -311,12 +313,38 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   updater.auto = new AutoUpdate({ control: updater, file: join(dataDir, 'meta', 'auto-update.json'), busy: () => service.ext.terminal.serverSessions() > 0, backup: () => service.zustand.backupBeforeUpdate(), log: (m) => console.log(m), ...(autoTest ? { waitMs: 5 * 60_000, hours: [0, 24] as [number, number], roundMs: 60_000 } : {}) });
   updater.auto.start();
   const server: Server = createHttpServer(service, async (req, res, session, url) => (await mcp(req, res, session, url)) || (await download(req, res, session, url)) || (await legal(req, res, session, url)) || ui(req, res, session, url), tlsFiles ? loadTls(tlsFiles) : undefined, updater);
-  if (tlsFiles) watchTls(server as HttpsServer, tlsFiles, (m) => console.error(m));
+  // 8.6.0: the public address for pairing links and QR codes: once the server listens (a certificate name counts only
+  // after the domain self-test reached this process) and after a certificate renewal. Until a name is confirmed, it
+  // is tried again every 10 minutes (the domain may come up later); a confirmed name is checked again every 6 hours and
+  // dropped when the self-test fails (domain moved or expired). A proxy's certificate from BSA_TLS_CERT_PUBLIC is
+  // watched for changes. Only the newest check counts (two checks may overlap). Never taken from a request.
+  const publicCert = tlsFiles?.cert ?? proxyCertFiles(env)[0] ?? null;
+  let publicKnown = false;
+  let publicSeq = 0;
+  const refreshPublic = (): void => {
+    const mine = ++publicSeq;
+    const apply = (o: string | null): void => {
+      if (mine !== publicSeq) return;
+      publicKnown = o !== null;
+      setPublicOrigin(o);
+    };
+    void publicOrigin(env, publicCert, tlsFiles ? port : null).then(apply, () => apply(null));
+  };
+  if (!tlsFiles && publicCert) watchFile(publicCert, { interval: 60_000 }, (cur, prev) => {
+    if (cur.mtimeMs !== prev.mtimeMs || cur.size !== prev.size) refreshPublic();
+  }).unref();
+  if (tlsFiles) watchTls(server as HttpsServer, tlsFiles, (m) => console.error(m), undefined, refreshPublic);
   // 7.5.0: daily backup by the server itself (written only between two writes, checked after writing, copied to the
   // second place), the self-monitoring every 10 minutes and the status address (zustand/center.ts).
   await service.zustand.start({ certFile: tlsFiles?.cert ?? null, log: (m) => console.log(m) });
   if (service.zustand.primaryDir) console.log(`Daily backup to ${service.zustand.primaryDir}${service.zustand.secondDir ? `, copied to ${service.zustand.secondDir}` : ''}.`);
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
+  refreshPublic();
+  let publicTicks = 0;
+  setInterval(() => {
+    publicTicks = (publicTicks + 1) % 36;
+    if (!publicKnown || publicTicks === 0) refreshPublic();
+  }, 600 * 1000).unref();
   // 7.1 (Agenten-Cockpit): loopback gateway through which Claude Code in a person's terminal reaches that person's
   // notes. Opened at boot (holds the port also while locked); BSA_AGENT_PORT=off switches it off.
   const agentPort = (env.BSA_AGENT_PORT ?? '').trim();

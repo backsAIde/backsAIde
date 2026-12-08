@@ -7,7 +7,7 @@ test('appearance from the server is sanitised', () => {
   const a = sanitizeAppearance({ mode: 'dark', accent: 'javascript:1', noteFont: 'comic', density: 'compact', radius: 99 });
   assert.equal(a.mode, 'dark');
   assert.equal(a.accent, null);
-  assert.equal(a.noteFont, 'sans');
+  assert.equal(a.noteFont, DEFAULT_APPEARANCE.noteFont);
   assert.equal(a.density, 'compact');
   assert.equal(a.radius, 20);
   assert.equal(sanitizeAppearance({ accent: '#6B8F71' }).accent, '#6B8F71');

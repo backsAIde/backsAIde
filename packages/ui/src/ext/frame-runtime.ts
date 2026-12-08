@@ -2,6 +2,7 @@ import { createFaces } from './frame-face.js';
 import { workerMain } from './frame-worker.js';
 import type { FromFrame, FromWorker, ToFrame, ToWorker, UiEvent } from './protocol.js';
 import { sanitizeExtNodes } from './sanitize.js';
+import { tokenCss } from './theme-tokens.js';
 
 /**
  * Runs inside every extension frame (6.9; worker model since review 6.9c, R69C-4), bundled on its own as
@@ -64,6 +65,10 @@ const faceNonce = own?.dataset.faceNonce ?? '';
 const faces = createFaces({ nonce: /^[A-Za-z0-9_-]{16,64}$/.test(faceNonce) ? faceNonce : '', runtimeDir, own: ownFrames });
 
 let port: MessagePort | null = null;
+/** 8.8.0: the runtime's own sheet for --bsa-vh, so the drawn DOM keeps no style attribute. */
+let vhStyle: HTMLStyleElement | null = null;
+/** 9.0.0: the runtime's own sheet for the page's design tokens (--bsa-*). */
+let themeStyle: HTMLStyleElement | null = null;
 let worker: Worker | null = null;
 const toWorker: ToWorker[] = [];
 let role = 'background';
@@ -368,6 +373,22 @@ window.addEventListener('message', (e: MessageEvent) => {
     if (!m || typeof m !== 'object') return;
     if (m.type === 'code') {
       if (typeof m.code === 'string') start(m.code);
+      return;
+    }
+    if (m.type === 'viewport') {
+      // 8.8.0: a number in a sane range only; the cockpit sizes its terminal on phones with it.
+      if (typeof m.px === 'number' && Number.isFinite(m.px)) {
+        if (!vhStyle) (document.head ?? document.documentElement).append((vhStyle = document.createElement('style')));
+        vhStyle.textContent = `:root{--bsa-vh:${Math.round(Math.max(120, Math.min(4000, m.px)))}px}`;
+      }
+      return;
+    }
+    if (m.type === 'theme') {
+      // 9.0.0 (design audit P3.8): the page's theme and tokens, live; checked again here (the page is trusted, the
+      // values still only ever become a colour or a length in the runtime's own sheet).
+      document.documentElement.dataset.theme = m.theme === 'dark' ? 'dark' : 'light';
+      if (!themeStyle) (document.head ?? document.documentElement).append((themeStyle = document.createElement('style')));
+      themeStyle.textContent = tokenCss(m.tokens);
       return;
     }
     if (m.type === 'init') role = m.role;

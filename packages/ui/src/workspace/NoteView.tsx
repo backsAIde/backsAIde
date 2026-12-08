@@ -4,6 +4,7 @@ import { LazyBoard as PinnwandView } from '../pinnwand/lazy.js';
 import { LazyBaseView as BaseView, LazyBoardView as BoardView } from '../bases/lazy.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, nativeBridge } from '../api.js';
+import { Icon, type IconName } from '../icons.js';
 import { Confirm, useConfirm, when, type Say } from '../common.js';
 import type { ViewMode, VaultPrefs } from '../settings-model.js';
 import { wordCount } from './derived.js';
@@ -36,6 +37,8 @@ export interface NoteActions {
   openLink(link: string, from: string, newTab: boolean): void;
   openTag(tag: string): void;
   rename(path: string): void;
+  /** 9.0.0 (design audit P3.7): create a note at this path (a tab whose note is gone); missing without write access. */
+  createNote?: ((path: string) => void) | undefined;
   /** 6.5: the note's menu (file recovery, bookmark, composer, PDF export, linked views, splits) and PDF links. */
   more?: (path: string) => { label: string; run(): void }[];
   openPdf?(url: string, name: string, newTab: boolean): void;
@@ -62,11 +65,17 @@ const ENDED: Record<number, string> = {
   4499: 'Auf dem Server neu aufgebaut',
 };
 
+/** 9.0.0 (app audit P2.10): the symbol of each button of the formatting bar (the link keeps its "[[ ]]"). */
+const FORMAT_ICON: Partial<Record<string, IconName>> = {
+  undo: 'undo', redo: 'redo', tag: 'hash', bold: 'bold', italic: 'italic', heading: 'heading', list: 'list', task: 'check-square', outdent: 'outdent', indent: 'indent', done: 'keyboard-off',
+};
+
 function liveLabel(info: CollabInfo | null): string {
   if (!info) return tr('Verbinde …');
   if (info.state === 'online') return tr('Live');
   if (info.state === 'connecting') return tr('Verbinde …');
-  if (info.state === 'offline') return tr('Offline, Änderungen werden nachgeholt');
+  // 9.0.0 (app audit P3.1): where the changes are, in words a person checks: on the phone (app) or in this window.
+  if (info.state === 'offline') return nativeBridge() ? tr('Offline, auf dem Handy gespeichert') : tr('Offline, Änderungen werden nachgeholt');
   const ended = ENDED[info.ended];
   return ended ? tr(ended) : tr('Getrennt');
 }
@@ -296,6 +305,11 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
       setReady(false);
     };
   }, [engine, useLive, note?.id]);
+  // 9.0.0 (design audit F2): when the live note is ready, the counter starts from its text (it showed "0 Wörter" until
+  // the first own keystroke when the first sync brought no change event).
+  useEffect(() => {
+    if (ready && session.current) setText(session.current.textNow());
+  }, [ready]);
 
   // A newer version from the server: taken over when nothing is unsaved (not live: there Yjs brings every change).
   useEffect(() => {
@@ -362,7 +376,9 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
         const doc = ed.view.state.doc;
         const l = doc.line(Math.max(1, Math.min(line + 1, doc.lines)));
         ed.view.dispatch({ selection: { anchor: l.from }, scrollIntoView: true });
-        ed.focus();
+        // 9.0.0: the jump comes a moment after the click; a dialog opened in between (quick switcher) keeps the focus,
+        // or the next keys would go into the note behind it.
+        if (!document.querySelector('[aria-modal="true"]')) ed.focus();
       } else (article.current ?? document).querySelector<HTMLElement>(`[data-line="${line}"]`)?.scrollIntoView({ block: 'start' });
     };
     window.addEventListener('bsa-jump', on);
@@ -421,11 +437,20 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
     }
   };
 
-  if (!note) return <div class="empty-note muted">{tr('Diese Notiz gibt es nicht mehr.')}</div>;
-  const wc = wordCount(text);
+  if (!note) {
+    const createNote = actions.createNote;
+    return (
+      <div class="empty-note">
+        <p class="muted">{tr('Die Notiz „{n}“ gibt es nicht (mehr).', { n: noteName(path) })}</p>
+        {createNote && <button class="primary" onClick={() => createNote(path)}>{tr('Neue Notiz mit diesem Namen')}</button>}
+      </div>
+    );
+  }
+  // F2: an empty `text` next to an editor with text is a counter that missed the start: count the editor's text.
+  const wc = wordCount(text === '' && editor.current ? editor.current.text() : text);
   // The mobile toolbar: in the app and on touch screens.
   const touch = nativeBridge() !== undefined || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-  const label = useLive ? liveLabel(info) : tr({ saved: 'Gespeichert', saving: 'Speichert …', dirty: 'Ungespeichert', error: 'Nicht gespeichert', queued: 'Offline gespeichert' }[state]);
+  const label = useLive ? liveLabel(info) : tr({ saved: 'Gespeichert', saving: 'Speichert …', dirty: 'Ungespeichert', error: 'Nicht gespeichert', queued: nativeBridge() ? 'Auf dem Handy gespeichert' : 'Offline gespeichert' }[state]);
   const liveState = useLive ? (info?.state ?? 'connecting') : null;
   return (
     <div class={`note ${prefs.readableWidth ? 'readable' : 'full'} ${classes}`}>
@@ -482,10 +507,11 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
         ? (engine ? <article class="reading markdown-rendered markdown-preview-view" ref={article} onClick={readClick} dangerouslySetInnerHTML={{ __html: html }} /> : <p class="muted">{tr('Lade …')}</p>)
         : <div class="editor-host markdown-source-view" ref={host}>{(!engine || (useLive && !ready)) && <p class="muted">{engine ? tr('Verbinde …') : tr('Editor lädt …')}</p>}</div>}
       {engine && effective !== 'read' && canWrite && touch && (
+        // 9.0.0 (app audit P2.10): symbols instead of letters; the bar scrolls sideways with a fade at the edge.
         <div class="mobile-toolbar" role="toolbar" aria-label={tr('Formatieren')}>
           {engine.TOOLBAR.map((t) => (
             // pointerdown without default: the editor keeps the focus, the keyboard stays open.
-            <button key={t.id} type="button" title={tr(t.title)} aria-label={tr(t.title)} onPointerDown={(e) => e.preventDefault()} onClick={() => editor.current?.command(t.id)}>{t.label}</button>
+            <button key={t.id} type="button" title={tr(t.title)} aria-label={tr(t.title)} onPointerDown={(e) => e.preventDefault()} onClick={() => editor.current?.command(t.id)}>{(() => { const ic = FORMAT_ICON[t.id]; return ic ? <Icon name={ic} /> : t.label; })()}</button>
           ))}
         </div>
       )}

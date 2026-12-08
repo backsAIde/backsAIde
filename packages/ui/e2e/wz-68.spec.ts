@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { Client, must, totp } from './harness.js';
-import { freshOwnerCode, login, serverNote, state, watchConsole } from './util.js';
+import { freshOwnerCode, login, removePerson, serverNote, state, watchConsole } from './util.js';
 
 /**
  * 6.8 Pinnwand in the browser: a board with every kind of card, a hidden file shown like a missing one, adding and
@@ -19,6 +19,7 @@ let page: Page;
 let errors: string[] = [];
 let vault = '';
 let paulaSid = '';
+let paulaId = '';
 
 const base = (): string => state().base;
 const api = async (p: Page, method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown) => {
@@ -110,6 +111,7 @@ test.beforeAll(async ({ browser }) => {
   await put('Liste.base', 'filters: file.inFolder("Geheim") || file.name == "Projekt.md"\nviews:\n  - type: table\n    name: Alle\n    order: [file.name]\n');
   // Paula edits the boards but may not see the folder "Geheim".
   const made = (await api(page, 'POST', '/v3/users', { name: 'Paula Pinn', role: 'member' })).body as { id: string; pairing: { code: string } };
+  paulaId = made.id;
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/members/${made.id}`, { role: 'editor' })).status, body: {} }, 'member');
   must({ status: (await api(page, 'PUT', `/v3/vaults/${vault}/rules`, { userId: made.id, folder: 'Geheim', role: 'none' })).status, body: {} }, 'rule');
   const paired = must(await new Client(s.base, null, '').call<{ token: string }>('POST', '/v2/pair', { code: made.pairing.code, label: 'Paula Laptop' }), 'pair');
@@ -127,6 +129,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  await removePerson(page, paulaId);
   await page.close();
 });
 

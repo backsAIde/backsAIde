@@ -6,7 +6,7 @@ Alle Notizen liegen verschlüsselt auf EINEM Server. Handy, Browser, PC und Clau
 
 ## 1. Server starten (Pi, PC oder Mac)
 
-Voraussetzung: **Node.js 22.13 oder neuer** (seit 7.5.0; der Server speichert den Tresor-Chat im eingebauten SQLite von Node). Auf älterem Node startet der Server nicht, sondern meldet auf Deutsch und Englisch, welches Node fehlt. Die Installer (Linux, Mac, Windows-Server, Raspberry Pi) richten Node.js 22 selbst ein, das NAS nutzt das Abbild `node:22-bookworm-slim`. Wer von 7.4 aus per automatischem Update kommt und noch ein älteres Node hat (zum Beispiel ein Pi mit Node 18 oder 20): Der Dienst geht nach drei Fehlstarts von selbst auf das vorige Programm zurück; dann den Installer noch einmal ausführen, die Daten bleiben erhalten.
+Voraussetzung: **Node.js 22.13 oder neuer** (seit 7.5.0; der Server speichert den Tresor-Chat im eingebauten SQLite von Node). Auf älterem Node startet der Server nicht, sondern meldet auf Deutsch und Englisch, welches Node fehlt. Die Installer (Linux, Mac, Windows-Server, Raspberry Pi) richten Node.js 22 selbst ein, das NAS nutzt das Image `node:22-bookworm-slim`. Wer von 7.4 aus per automatischem Update kommt und noch ein älteres Node hat (zum Beispiel ein Pi mit Node 18 oder 20): Der Dienst geht nach drei Fehlstarts von selbst auf das vorige Programm zurück; dann den Installer noch einmal ausführen, die Daten bleiben erhalten.
 
 Zum Ausprobieren von Hand (ohne Installer, nur im eigenen Heimnetz):
 
@@ -41,7 +41,7 @@ Für einen Server bei einem Hoster (Debian oder Ubuntu) mit eigener Domain, zum 
 4. Am Ende zeigt der Installer einen **Einrichtungscode** (zum Beispiel `ABCD-EFGH-JKMN`). Öffne die Adresse im Browser auf deinem eigenen Rechner, gib den Code ein und du bekommst deinen Zugangsschlüssel: **aufschreiben oder als Datei speichern**, dann gleich damit anmelden. Der Schlüssel wird nur an deinen Browser übertragen und nirgends auf dem Server gespeichert. Der Code gilt einmal; startet der Server vor der Einrichtung neu, gilt ein neuer Code (`sudo cat /var/lib/backsaide2/einrichtungscode.txt`).
 
 **Wieder entfernen (seit 7.5.1):** Im entpackten Paket `sudo bash uninstall.sh`. Programm, Dienste, Einstellungen, Zertifikat und die gespeicherten Zugangsdaten für Let's Encrypt kommen weg. Deine Notizen und Sicherungen (`/var/lib/backsaide2`, `/var/backups/backsaide2`, verschlüsselt) bleiben, wenn du nicht zweimal ausdrücklich „löschen“ sagst; ein späterer Installer-Lauf übernimmt sie wieder. Einen Webserver, den du selbst eingerichtet hast, fasst der Deinstaller nicht an, nur die nginx-Dateien, die der Installer selbst angelegt hat. Node.js in `/opt/nodejs` bleibt.
-**Seit 8.2.2:** Bindet deine eigene nginx-Einstellung noch `include /etc/backsaide/nginx-proxy-secret.conf;` ein, lässt der Deinstaller diese Datei leer stehen (sonst startet nginx beim nächsten Neuladen nicht mehr und mit ihm keine deiner anderen Seiten) und nennt dir die Datei, in der du die Zeile löschst. Danach `sudo nginx -t && sudo systemctl reload nginx` und zum Schluss `sudo rm -rf /etc/backsaide`. Auf einem **Raspberry Pi** aus dem backsAIde-Abbild nimmst du den Deinstaller aus dem Linux-Paket (`backsAIde-<Version>-Lx.tar.gz`); er entfernt dort auch die tägliche Sicherung und die Pi-Hilfsprogramme.
+**Seit 8.2.2:** Bindet deine eigene nginx-Einstellung noch `include /etc/backsaide/nginx-proxy-secret.conf;` ein, lässt der Deinstaller diese Datei leer stehen (sonst startet nginx beim nächsten Neuladen nicht mehr und mit ihm keine deiner anderen Seiten) und nennt dir die Datei, in der du die Zeile löschst. Danach `sudo nginx -t && sudo systemctl reload nginx` und zum Schluss `sudo rm -rf /etc/backsaide`. Auf einem **Raspberry Pi** aus dem backsAIde-Image nimmst du den Deinstaller aus dem Linux-Paket (`backsAIde-<Version>-Lx.tar.gz`); er entfernt dort auch die tägliche Sicherung und die Pi-Hilfsprogramme.
 
 Wichtig hinter einem Webserver: Er muss `Host` (den echten Namen) und `X-Forwarded-For` (Adresse des Besuchers) weitergeben, `X-Forwarded-Proto` auf `https` setzen, Antworten nicht puffern (Live-Aktualisierung), WebSocket durchreichen (Kopfzeilen `Upgrade` und `Connection`; ohne sie öffnen Notizen nur langsam und das Agenten-Cockpit nicht), Zeitlimit mindestens 1 Stunde, Uploads bis 310 MB. Der Installer setzt dafür in backsAIde `BSA_PUBLIC_URL=https://<domain>` und `BSA_TRUST_PROXY=1`; beides gehört immer zusammen, sonst gelten alle Besucher als dieselbe Adresse und falsche Schlüssel eines Fremden sperren auch dich.
 
@@ -170,6 +170,8 @@ Eine von Claude geschriebene Notiz erscheint sofort im Browser und nach spätest
 - **Android:** Ist die App installiert, „In der App verbinden“ tippen. Die App zeigt Serveradresse und Code an und verbindet erst nach deinem Tippen auf „Verbinden“. Ist die App noch nicht installiert, lädt das Handy sie zuerst (Knopf „App laden“); danach den QR-Code noch einmal scannen.
 - **iPhone:** Eine eigene iPhone-App gibt es nicht. „Jetzt verbinden“ meldet Safari direkt an. Für ein Symbol auf dem Home-Bildschirm danach „Teilen“, „Zum Home-Bildschirm“.
 
+**Welche Adresse im QR-Code steht (seit 8.6):** Hat dein Server eine Internetadresse (eigene Domain mit Zertifikat), enthalten QR-Code und Koppel-Links immer diese Adresse, auch wenn du backsAIde am PC über die Heimnetz-Adresse geöffnet hast. So funktioniert das Handy danach auch unterwegs über mobile Daten. Dasselbe gilt für den Koppel-Text des Rechner-Agenten, den Koppel-Link für neue Benutzer, die Konnektor-Adresse für Claude, den Bewerbungslink und die Statusadresse. Welche Adresse gilt, zeigt **Verwaltung › Zustand** unter „Adresse zum Koppeln“. Steht dort „Keine bestätigte öffentliche Adresse“, nehmen die Links die Adresse, unter der du gerade angemeldet bist; Abhilfe: die Domain-Prüfung auf derselben Seite grün bekommen oder `BSA_PUBLIC_URL` setzen. Bei einem reinen Heimnetz-Server ändert sich nichts. Steht der Rechner-Agent im selben Heimnetz und erreicht er den Server über die Internetadresse nicht, trage im Koppel-Text die Heimnetz-Adresse ein oder schalte im Router „NAT-Loopback“ ein.
+
 Der Code steht im Link hinter dem „#“: Browser schicken diesen Teil nie an den Server, er landet also in keinem Protokoll, und die Seite löscht ihn sofort aus der Adresszeile. Der QR-Code gilt 10 Minuten und nur einmal. Bis er eingelöst ist, ist er ein Zugang: niemandem zeigen und nicht fotografieren lassen.
 
 **Mit Koppelcode (ohne Kamera):** Auf einem schon angemeldeten Gerät unter **Menü, Schlüssel, Gerät verbinden** auf „Anderes Gerät (Code)“ tippen. Es erscheint ein Code wie `ABCD-EFGH` (10 Minuten gültig, nur einmal, höchstens 5 offen). Auf dem neuen Gerät bei der Anmeldung **„Mit Koppelcode anmelden“** wählen und den Code eingeben (Android-App zusätzlich die Serveradresse). Das neue Gerät bekommt dabei seinen **eigenen Schlüssel**, der auf dem Gerät bleibt. Der Server bremst Fehlversuche je Adresse und insgesamt.
@@ -291,16 +293,23 @@ in einer Sandbox ohne Dateien und ohne Internet. Eine Erweiterung darf nie mehr 
     deiner Geräteliste, du kannst ihn dort widerrufen (beim nächsten Start gibt es dann einen neuen). Der Schlüssel
     verlässt den Server nie: Claude bekommt nur ein internes Kennwort für den Agenten-Zugang (`127.0.0.1`, Port 8790),
     das nichts entschlüsseln kann und außerhalb des Servers und bei gesperrtem Server wertlos ist.
+  - **Kopfzeile:** „+ Claude“ (Hauptknopf) und „+ Terminal“ öffnen neue Reiter; daneben steht dauerhaft der
+    Abo-Verbrauch, zum Beispiel „5 Std. 23 % · Woche 41 %“ (ohne Angabe von Claude: „Verbrauch: noch keine Angabe“).
+    Die kleinen Symbolknöpfe rechts: eigenes Fenster, Höhe des Chat-Bereichs, Chats einklappen.
   - **Steuerleiste** über dem Terminal: ↑ ↓ ↵ Tab, „Modus ⇄“ (Berechtigungsmodus wechseln, wie Shift+Tab), Ja, Nein,
-    Anhalten (Esc). Damit bedienst du Claudes Auswahlmenüs auch am Handy ohne Pfeiltasten.
+    Anhalten (Esc), „Seite ↑“ und „Seite ↓“ (Bild hoch/runter). Damit bedienst du Claudes Auswahlmenüs auch am Handy
+    ohne Pfeiltasten. Ohne laufende Sitzung sind die Tasten ausgegraut (seit 9.0.0).
   - **Befehle für Claude** unter dem Terminal, in Gruppen: Sitzung (Modell, Denkstufe, Planen, Kontext, Kompakt,
-    Rückgängig, Kurzfassung, Fortsetzen, Änderungen), Konto (Verbrauch mit den Abo-Grenzen, Status, Rechte),
+    Rückgängig, Kurzfassung, Fortsetzen, Änderungen), Einfügen („Aktive Notiz einfügen“ schreibt den Pfad der gerade
+    offenen Notiz ins Terminal, „Letzten Vorgang laden“ trägt die Bitte ein, deinen neuesten Vorgang zu lesen),
     Erweitern (Plugins, MCP, Skills, Gedächtnis, Hilfe). Es sind Claude Codes eigene Befehle.
-  - **Reiter:** „Umbenennen“ (der Name bleibt beim Neuladen), „Arbeitsordner“ (Claude arbeitet im aktiven Reiter in
-    `~/arbeit/<Name>`, der Ordner wird angelegt), **Aktive Notiz einfügen** schreibt den Pfad der gerade offenen Notiz
-    ins Terminal. **Schnellstart:** eigene Befehle und Skills mit einem Klick ins Terminal, eigene Agenten mit einem
-    Klick in einem neuen Reiter. **Skill-Paket einrichten** legt neun fertige Skills an (morgen-briefing, tagesplan,
-    wochenplan, notiz-anlegen, recherche, zusammenfassen, uebergabe, erklaer-mir, council); gleichnamige eigene bleiben.
+  - **Reiter:** Der aktive Reiter hat einen Knopf „…“ mit seinen Aktionen: „Umbenennen“ (der Name bleibt beim
+    Neuladen), „Arbeitsordner“ (Claude arbeitet im aktiven Reiter in `~/arbeit/<Name>`, der Ordner wird angelegt) und
+    „Claude-App: an/aus“.
+  - **Eigene Befehle, Skills und Agenten** stehen im Kasten „Skills“ der Kommandozentrale: Skills und eigene Befehle
+    mit einem Klick ins Terminal, eigene Agenten mit einem Klick in einem neuen Reiter. „Listen neu laden“ liest sie
+    neu ein, **Skill-Paket einrichten** legt neun fertige Skills an (morgen-briefing, tagesplan, wochenplan,
+    notiz-anlegen, recherche, zusammenfassen, uebergabe, erklaer-mir, council); gleichnamige eigene bleiben.
   - **Briefing heute:** zeigt die Notiz `Agenten/Briefings/<Datum>.md`; „Briefing erstellen“ lässt Claude sie mit dem
     Skill morgen-briefing schreiben, „Hiermit weiterarbeiten“ lässt Claude mit dem wichtigsten Punkt anfangen.
   - **Zuletzt gesendet:** die Befehle, die du über die Knöpfe geschickt hast, mit Uhrzeit und Reiter, auch in der Notiz
@@ -320,13 +329,14 @@ in einer Sandbox ohne Dateien und ohne Internet. Eine Erweiterung darf nie mehr 
     einrichtet (unten im Terminal: Modell · Kontext · Abo); backsAIde liest dafür keine Zugangsdaten. Sie erscheinen
     nach der ersten Antwort von Claude und nur mit einem Claude-Abo (Pro, Max).
   - **Chats als Schublade (seit 7.7):** Die Kommandozentrale steht oben, die Chats (Reiter, Steuerleiste, Terminal)
-    darunter. „Höhe: …“ schaltet die Höhe des Terminals weiter (Klein, Mittel, Groß, Ganz), „Chats einklappen“ klappt
-    den Bereich zu (die Sitzungen laufen weiter; der Knopf zeigt dann „▲ Chats · Anzahl“). Höhe und Zustand merkt sich
+    darunter. Der Knopf mit dem Höhenpfeil schaltet die Höhe des Terminals weiter (Klein, Mittel, Groß, Ganz), der
+    Pfeil nach oben klappt den Bereich zu (die Sitzungen laufen weiter; der Knopf zeigt dann „Chats · Anzahl“). Am
+    Handy und in schmalen Fenstern (bis 700 Pixel) gibt es weder Höhe noch eigenes Fenster. Höhe und Zustand merkt sich
     backsAIde für dich, auch auf anderen Geräten. Ein neuer Chat klappt die Schublade wieder auf.
   - **Auch in der Claude-App (seit 7.7):** Claude-Reiter des Cockpits erscheinen zusätzlich in der Claude-App (Desktop
     und Handy) und auf claude.ai unter „Code“, mit dem Namen des Reiters; dort kannst du mitlesen und weiterschreiben
     (Fernsteuerung von Claude Code, „Remote Control“). Beim ersten Claude-Reiter fragt das Cockpit einmal, ob du das willst
-    („Ja, zeigen“ / „Nein“); umschalten jederzeit mit „Claude-App: an/aus“ bei den Reiter-Befehlen. Wer in dein
+    („Ja, zeigen“ / „Nein“); umschalten jederzeit mit „Claude-App: an/aus“ im Menü „…“ des Reiters. Wer in dein
     Claude-Konto kommt, kann solche Sitzungen ebenfalls steuern. Ganz abschalten: Einstellungen des Agenten-Cockpits.
     Die Inhalte gehen dabei über dein Claude-Konto (Anthropic), wie bei Claude ohnehin.
   - **Arbeiten mit dem Agenten** (warum Cockpit, täglicher Ablauf, Claude am PC anbinden): `docs/AGENTEN-ANLEITUNG.md`.
@@ -355,10 +365,10 @@ in einer Sandbox ohne Dateien und ohne Internet. Eine Erweiterung darf nie mehr 
     `sudo sh install-agenten-cockpit.sh <Benutzer-Kennung> [<Benutzer-Kennung> …]`. Das Skript richtet das
     Hilfsprogramm `backsaide-term` mit seinem Starter-Dienst `backsaide-term-launcher` ein (seit 8.2 ohne sudo-Regel),
     trägt Claude Code in `/etc/backsaide/allowed-programs` ein, legt je Person ein eigenes Systemkonto an und lädt
-    die Portregel `agents.nft` (Dienst
+    die Firewall-Regel `agents.nft` (Dienst
     `backsaide-agents-net`): Der Käfig jeder Person erreicht auf dem Server nur den Agenten-Zugang und DNS, im
     Heimnetz nur DNS. SSH, backsAIde selbst, debmatic/Homematic und alle anderen Geräte im Heimnetz bleiben gesperrt.
-    Ohne aktive Portregel startet Claude ohne Notizen-Zugang. Anderer Agenten-Port: `BSA_AGENT_PORT` am Dienst und
+    Ohne aktive Firewall-Regel startet Claude ohne Notizen-Zugang. Anderer Agenten-Port: `BSA_AGENT_PORT` am Dienst und
     beim Skript gleich setzen.
   - **Windows und ohne Hilfsskript:** gesperrt. Nur für einen Server mit einer einzigen oder nur vertrauten Personen
     kann der Admin „ohne Trennung der Personen erlauben“ einschalten; dann hat das Terminal die Rechte des
@@ -508,12 +518,48 @@ Fremder, der deine Browser-Sitzung übernimmt, das nicht allein auslösen kann, 
   neuen Claude-Sitzung auf deinem PC nach dem aktuellen 6-stelligen Code deiner Authenticator-App (ein Notfallcode
   gilt hier nicht, ein Code nur einmal). Falsche Codes zählen wie bei der Anmeldung. Ohne Zwei-Faktor fragt es nicht;
   schalte sie deshalb ein (Menü, Schlüssel, Zwei-Faktor).
+- **In der Android-App mit der Displaysperre statt Code (seit 8.6):** Startest du die Sitzung aus der App, kann statt
+  des Codes die Displaysperre deines Handys bestätigen (Finger, Gesicht oder die PIN, das Muster oder Passwort des
+  Handys). Einrichten: Beim nächsten Start in der App fragt das Cockpit wie gewohnt nach dem Code; der Haken „Ab jetzt
+  in dieser App mit Finger bestätigen …“ ist schon gesetzt. Code eingeben, fertig: Dieser eine Code richtet es ein, die
+  Sitzung startet gleich. Ab dann erscheint beim Start die Abfrage des Handys. Brichst du sie ab, kommt wieder das
+  Code-Feld. Voraussetzungen: Android 11 oder neuer, eine Displaysperre auf dem Handy, Zwei-Faktor eingeschaltet. Die
+  Einrichtung gilt 90 Tage, danach fragt die App einmal neu nach dem Code. Im Browser bleibt es immer beim Code.
+  Finger oder Gesicht prüft nur Android auf dem Handy; backsAIde bekommt davon nichts. Wer die PIN deines Handys
+  kennt und es entsperrt in der Hand hat, kann ebenfalls bestätigen.
+- **Ansehen und entfernen:** Im Browser unter Menü, Schlüssel, Reiter „Geräte“ steht beim Handy „Displaysperre
+  eingerichtet seit …“; „Displaysperre entfernen“ schaltet es ab (das Handy bleibt angemeldet und fragt wieder nach dem
+  Code). Jedes Einrichten und Entfernen erscheint in deinen Vorgängen als „Sicherheit: Displaysperre am Handy“. Siehst
+  du dort ein Einrichten, das du nicht gemacht hast: Displaysperre entfernen und das Gerät sperren. Sperrst oder
+  entfernst du das Gerät, ist die Displaysperre-Bestätigung ebenfalls weg.
 - **Gesperrte Werkzeuge, festgelegt auf dem PC:** Beim Koppeln entscheidest du am PC, was Claude dort nicht darf. Ohne
-  Haken bei „Claude darf auf diesem PC Befehle ausführen (Bash)“ bleibt Bash gesperrt (Claude startet mit
-  `--disallowedTools Bash`); Dateien lesen und bearbeiten geht weiter, Claude fragt dabei wie gewohnt nach. Der Server kann daran nichts
-  ändern. Über die Konsole: `rechner koppeln <Adresse> <Code> --erlauben Bash` (erlaubt Bash) oder
-  `--sperren WebFetch,Write` (sperrt weitere Werkzeuge). Ändern: neu koppeln. `rechner status` zeigt die Liste.
-- Kopplungen von vor 8.2 sperren Bash nach dem Update automatisch. Wer Bash am PC braucht, koppelt einmal neu mit Haken.
+  Haken bei „Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)“ bleiben Befehle gesperrt (seit 8.6.0
+  PowerShell, Bash und Befehle im Hintergrund gemeinsam; Claude startet mit `--disallowedTools Bash,PowerShell,Monitor`);
+  Dateien lesen und bearbeiten geht weiter, Claude fragt dabei wie gewohnt nach. Der Server kann daran nichts ändern.
+  Später umschalten: Symbol des Rechner-Agenten unten rechts › „Claude darf auf diesem PC Befehle ausführen (PowerShell
+  und Bash)“, gilt ab der nächsten Sitzung. Das Cockpit zeigt beim Start einer Sitzung „Befehle gesperrt“ und wo man
+  es ändert. Über die Konsole: `rechner werkzeuge --erlauben Bash` (erlaubt alle Befehle) oder
+  `--sperren WebFetch,Write` (sperrt weitere Werkzeuge). `rechner status` zeigt die Liste.
+- Kopplungen von vor 8.2 sperren Befehle nach dem Update automatisch. Kopplungen von 8.2 bis 8.5 mit gesperrtem Bash
+  sperren ab 8.6.0 auch PowerShell.
+- **Mehrere Rechner (seit 8.7.0):** Hast du mehr als einen Rechner gekoppelt (zum Beispiel Laptop und Desktop-PC),
+  versucht Claude sie in fester Reihenfolge: zuerst den, den du gewählt hast, sonst den zuerst gekoppelten. Antwortet er
+  nicht binnen weniger Sekunden (etwa weil er schläft) oder kann er die Sitzung nicht starten, startet sie von selbst auf
+  dem nächsten verbundenen Rechner. Der Reiter sagt, wo sie läuft, zum Beispiel „Läuft auf „Werkstatt-PC“, „Surface“ war
+  nicht erreichbar.“ Wählen: Kommandozentrale › Projekte, dort stehen ab zwei Rechnern alle mit „verbunden“ oder „nicht
+  verbunden“; ein Tipp setzt einen an die erste Stelle. Einen Chat fortsetzen geht nur auf dem ersten Rechner, denn die
+  Unterhaltung liegt dort.
+- **Cockpit auf dem Handy (seit 8.7.0):** Unter dem Terminal steht eine eigene Eingabezeile. Text dort eintippen oder
+  diktieren, dann „Senden“ oder Enter; eine leere Zeile schickt nur Enter (zum Bestätigen). Pfeile, Tab und Anhalten
+  liegen in der Tastenleiste des Cockpits. Ins Terminal selbst tippt man auf dem Handy nicht mehr, weil Android-Tastaturen
+  dort Text doppelt eingesetzt haben. Mit dem Finger wischen scrollt den Verlauf. Am PC bleibt alles wie bisher.
+- **Seit 8.8.0** füllt das Terminal am Handy den sichtbaren Bildschirm, auch mit offener Tastatur und bei jeder
+  Höhenstufe. Die Steuertasten stehen in einer Zeile direkt darunter (seitlich wischen für weitere). Wischen im Terminal
+  blättert auch in Claudes Vollbild-Ansicht zurück; dafür gibt es zusätzlich die Tasten „Seite ↑“ und „Seite ↓“
+  (bis 8.8.0 „Bild ↑“ und „Bild ↓“).
+- **Bewerten (seit 8.8.0):** „Bewerten“ unten auf jeder Seite und unter Menü › Über führt zu GitHub. Ab dem dritten Tag
+  fragt backsAIde beim Start einmal „Gefällt dir backsAIde?“: „Jetzt bewerten“ öffnet GitHub, „Später“ fragt in 14 Tagen
+  wieder, „Nicht mehr anzeigen“ nie mehr. Die Wahl gilt auf allen deinen Geräten.
 
 **Was Claude darf (Konnektor in claude.ai, Desktop, App):** Menü, Schlüssel, Reiter „Claude“, Abschnitt „Was Claude
 darf“. Jede Claude-Verbindung hat eine eigene Karte. Seit 7.5.1 heißt sie nach Programm, Zeitpunkt und dem Gerät, mit
@@ -718,6 +764,26 @@ Läuft dein Server auf einem PC, Mac oder NAS, der in den Standby geht, wecken i
      ist, und bittet unterwegs den Weckposten.
 4. **Claude im Chat** kann einen schlafenden Server nicht wecken (Claude läuft bei Anthropic, nicht in deinem Heimnetz).
    Nimm dafür den Router oder lass den Server nicht schlafen.
+
+## 5n. Eine Suche für alles (seit 8.6)
+
+Tippe in die Suche (Lupe oben, Strg+O, oder Reiter „Suche“ links), was du suchst, auch in deinen eigenen Worten:
+„Handy“, „QR“, „Backup“, „Passwort“, „abmelden“, „dunkel“. Oben erscheinen unter „Funktionen“ passende Funktionen und
+Einstellungen, darunter wie gewohnt deine Notizen. Groß- und Kleinschreibung, Umlaute und Bindestriche sind egal
+(„zwei faktor“ findet „Zwei-Faktor“). Das gilt im Browser und in der Android-App.
+
+- **Einstellung wählen:** Ein Klick (oder Pfeiltasten und Enter) öffnet die richtige Seite und den Reiter; die
+  Einstellung ist kurz umrandet und ausgewählt. Funktionen wie „Papierkorb öffnen“ oder „Vorlesen“ starten sofort.
+- **Beispiele:** „Handy“ oder „App koppeln“ → Schlüssel › Gerät verbinden. „Backup“ → Verwaltung › Sicherung (nur
+  Admins). „Abmeldezeit“ oder „Timer“ → Einstellungen › Sitzung › Automatische Abmeldung. „2FA“ → Schlüssel ›
+  Zwei-Faktor.
+- **Nur, was du benutzen darfst:** Einstellungen für Admins erscheinen nur bei Admins und nur im Browser, die App-Sperre
+  nur in der App, ausgeschaltete Module gar nicht.
+- **Enter nach dem Tippen** öffnet die beste passende Notiz (passt keine, legt Enter eine neue an). Willst du trotz
+  Treffern eine neue Notiz mit diesem Namen anlegen, wähle
+  ganz unten „Neue Notiz „…“ anlegen“. Eine Funktion startet Enter nur, wenn du sie vorher mit den Pfeiltasten gewählt
+  hast.
+- In der Befehlsliste (Strg+P) erscheinen einzelne Einstellungen ebenfalls, sobald du etwas tippst.
 
 ## 5c. Programm-Update (seit 2.7.0)
 

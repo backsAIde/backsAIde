@@ -20,7 +20,8 @@ def kap_oberflaeche(pf):
     s += bild('en-v8-arbeitsbereich', 'The workspace: ribbon and file tree on the left, the open note in the middle, the sidebar with the links on the right.')
     s += h2('The parts at a glance')
     s += ul(
-        "<b>Top left: “Menu”.</b> There you find Notes, Overview, Graph, Trash, Skills, Keys, Administration (only for admins and owners of shared vaults), “About backsAIde and export” and the Settings. If you have several vaults, you pick the vault from the list next to it.",
+        "<b>Top left: “Menu”.</b> There you find Notes, Overview, Graph, Trash, Skills, Keys, Administration (only for admins and owners of shared vaults), “About backsAIde and export” and the Settings. Next to it are the logo and your vault; if you have several vaults, you pick it there from the list. This top bar is the same on every page; on its right, “Notes” takes you back to your notes.",
+        "<b>Below the top bar: notices.</b> At most one notice shows, warnings always. Further notices wait behind the <b>bell</b> on the right of the top bar, with their number in orange. “Later” hides a notice on all your devices until its content changes.",
         "<b>Far left: the ribbon.</b> A narrow column with icons for frequent tasks.",
         "<b>Left sidebar:</b> the file tree and further tabs.",
         "<b>Middle:</b> the open notes as tabs, like in a browser.",
@@ -28,7 +29,7 @@ def kap_oberflaeche(pf):
         "<b>Top right: “Agent”.</b> This button only appears when the agent cockpit is switched on. It opens Claude in the cockpit (chapter of its own).",
     )
     s += h2('The ribbon on the far left')
-    s += p("When you move the mouse over an icon, it tells you what it does. Out of the box these include: Quick switcher (⌕), Graph (◎), Local graph (◉), Random note (⚄), Homepage (⌂), Bookmarks (☆), Recently opened (◷), Workspaces (⊞), Commands (⌘), Open today's daily note (▦), Calendar (▤), Quick capture (✎) and Read aloud (♪). Right-click the ribbon to open “Customise ribbon” and hide or show icons.")
+    s += p("When you move the mouse over an icon, it tells you what it does. The arrow at the end of the ribbon (“Show labels”) writes the names next to the icons for good. Out of the box these include: Quick switcher (magnifier), Graph, Local graph, Random note, Homepage, Bookmarks, Recently opened, Workspaces, Commands, Open today's daily note, Calendar, Quick capture (pencil) and Read aloud (speaker). Right-click the ribbon to open “Customise ribbon” and hide or show icons.")
     s += bild('en-v8-seitenleiste', 'The ribbon on the far left.', 30)
     s += h2('The left sidebar')
     s += p('At the top of the left sidebar there are six tabs:')
@@ -41,7 +42,7 @@ def kap_oberflaeche(pf):
         "<b>Tasks:</b> all open tasks (checkboxes) from all notes.",
     )
     s += h2('Tabs for open notes')
-    s += p("Every note opens in a tab of its own. The × closes it. With the three dots (⋯) at the top of the tab bar you can <b>split right or split down</b> and see two notes side by side. There you can also <b>pin</b> an important tab, then it stays open. The arrows ← and → go back and forward like in a browser. The ⛶ button shows only the writing area and hides everything else.")
+    s += p("Every note opens in a tab of its own. The × closes it. With the three dots (⋯) at the top of the tab bar you can <b>split right or split down</b> and see two notes side by side. There you can also <b>pin</b> an important tab, then it stays open. The arrows ← and → go back and forward like in a browser. The “Full screen” button (two arrows pointing outwards) shows only the writing area and hides everything else.")
     s += h2('The right sidebar')
     s += ul(
         "<b>Links:</b> which notes point to the open note (backlinks). Below them are the “Unlinked mentions”: notes that only contain the name as text. “Link” turns such a mention into a real link.",
@@ -50,7 +51,7 @@ def kap_oberflaeche(pf):
         "<b>Calendar:</b> a month calendar for daily notes.",
         "In shared vaults there is also the <b>Chat</b> (chapter “Working together”).",
     )
-    s += p("You hide and show both sidebars with the buttons ☰ (left) and ⧉ (right) in the tab bar. To change the width, drag the edge with the mouse.")
+    s += p("You hide and show both sidebars with the buttons “Left sidebar” (far left) and “Right sidebar” (far right) in the tab bar. To change the width, drag the edge with the mouse.")
     s += h2('Quick switcher and commands')
     s += p('Two windows help you get where you want without hunting with the mouse:')
     s += ul(
@@ -70,6 +71,7 @@ def kap_oberflaeche(pf):
         k('Ctrl+Shift+L') + ' and ' + k('Ctrl+Shift+R') + ' left and right sidebar',
         k('Ctrl+,') + ' settings',
     )
+    s += p("The tabs of the Settings and the Administration are a list on the left on a wide screen and sit at the top on a narrower one; on the phone you pick them from a drop-down list.")
     s += p("You can change all shortcuts under Menu, Settings, tab “Hotkeys”. Ctrl+N, Ctrl+T and Ctrl+W belong to the browser, which is why backsAIde uses Alt for them.")
     s += tipp("Is a button or tab described here missing for you? Then the matching module may be switched off. Under Menu, Settings, tab “Modules” you switch it on again. Nothing is ever lost by this.")
     return s
@@ -80,7 +82,7 @@ def kap_schreiben(pf):
     s += h2('Create a new note')
     s += schritte(
         "In the file tree on the left, select the folder the note should go into (or none, then it goes to the top level).",
-        "Click <b>＋</b> (“New note”) at the top of the file tree or press " + k('Alt+N') + ".",
+        "Click the <b>plus</b> (“New note”) at the top of the file tree or press " + k('Alt+N') + ".",
         "Enter a name, for example " + k('Shopping') + ", and click “Create”. With a slash you create a subfolder at the same time, for example " + k('Kitchen/Shopping') + ".",
     )
     s += p("It is even quicker with the quick switcher (" + k('Ctrl+O') + "): type the name, press Enter.")
@@ -114,14 +116,14 @@ def kap_schreiben(pf):
         "If you rename a note, backsAIde adjusts all links in other notes by itself.",
     )
     s += h2('Properties')
-    s += p("At the very top of a note there can be <b>properties</b>, for example a date, a status or tags. They appear as a small table above the text. Via the note's three dots (⋯) choose “Add property”, enter a name and then the value. The × removes a property again.")
+    s += p("At the very top of a note there can be <b>properties</b>, for example a date, a status or tags. They appear as a small table above the text; on the phone it is folded, a tap on “Properties” opens it. Via the note's three dots (⋯) choose “Add property”, enter a name and then the value. The × removes a property again.")
     s += bild('en-v8-eigenschaften', 'Properties of a note.', 80)
     s += p("In the source, the properties sit between two lines with " + k('---') + ". That is the same format as in Obsidian. You will need properties later for queries and views (chapter “Finding and overview”).")
     s += h2('Templates')
     s += p("If you often write similar notes (meeting, recipe, invoice), a template is worth it.")
     s += schritte(
         "Create a folder, for example " + k('Templates') + ", and write a note in it as a pattern.",
-        "Under Menu, Settings, tab “Templates and daily notes”, enter this folder as the <b>template folder location</b>.",
+        "Under Menu, Settings, tab “Templates”, enter this folder as the <b>template folder location</b>.",
         "In the commands (" + k('Ctrl+P') + ") choose “Templates: Insert template” or “Templates: New note from template”.",
     )
     s += p("In a template you can use placeholders: " + k('{{title}}') + " becomes the name of the note, " + k('{{date}}') + " today's date, " + k('{{time}}') + " the time.")
@@ -133,13 +135,13 @@ def kap_schreiben(pf):
         "In the Android app you upload pictures with “Share” (chapter “Phone app”); for that the phone needs a connection to the server.",
     )
     s += h2('Folders')
-    s += p("You create a new folder at the top of the file tree with <b>▤</b> (“New folder”). A folder stays once the first note is in it. An empty folder without a note disappears again.")
+    s += p("You create a new folder at the top of the file tree with the <b>folder icon</b> (“New folder”). A folder stays once the first note is in it. An empty folder without a note disappears again.")
     s += h3('Move a note')
     s += p("Drag a note in the file tree onto another folder with the mouse. Or select the note and press " + k('F2') + ", or in the note ⋯, “Rename or move”. With a slash you give the new folder, for example " + k('Archive/Shopping') + ". Links in other notes are adjusted.")
     s += h3('Rename or move a whole folder')
     s += schritte(
         "Click the folder in the file tree.",
-        "Press " + k('F2') + " or click the pencil <b>✎</b> (“Rename or move folder”) at the top of the file tree.",
+        "Press " + k('F2') + " or click the <b>pencil</b> (“Rename or move folder”) at the top of the file tree.",
         "Enter the new name. With a slash you move the folder into another one, for example " + k('Archive/2026') + ". Then “Rename”.",
     )
     s += '<div class="nebeneinander">' + bild('en-v8-dateibaum', 'File tree with a selected folder and the pencil button.', 40) + bild('en-v8-ordner-umbenennen', 'The dialog “Rename or move folder”.', 56) + '</div>'
@@ -180,22 +182,22 @@ def kap_finden(pf):
         "<b>Recent:</b> this tab shows the notes you had open last.",
     )
     s += h2('Graph: your notes as a network')
-    s += p("The <b>graph</b> shows every note as a dot and every link as a line. This lets you see what belongs together and which notes stand alone. You open it with the ◎ icon in the ribbon or via Menu, Graph.")
+    s += p("The <b>graph</b> shows every note as a dot and every link as a line. This lets you see what belongs together and which notes stand alone. You open it with the “Open graph view” icon in the ribbon or via Menu, Graph.")
     s += bild('en-v8-graph', 'The graph: notes as dots, links as lines.')
     s += ul(
         "One click on a dot opens the note. The mouse wheel zooms.",
         "With the gear (“Graph settings”) you filter, for example only certain folders or tags, show or hide tags, attachments or notes without links, and colour groups.",
-        "The <b>local graph</b> (icon ◉, or in the note ⋯, “Open linked view: local graph”) shows only the open note and its neighbours. It follows you when you open another note. “Depth” sets how many steps it reaches.",
+        "The <b>local graph</b> (icon “Open local graph”, or in the note ⋯, “Open linked view: local graph”) shows only the open note and its neighbours. It follows you when you open another note. “Depth” sets how many steps it reaches.",
     )
     s += h2('Calendar and daily note')
     s += p("A <b>daily note</b> is one note per day, with the date as its name. It suits a diary, phone notes or a list for today.")
     s += ul(
-        "The ▦ icon in the ribbon opens today's daily note. If it does not exist yet, backsAIde creates it.",
+        "The “Open today's daily note” icon in the ribbon opens today's daily note. If it does not exist yet, backsAIde creates it.",
         "On the right, in the <b>“Calendar”</b> tab, you see the month. Days with a note are marked. One click on a day opens its note.",
-        "Under Menu, Settings, tab “Templates and daily notes”, you set the folder, the date format and a template for daily notes. There you can also switch on weekly notes; then a click on the calendar week leads to the weekly note.",
+        "Under Menu, Settings, tab “Templates”, you set the folder, the date format and a template for daily notes. There you can also switch on weekly notes; then a click on the calendar week leads to the weekly note.",
     )
     s += bild('en-v8-kalender', 'The calendar on the right with daily notes.', 50)
-    s += p("For quick thoughts there is <b>“Quick capture”</b> (icon ✎): type the text, and backsAIde appends it at the bottom of today's daily note.")
+    s += p("For quick thoughts there is <b>“Quick capture”</b> (pencil in the ribbon): type the text, and backsAIde appends it at the bottom of today's daily note.")
     s += h2('Queries and views')
     s += p("A <b>query</b> collects notes automatically in one place. To do so, write a block like this into a note:")
     s += code('```query\ntag:#recipe\n```')
@@ -246,7 +248,7 @@ def kap_import_export(pf):
         "<b>View:</b> the “Export” button above the table: CSV, Excel (" + k('.xlsx') + "), Markdown table, JSON, HTML table, PDF or Obsidian base (" + k('.base') + "). The rows you currently see are exported (at most 5,000).",
     )
     s += h3('A folder')
-    s += p("Select the folder in the file tree and click <b>⇩</b> (“Export folder”) at the top. Without a selected folder this exports the whole vault. It is quicker with Shift and a right-click on the folder.")
+    s += p("Select the folder in the file tree and click the <b>download icon</b> (“Export folder”) at the top. Without a selected folder this exports the whole vault. It is quicker with Shift and a right-click on the folder.")
     s += h2('Moving to another program')
     s += p("For the whole vault: Menu, Settings, tab “Vault”, section <b>“Move to another program”</b>. Choose the target and click “Create package”.")
     s += bild('en-v8-export', 'Moving to another program.', 80)
@@ -282,14 +284,14 @@ def kap_handy(pf):
     )
     s += bild('en-v8-koppeln-code', 'Connect a new device: first backsAIde asks for the code from the authenticator app.', 80)
     s += achtung("Until it is used, the QR code is a way into your notes. Show it to nobody and do not let anyone photograph it.")
-    s += p("<b>Without a camera:</b> on the PC, choose the button “Other device (code)” instead of “Android phone”. You get a pairing code like " + k('ABCD-EFGH') + ". In the app enter the server address (without " + k('/download') + "), tap " + ui('Weitere Möglichkeiten', 'more options') + ", " + ui('Mit Koppelcode anmelden', 'sign in with pairing code') + " and enter the code. The sign-in pages are always in German.")
+    s += p("<b>Without a camera:</b> on the PC, choose the button “Other device (code)” instead of “Android phone”. You get a pairing code like " + k('ABCD-EFGH') + ". In the app, under " + ui('Mit dem PC verbinden', 'connect with the PC') + ", enter the server address (without " + k('/download') + ") and the pairing code and tap " + ui('Koppeln', 'pair') + ". The sign-in pages are always in German.")
     s += p("If the connection does not work, check the address first: in the phone's browser it must show the backsAIde sign-in page. Then create a new QR code, because the old one has expired after 10 minutes.")
     s += h2('Working in the app')
-    s += p("The app looks like backsAIde in the browser, only narrower. The sidebars open as a drawer from the edge: ☰ for files, search and tags, ⧉ for links, outline and calendar.")
+    s += p("The app looks like backsAIde in the browser, only narrower. The sidebars open as a drawer from the edge: the folder icon on the left of the tab bar for files, search and tags, the icon on the far right (“Right sidebar”) for links, outline and calendar.")
     s += bild('en-v8-handy-start', 'backsAIde on the phone.', 35, True)
     s += ul(
         "<b>Offline:</b> without internet you simply keep writing. The app remembers new and changed notes and sends them to the server as soon as there is a connection again. Some things need the server: renaming folders, the search with regular expressions and uploading pictures. Do those when you are online again.",
-        "<b>Background sync:</b> the app syncs about every 30 seconds. The notification “Notizen werden im Hintergrund abgeglichen” (notes are being synced in the background) is intended. If your phone slows the app down, allow it “Unrestricted” battery use in the Android settings under Apps, backsAIde, Battery.",
+        "<b>Background sync:</b> the app syncs about every 30 seconds. The notification “Abgleich aktiv” (sync active) is intended. If your phone slows the app down, allow it “Unrestricted” battery use in the Android settings under Apps, backsAIde, Battery.",
         "<b>Sharing:</b> you send text or pictures from another app (for example a photo from the gallery) to backsAIde with “Share”. A window asks which note it goes into. Pictures are saved as attachments.",
         "<b>Dictation:</b> tap into the note and use the keyboard's microphone.",
     )
@@ -323,7 +325,7 @@ def kap_aussehen(pf):
     s += p("If you no longer like something, “Reset to defaults” puts everything back to the starting state.")
     s += p("The <b>“Vault”</b> tab holds settings that apply only to you and only in this vault: which view notes open in, the folder for new notes, a narrow column for easier reading, the browser's spell check and whether the properties are shown above the text.")
     s += h2('Logo and colour')
-    s += p("The logo shows a bust with a fingerprint and the lettering “backsAIde · your private Second Brain”. It sits at the top in the middle, on the sign-in and setup pages and under “About backsAIde and export”. One click on it takes you back to the notes. The accent colour is violet out of the box, matching the logo. If you prefer blue, pick it under “Accent colour”.")
+    s += p("The logo shows a bust with a fingerprint and the lettering “backsAIde · your private Second Brain”. It sits small at the top left next to “Menu” (icon and name), large on the sign-in and setup pages and under “About backsAIde and export”. One click on it takes you back to the notes. The accent colour is violet out of the box, matching the logo. If you prefer blue, pick it under “Accent colour”.")
     s += h2('Dictation')
     s += p("backsAIde accepts dictation just like a keyboard. Click into the note and start speaking:")
     s += ul(
@@ -333,7 +335,7 @@ def kap_aussehen(pf):
     )
     s += p("backsAIde itself does not listen in and does not send any recording away. What happens with your voice is up to the dictation program of your device. Read its privacy notices if needed.")
     s += h2('Read aloud')
-    s += p("backsAIde reads notes aloud to you. Click <b>♪</b> in the ribbon on the left or choose the entry “Read aloud (selection or whole note)” in the commands. If you have selected text, backsAIde reads only that, otherwise the whole note. It leaves out formatting characters, properties, link addresses and code. A second click on ♪ or “Stop reading aloud” ends it. You set a shortcut of your own under Settings, tab “Hotkeys”.")
+    s += p("backsAIde reads notes aloud to you. Click the <b>speaker</b> (“Read aloud”) in the ribbon on the left or choose the entry “Read aloud (selection or whole note)” in the commands. If you have selected text, backsAIde reads only that, otherwise the whole note. It leaves out formatting characters, properties, link addresses and code. A second click on the speaker or “Stop reading aloud” ends it. You set a shortcut of your own under Settings, tab “Hotkeys”.")
     s += p("backsAIde only uses voices that are installed on your device. It deliberately does not use online voices, because the text would then go to Google or Microsoft. If backsAIde reports that no German reading voice is installed:")
     s += ul(
         "<b>Windows:</b> Settings, Time and language, Language and region, German, “Language options”, add the speech there. After that there are voices such as Hedda, Katja or Stefan.",

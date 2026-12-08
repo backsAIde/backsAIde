@@ -28,7 +28,7 @@ export { json };
 
 /** Plain HTTP, or HTTPS only when a certificate is given (then there is no unencrypted listener at all). */
 export function createHttpServer(service: Service, extraHandler?: Handler, tls?: TlsMaterial, updater?: UpdateControl, oauth: OAuthStore = new OAuthStore()): Server {
-  const router = new Router().add(...v2Routes({ ...(updater ? { updater } : {}), selfTls: () => selfTls }), ...v3Routes(), ...applyRoutes(), ...extRoutes(), ...mailRoutes(), ...languageRoutes(), ...zustandRoutes(), ...claudeConnectRoutes(oauth));
+  const router = new Router().add(...v2Routes({ ...(updater ? { updater } : {}), selfTls: () => selfTls, publicOrigin: () => publicOriginNow }), ...v3Routes(), ...applyRoutes(), ...extRoutes(), ...mailRoutes(), ...languageRoutes(), ...zustandRoutes(), ...claudeConnectRoutes(oauth));
   const listener = (req: IncomingMessage, res: ServerResponse): void => {
     // 7.1: a key of the Agenten-Cockpit works only through the loopback agent gateway, nowhere else.
     if (agentKeyOutside(service, req)) {
@@ -79,6 +79,12 @@ export function setSelfTls(t: { pin: string; certPem: string; lan?: string[] } |
   selfTls = t;
 }
 
+/** 8.6.0: the server's public address (zustand/probes.ts `publicOrigin`), set at start and after a certificate renewal. */
+let publicOriginNow: string | null = null;
+export function setPublicOrigin(o: string | null): void {
+  publicOriginNow = o;
+}
+
 /** Optional extra routes (e.g. the web UI or MCP) tried before the 404. Return true when handled. */
 export type Handler = (req: IncomingMessage, res: ServerResponse, session: Session | null, url: URL) => Promise<boolean>;
 
@@ -91,7 +97,28 @@ const UNKNOWN: SignedRoute = {
   },
 };
 
+/**
+ * Security review 8.6.0 (H1): the raw request path (up to `?` or `#`) has no `.` or `..` segment (also percent-encoded),
+ * no empty segment inside it (`//`) and no backslash, so the path the server routes is exactly the one the client sent.
+ */
+export function rawPathOk(raw: string): boolean {
+  const end = raw.search(/[?#]/);
+  const p = end < 0 ? raw : raw.slice(0, end);
+  if (!p.startsWith('/') || p.includes('\\') || /%5c/i.test(p)) return false;
+  const segs = p.split('/').slice(1);
+  for (let i = 0; i < segs.length; i++) {
+    const s = (segs[i] ?? '').replace(/%2e/gi, '.');
+    if (s === '.' || s === '..') return false;
+    if (s === '' && i < segs.length - 1) return false;
+  }
+  return true;
+}
+
 async function handle(service: Service, router: Router, req: IncomingMessage, res: ServerResponse, extra: Handler | undefined, oauth: OAuthStore): Promise<void> {
+  // Security review 8.6.0 (H1): `new URL` folds `/v2/./tokens` or `/v3//me` into another path than the client named, so a
+  // filter on the raw path (the Android app's Net.pathAllowed) could be passed by a path it never meant to allow.
+  // Such paths are refused for every client.
+  if (!rawPathOk(req.url ?? '/')) throw new HttpError(400, 'bad_path');
   const url = new URL(req.url ?? '/', 'http://local');
   const path = url.pathname;
   // The same normalised path as the routing below, so `/.well-known/../v2/notes` is not treated as public.

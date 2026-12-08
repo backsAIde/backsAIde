@@ -63,6 +63,9 @@ export interface WebImportResult {
 
 let busy = false;
 
+/** Review 9.0.0 (L4): an import is running; a restart waits for it. */
+export const importBusy = (): boolean => busy;
+
 export async function runWebImport(service: Service, name: string, bytes: Uint8Array, dry: boolean, dates: boolean, target?: ImportTarget): Promise<WebImportResult> {
   const t = target ?? { vaultId: service.ownerVault, principal: null };
   if (busy) return { ok: false, dry, report: '', notes: 0, attachments: 0, error: 'Es läuft schon ein Import. Bitte kurz warten.' };

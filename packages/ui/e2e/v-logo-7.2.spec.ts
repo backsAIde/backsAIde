@@ -56,7 +56,8 @@ test('7.2 favicon and web app icons are the new icon', async ({ page }) => {
 });
 
 test('7.2 default accent is the violet of the logo, readable in light and dark', async ({ browser }) => {
-  for (const [scheme, want] of [['light', '#6e56cf'], ['dark', '#a594f9']] as const) {
+  // 9.0.0 "Papier mit Lila": the accent of the light theme is a deeper violet (#5746af) for AA contrast on paper.
+  for (const [scheme, want] of [['light', '#5746af'], ['dark', '#a594f9']] as const) {
     const ctx = await browser.newContext({ locale: 'de-DE', colorScheme: scheme });
     const page = await ctx.newPage();
     await page.goto(base());
@@ -67,8 +68,10 @@ test('7.2 default accent is the violet of the logo, readable in light and dark',
     expect(v.accent).toBe(want);
     expect(contrastOf(rgb(v.accent), rgb(v.surface))).toBeGreaterThanOrEqual(4.5);
     expect(contrastOf(rgb(v.accent), rgb(v.bg))).toBeGreaterThanOrEqual(4.5);
-    // The gradient "Weiter" button keeps white text readable.
-    await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
+    // 9.0.0: the main button "Weiter" carries its text in --on-accent (paper white in light), readable on the violet.
+    const btn = await page.getByRole('button', { name: 'Weiter', exact: true }).evaluate((b) => { const c = getComputedStyle(b); return { fg: c.color, bg: c.backgroundColor }; });
+    const nums = (c: string): number[] => (c.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+    expect(contrastOf(nums(btn.fg), nums(btn.bg))).toBeGreaterThanOrEqual(4.5);
     await ctx.close();
   }
 });

@@ -1,14 +1,17 @@
+import type { ComponentChildren, VNode } from 'preact';
 import { ModulesSetup } from './modules-panel.js';
 import { endSession, takeIdleFlag } from '../session-end.js';
-import { LICENSE_ID, noteName, sourceUrlFor, type ModuleId } from '@backsaide/core';
+import { FEEDBACK_URL, LICENSE_ID, noteName, sourceUrlFor, type ModuleId } from '@backsaide/core';
 import { mod, setModules } from './modules.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, OTHER_SERVER_EVENT, SERVER_BACK_EVENT, SERVER_OFF_EVENT, api, nativeBridge, onSessionIdle, onSessionLost } from '../api.js';
-import { Confirm, when, type Say } from '../common.js';
+import { Confirm, Loading, when, type Say } from '../common.js';
 import { fmtDate, setLang, t, tl, ts } from '../i18n.js';
 import { readSettings, writeSettings, type UserSettings } from '../settings-model.js';
 import { SkillsView } from '../skills.js';
-import { applyAppearance } from '../theme.js';
+import { applyAppearance, watchPhoneTheme } from '../theme.js';
+import { Icon, WarnMark } from '../icons.js';
+import { dismissHint, fingerprint, loadSeenHints, orderBanners, seenHint, visibleBanners, type BannerKind, type HintId, type HintSeen } from './hinweise.js';
 import { APP_VERSION, isNewer } from '../version.js';
 import type { Command } from '../workspace/commands.js';
 import { native, nativeStore, onNativeEvent } from '../native.js';
@@ -18,7 +21,7 @@ import { loadEngine } from '../workspace/engine-loader.js';
 import { putNew, readOps, rescueParked, rescueQueue } from '../workspace/offline.js';
 import { NativeSource, V3Source, type TrashItem, type VaultInfo, type VaultSource } from '../workspace/source.js';
 import { Workspace, useWorkspace } from '../workspace/state.js';
-import { WorkspaceView } from '../workspace/Workspace.js';
+import { WorkspaceView, swipeToClose } from '../workspace/Workspace.js';
 import { KeysView, MfaRequired, ReserveMode } from './account.js';
 import { AdminView } from './admin.js';
 import { Login, OTHER_SERVER_TEXT } from './auth.js';
@@ -28,14 +31,17 @@ import { BrandGroup } from './agent-mark.js';
 import { AgentButton, useRechner } from './agent-button.js';
 import { AboutView, BACKUP_CHANGED, LegalText, LegalView, OperatorSetup, answerBackupOffer, offerText } from './about.js';
 import { requestAdminTab, zustandBannerChecks, zustandBannerText, type Report } from './zustand.js';
-import { Settings, requestSettingsTab } from './settings-page.js';
-import { loadOperator, type BackupState, type KeysTab, type LegalDoc, type MfaState, type Operator, type ReserveState } from './types.js';
-import { Overview, SyncStatus } from './views.js';
+import { Settings, requestSettingsTab, type SettingsTab } from './settings-page.js';
+import { loadOperator, type AdminTab, type BackupState, type KeysTab, type LegalDoc, type MfaState, type Operator, type ReserveState } from './types.js';
+import { Overview, SyncDot, SyncStatus } from './views.js';
 import { SoloView, parseSolo } from '../ext/solo.js';
 import { TermLink } from '../ext/terminal.js';
 import { IdleWarning, idleNotice, useIdleSignOut } from './idle.js';
 import { onAutoSignOut } from './auto-signout.js';
 import { NewsDialog, loadUnseenNews, type NewsItem } from './neuigkeiten.js';
+import { RatingDialog, loadRatingDue } from './bewertung.js';
+import { watchKeyboard } from './keyboard.js';
+import { reachableSettings, revealSetting, settingCommand, type SettingEntry } from './find.js';
 
 /**
  * The page: sign-in, the first-run steps (operator, second factor, new terms), then the work area of
@@ -193,16 +199,22 @@ export function App() {
   // 7.5.0: the self-monitoring of the server, for admins (banner when a check is not green).
   const [zustand, setZustand] = useState<Report | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // 9.0.0 (F1): hints put off with "Später", kept with the person on the server (with a fingerprint of their content).
+  const [seen, setSeen] = useState<HintSeen[]>([]);
+  // 9.0.0 (P1.2): the further banners behind "{n} weitere Hinweise" (memory only, closed again on every start).
+  const [allHints, setAllHints] = useState(false);
   const [update, setUpdate] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   // 7.4: the agent button of the top bar (only when the Agenten-Cockpit is there) and its open requests.
   const [agentOn, setAgentOn] = useState(false);
-  // 7.4.2: the work area reports a narrow screen; there the top bar stays (the tab bar has no room for the menu).
-  const [wsNarrow, setWsNarrow] = useState(false);
   const [agentAsk, setAgentAsk] = useState(0);
+  const [notesAsk, setNotesAsk] = useState(0);
+  // 8.8.0 (phone test): the logo brings everything back to the start (menu and drawers closed, a note in front).
+  const [homeAsk, setHomeAsk] = useState(0);
   const [logoutAsk, setLogoutAsk] = useState<string | null>(null);
   // 8.3.0: release notes the person has not confirmed yet (asked once per opening of the page).
   const [news, setNews] = useState<NewsItem[] | null>(null);
+  const [rating, setRating] = useState(false);
   const newsAsked = useRef(false);
   const native = nativeBridge() !== undefined;
 
@@ -210,7 +222,12 @@ export function App() {
     setBanner(text);
     window.setTimeout(() => setBanner((b) => (b === text ? null : b)), BANNER_MS);
   }, []);
-  const hide = (k: string): void => setHidden((h) => new Set([...h, k]));
+  /** "Später": hidden at once here, kept on the server with the fingerprint of the content shown. */
+  const hide = (k: HintId, fp: string): void => {
+    setHidden((h) => new Set([...h, k]));
+    void dismissHint(k, fp).then((list) => { if (list) setSeen(list); });
+  };
+  const putOff = (k: HintId, fp: string): boolean => hidden.has(k) || seenHint(seen, k, fp);
   // 7.5.1 (installer test on a test VM): a paired computer but no agent button, because the Agenten-Cockpit is not on in
   // this vault (restricted mode, no admin release or not switched on), and nothing said so. Asked only while the
   // button is missing, and shown after a few seconds, so it does not flash while the work area still loads.
@@ -285,6 +302,13 @@ export function App() {
   }, [loadMfa, loadReserve, native, say, applyLang]);
 
   useEffect(() => void boot(), [boot]);
+  // 9.0.0 (app audit P1.3): in the app "Automatisch" follows the phone's day/night mode.
+  useEffect(() => watchPhoneTheme(), []);
+  useEffect(() => {
+    if (phase === 'app' && mfaOk) void loadSeenHints().then(setSeen);
+  }, [phase, mfaOk]);
+  // 9.0.0 (app audit P1.1): with the keyboard open over a note only the note and the formatting bar stay (`kb-open`).
+  useEffect(() => watchKeyboard(), []);
 
   // App update from 5.x/6.2 (6.3): notes the old app had not sent yet are taken over once, as the old app would have
   // sent them (a conflict copy when the server's note changed meanwhile); then the old local copy is deleted. Since 6.4
@@ -343,7 +367,11 @@ export function App() {
   useEffect(() => {
     if (phase !== 'app' || !mfaOk || solo || newsAsked.current) return;
     newsAsked.current = true;
-    void loadUnseenNews().then((n) => { if (n.length) setNews(n); });
+    // 8.8.0: the rating prompt only on a start without news, so two dialogs never come at once.
+    void loadUnseenNews().then(async (n) => {
+      if (n.length) setNews(n);
+      else if (await loadRatingDue()) setRating(true);
+    });
   }, [phase, mfaOk, solo]);
 
   // Browser only: the idle sign-out (7.2: idle.tsx, 10 minutes (8.4.1), 30 with a connected Claude Code terminal, warning first).
@@ -360,6 +388,11 @@ export function App() {
   const idle = useIdleSignOut(phase === 'app' && !native && autoSignOut, me?.abmeldungLang === true);
   const idleWarning = <IdleWarning left={idle.left} onStay={idle.stay} />;
 
+  // 8.8.0 (security review): every way of closing the menu gives focus back to its button (not to the page body).
+  const closeMenu = (): void => {
+    setMenuOpen(false);
+    document.querySelector<HTMLButtonElement>('.top-left > button[aria-haspopup="menu"]')?.focus();
+  };
   // 7.4.2 (UI review): focus goes into the open menu (arrow keys move), Esc closes it and gives focus back to its button.
   useEffect(() => {
     if (!menuOpen) return;
@@ -367,8 +400,7 @@ export function App() {
     items()[0]?.focus();
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
-        setMenuOpen(false);
-        document.querySelector<HTMLButtonElement>('.top-left > button[aria-haspopup="menu"]')?.focus();
+        closeMenu();
         return;
       }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -465,6 +497,14 @@ export function App() {
     ws?.openView('graph');
   };
 
+  // 9.0.0 (phone test): "Notizen" on the notes page brings a note to the front, also when the graph is the open tab. From
+  // another page the notes page comes back as it was (8.8: the cockpit stays in front).
+  const showNotes = (): void => {
+    if (page === 'notes') setNotesAsk((n) => n + 1);
+    else setPage('notes');
+    setMenuOpen(false);
+  };
+
   const go = (p: Page, tab?: KeysTab): void => {
     if (tab) setKeysTab(tab);
     setPage(p);
@@ -483,6 +523,20 @@ export function App() {
     { id: 'logout', name: t('Abmelden'), run: () => void logout() },
   ], [isAdmin, ownsShared, native, settings.language]);
 
+  // 8.6.0: single settings for the search ("Funktionen" above the notes). A pick opens the page and tab (a fresh page,
+  // so it takes the requested tab even when it is open already) and moves to the setting.
+  const [jump, setJump] = useState(0);
+  const openFound = (e: SettingEntry): void => {
+    if (e.page === 'settings' && e.tab) requestSettingsTab(e.tab as SettingsTab);
+    if (e.page === 'admin' && e.tab) requestAdminTab(e.tab as AdminTab);
+    setJump((n) => n + 1);
+    go(e.page, e.page === 'keys' ? (e.tab as KeysTab | undefined) : undefined);
+    if (e.at) revealSetting(e.at);
+  };
+  const isOwner = me?.user.owner === true;
+  const findCommands: Command[] = useMemo(() => reachableSettings({ admin: isAdmin, owner: isOwner, ownsShared, native, vault: vault !== null }, mod).map((e) => settingCommand(e, openFound)),
+    [isAdmin, isOwner, ownsShared, native, vault !== null, settings.language]);
+
   // The Android back key on a page other than the notes leads back to them (the work area handles its own steps).
   useEffect(() => {
     if (page === 'notes') return;
@@ -496,13 +550,26 @@ export function App() {
       if (window.__bsaBack === back) window.__bsaBack = undefined;
     };
   }, [page]);
+  // 9.1.0: with the menu open the back key closes the menu first (the handlers above did not know about it).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const inner = window.__bsaBack;
+    const back = (): boolean => {
+      closeMenu();
+      return true;
+    };
+    window.__bsaBack = back;
+    return () => {
+      if (window.__bsaBack === back) window.__bsaBack = inner;
+    };
+  }, [menuOpen]);
 
-  if (phase === 'boot') return <div class="center muted" role="status">{t('Lade …')}</div>;
+  if (phase === 'boot') return <div class="center"><Loading /></div>;
   if (phase === 'failed') return <div class="center"><section class="card login"><p role="alert">{t('Der Server antwortet gerade nicht wie erwartet. Deine Notizen sind nicht verloren.')}</p><button class="primary" onClick={() => { setPhase('boot'); void boot(); }}>{t('Erneut versuchen')}</button></section></div>;
   if (phase === 'login') return <Login onDone={async () => { setIdleOut(false); await boot(); }} notice={idleOut ? idleNotice(idleOut) : undefined} />;
   if (phase === 'reserve') return <ReserveMode onLogout={() => void api('DELETE', '/v2/session').finally(() => location.reload())} />;
   if (operator && !operator.configured) return <OperatorSetup onDone={() => void loadOperator().then(setOperator).then(loadMfa)} />;
-  if (!mfaChecked) return <div class="center muted" role="status">{t('Lade …')}</div>;
+  if (!mfaChecked) return <div class="center"><Loading /></div>;
   if (mfa && mfa.required && !mfa.enabled) return <MfaRequired resetAt={mfa.resetAt} onDone={() => { loadMfa(); void boot(); }} say={say} />;
   if (reconfirm) return <ReconfirmTerms onDone={() => setReconfirm(false)} say={say} />;
   // 8.0.0: a freshly set up server first asks its admin for a start suggestion (modules).
@@ -516,30 +583,77 @@ export function App() {
     setPage('notes');
     saveSettings({ ...settings, lastVault: v.id });
   };
-  const reserveDue = reserve && !reserve.confirmed && !hidden.has('reserve');
-  const renewDue = reserve?.renew === true && !hidden.has('renew');
-  const backupDue = !native && !hidden.has('backup') && backupInfo !== null && backupInfo.notes > 0 && (!backupInfo.lastDownload || Date.now() - Date.parse(backupInfo.lastDownload) > 30 * 86_400_000);
-  const mfaDue = mfa && !mfa.enabled && !mfa.resetAt && !hidden.has('mfa');
+  // 9.0.0 (F1): each banner that can be put off has a fingerprint of what it says; "Später" keeps it on the server.
+  const zustandChecks = zustand ? zustandBannerChecks(zustand) : [];
+  const fp = {
+    zustand: fingerprint([zustand?.overall, ...zustandChecks.map((c) => `${c.name}=${c.state}`)]),
+    cockpit: fingerprint([rechner?.rechner?.name, vault?.id]),
+    mfa: 'off',
+    backup: fingerprint([backupInfo?.lastDownload ?? 'none']),
+    offer: fingerprint([backupInfo?.offer?.count, backupInfo?.offer?.days]),
+    reserve: 'missing',
+    renew: 'old',
+  } satisfies Record<HintId, string>;
+  const reserveDue = reserve && !reserve.confirmed && !putOff('reserve', fp.reserve);
+  const renewDue = reserve?.renew === true && !putOff('renew', fp.renew);
+  const backupDue = !native && !putOff('backup', fp.backup) && backupInfo !== null && backupInfo.notes > 0 && (!backupInfo.lastDownload || Date.now() - Date.parse(backupInfo.lastDownload) > 30 * 86_400_000);
+  const mfaDue = mfa && !mfa.enabled && !mfa.resetAt && !putOff('mfa', fp.mfa);
   if (solo) {
     const sv = vaults.find((x) => x.id === solo.vault) ?? vault;
-    return <>{sv ? <SoloView vaultId={sv.id} extId={solo.extId} view={solo.view} say={say} /> : <div class="center muted" role="status">{t('Lade …')}</div>}{idleWarning}</>;
+    return <>{sv ? <SoloView vaultId={sv.id} extId={solo.extId} view={solo.view} say={say} /> : <div class="center"><Loading /></div>}{idleWarning}</>;
   }
 
-  // 7.4.2: menu and vault, and the agent. On the notes page of a wide screen they sit in the tab bar of the work area,
-  // so the middle reaches the top; elsewhere in the top bar. 7.4.5 (owner): the logo is back at the top, in the middle of
-  // the top bar; 7.5.0 (owner): where the tab bar holds the menu, the logo has its own slim row above, in the middle.
-  const inTabBar = page === 'notes' && ws !== null && !wsNarrow;
-  // 8.4.0: while the Agenten-Cockpit shows a J/A surface, the agent's mark stands next to the logo.
-  const brand = <BrandGroup><BrandMark onHome={() => setPage('notes')} /></BrandGroup>;
-  const topLeft = (
-        <>
+  // 9.0.0 (design audit P1.9): one top bar on every page: "Menü" always at the top left, the logo next to it, banners
+  // below the top bar. The tab bar of the work area holds no menu any more.
+  const brand = <BrandGroup><BrandMark onHome={() => { setMenuOpen(false); setPage('notes'); setHomeAsk((n) => n + 1); }} /></BrandGroup>;
+  const agentButton = agentOn ? <AgentButton onOpen={() => { setPage('notes'); setAgentAsk((n) => n + 1); }} /> : null;
+  const later = (k: HintId): void => hide(k, fp[k]);
+  const laterButton = (k: HintId) => <button class="link" onClick={() => later(k)}>{t('Später')}</button>;
+
+  // 9.0.0 (P1.2): at most one banner in sight (warning before security before recommendation); the others behind a link.
+  // The short feedback line (`say`) is not a hint and always shows.
+  const hints: { key: string; kind: BannerKind; el: VNode }[] = [];
+  const add = (key: string, kind: BannerKind, text: ComponentChildren, actions?: ComponentChildren): void => {
+    hints.push({
+      key,
+      kind,
+      el: (
+        <div key={key} class={`banner ${kind}`} role={kind === 'warn' ? 'alert' : 'status'} data-hint={key} data-zustand-banner={key === 'zustand' ? '' : undefined} data-cockpit-hint={key === 'cockpit' ? '' : undefined}>
+          {kind !== 'tip' && <WarnMark class="banner-mark" label={kind === 'warn' ? t('Warnung') : t('Wichtig')} />}
+          <span class="banner-text">{text}</span>
+          {actions && <span class="banner-actions">{actions}</span>}
+        </div>
+      ),
+    });
+  };
+  if (otherServer) add('other-server', 'warn', t(OTHER_SERVER_TEXT));
+  // 9.0.0 (app audit P3.1): one short sentence in the app.
+  if (serverOff && !otherServer) add('server-off', 'warn', native ? t('Offline. Änderungen bleiben auf dem Handy.') : t('Dein Server antwortet nicht, auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz. Deine Änderungen bleiben auf dem Handy und gehen raus, sobald er wieder da ist.'));
+  if (reserve?.usedAt) add('reserve-used', 'warn', ts('Dein Reserveschlüssel wurde am {d} benutzt. Warst du das nicht, sperre unter „Schlüssel“ alle fremden Schlüssel und erzeuge einen neuen Reserveschlüssel.', { d: fmtDate(reserve.usedAt) }), <button onClick={() => void api('POST', '/v2/reserve/dismiss').then(() => setReserve({ ...reserve, usedAt: null }))}>{t('Gelesen')}</button>);
+  if (reserve?.emergencyReadyAt && reserve.emergencyReadyAt > Date.now()) add('emergency', 'warn', ts('Für diesen Server wurde ein Notfallzugang beantragt. Er gilt ab {d}. Warst du das nicht, brich ihn jetzt ab.', { d: fmtDate(reserve.emergencyReadyAt) }), <button class="primary" onClick={() => void api('POST', '/v2/emergency/cancel').then(() => setReserve({ ...reserve, emergencyReadyAt: null })).catch(() => say(t('Abbrechen nicht möglich.')))}>{t('Abbrechen')}</button>);
+  if (mfa?.resetAt) add('mfa-reset', 'warn', ts('Die Zwei-Faktor-Anmeldung wurde am {d} zurückgesetzt. Warst du das nicht, sperre unter „Schlüssel“ fremde Schlüssel und schalte Zwei-Faktor wieder ein.', { d: fmtDate(mfa.resetAt) }), <button onClick={() => void api('POST', '/v2/mfa/dismiss').then(() => setMfa({ ...mfa, resetAt: null })).catch(() => say(t('Das ging nicht.')))}>{t('Gelesen')}</button>);
+  if (zustand && zustandChecks.length > 0 && !putOff('zustand', fp.zustand)) add('zustand', zustand.overall === 'critical' ? 'warn' : 'security', zustandBannerText(zustand), <><button class="primary" onClick={() => { later('zustand'); requestAdminTab('health'); go('admin'); }}>{t('Zustand ansehen')}</button>{laterButton('zustand')}</>);
+  if (mfaDue) add('mfa', 'security', ts('Schalte die Zwei-Faktor-Anmeldung ein: Ein gestohlener Schlüssel genügt dann nicht mehr.'), <><button class="primary" onClick={() => go('keys', 'mfa')}>{t('Jetzt einrichten')}</button>{laterButton('mfa')}</>);
+  if (reserveDue) add('reserve', 'security', ts('Du hast noch keinen Reserveschlüssel. Mit ihm kommst du an deinen Server, wenn du alle anderen Schlüssel verloren hast.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erzeugen')}</button>{laterButton('reserve')}</>);
+  if (renewDue) add('renew', 'security', ts('Dein Reserveschlüssel stammt aus einer älteren Version. Bitte erzeuge einen neuen und schreibe ihn auf.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erneuern')}</button>{laterButton('renew')}</>);
+  if (backupDue) add('backup', 'security', <>{backupInfo?.lastDownload ? t('Deine letzte heruntergeladene Sicherung ist vom {d}.', { d: when(backupInfo.lastDownload) }) : t('Du hast noch keine Sicherung heruntergeladen.')} {t('Geht der Server kaputt, bringt sie deine Notizen zurück.')}</>, <><a class="btn primary" href="/v2/backup" download onClick={() => later('backup')}>{t('Sicherung herunterladen')}</a>{laterButton('backup')}</>);
+  if (settled && !agentOn && rechner?.rechner && vault && !putOff('cockpit', fp.cockpit)) add('cockpit', 'tip', t('Dein Rechner „{name}“ ist gekoppelt, aber das Agenten-Cockpit ist in diesem Tresor noch nicht eingeschaltet. Erst dann erscheint oben der Agent.', { name: rechner.rechner.name }), <><button class="primary" onClick={() => { later('cockpit'); requestSettingsTab('extensions'); go('settings'); }}>{t('Zeigen, was fehlt')}</button>{laterButton('cockpit')}</>);
+  if (backupInfo?.offer && !putOff('offer', fp.offer)) add('offer', 'tip', offerText(backupInfo.offer), <><button class="primary" onClick={() => { later('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('delete', o).then(say); }}>{t('Ja, löschen')}</button><button class="link" onClick={() => { later('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('later', o).then(say); }}>{t('Später')}</button></>);
+  if (update) add('update', 'tip', <>{t('Neue Version {v} verfügbar (du hast {a}).', { v: update, a: APP_VERSION })} {native ? t('Öffne die Adresse deines Servers im Browser, hänge /download an und lade die neue App.') : <a href="/download">{t('Zum Download')}</a>}</>);
+  const { shown, more } = visibleBanners(orderBanners(hints), allHints);
+
+  return (
+    <div class="shell">
+      <a class="skip" href="#main">{t('Zum Inhalt springen')}</a>
+      <header class="top">
         <div class="top-left">
-          <button class={menuOpen ? 'cur' : ''} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} aria-label={t('Menü')}><span class="tb-ico" aria-hidden="true">☰</span><span class="tb-label">{t('Menü')}</span></button>
+          <button class={`menu-btn ${menuOpen ? 'cur' : ''}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} aria-label={t('Menü')}><Icon name="menu" /><span class="tb-label">{t('Menü')}</span></button>
           {menuOpen && (
             <>
-              <div class="menu-scrim" onClick={() => setMenuOpen(false)} />
-              <nav class="menu" role="menu" aria-label={t('Menü')}>
-                <button role="menuitem" onClick={() => go('notes')}>{t('Notizen')}</button>
+              <div class="menu-scrim" onClick={closeMenu} {...swipeToClose('left', closeMenu)} />
+              <nav class="menu" role="menu" aria-label={t('Menü')} {...swipeToClose('left', closeMenu)}>
+                {me && <div class="menu-who" role="none">{t('angemeldet als {n}', { n: me.user.name })}</div>}
+                <button role="menuitem" onClick={showNotes}>{t('Notizen')}</button>
                 <button role="menuitem" onClick={() => go('overview')}>{t('Übersicht')}</button>
                 {mod('graph') && <button role="menuitem" onClick={openGraph}>{t('Vernetzung')}</button>}
                 <button role="menuitem" onClick={() => go('trash')}>{t('Papierkorb')}</button>
@@ -547,11 +661,15 @@ export function App() {
                 <hr />
                 <button role="menuitem" onClick={() => go('keys')}>{t('Schlüssel')}</button>
                 {!native && (isAdmin || ownsShared) && <button role="menuitem" onClick={() => go('admin')}>{t('Verwaltung')}</button>}
-                <button role="menuitem" onClick={() => go('about')}>{branded(t('Über backsAIde und Export'))}</button>
                 <button role="menuitem" onClick={() => go('settings')}>{t('Einstellungen')}</button>
+                <hr />
+                <button role="menuitem" onClick={() => go('about')}><span>{branded(t('Über backsAIde und Export'))}</span></button>
+                {/* 9.0.0 (app audit P1.2): the app has no footer; the imprint is two taps away (Menü, Impressum). */}
+                {native && <button role="menuitem" onClick={() => { setLegalDoc('impressum'); go('legal'); }}>{t('Impressum und Datenschutz')}</button>}
               </nav>
             </>
           )}
+          {brand}
           {vaults.length > 1 && (
             <select class="vault-switch" aria-label={t('Tresor wählen')} value={vault?.id ?? ''} onChange={(e) => switchVault(e.currentTarget.value)}>
               {vaults.map((v) => <option key={v.id} value={v.id}>{v.name}{v.kind === 'shared' ? ` (${t('geteilt')})` : ''}{v.access === 'read' ? ` · ${t('nur lesen')}` : ''}</option>)}
@@ -559,79 +677,31 @@ export function App() {
           )}
           {vaults.length === 1 && <span class="vault-name" title={vault?.name}>{vault?.name}</span>}
         </div>
-        </>
-  );
-  const agentButton = agentOn ? <AgentButton onOpen={() => { setPage('notes'); setAgentAsk((n) => n + 1); }} /> : null;
-
-  return (
-    <div class="shell">
-      <a class="skip" href="#main">{t('Zum Inhalt springen')}</a>
-      {inTabBar && <div class="brand-row">{brand}</div>}
-      {!inTabBar && (
-        <header class="top">
-          {topLeft}
-          {brand}
-          <div class="top-right">
-            <button class={page === 'notes' ? 'cur' : ''} aria-current={page === 'notes' ? 'page' : undefined} onClick={() => setPage('notes')} aria-label={t('Notizen')}><span class="tb-ico" aria-hidden="true">✎</span><span class="tb-label">{t('Notizen')}</span></button>
-            {agentButton}
-          </div>
-        </header>
+        <div class="top-right">
+          {native && <SyncDot />}
+          {/* 9.0.0 (proposal 2): the folded notices wait behind the bell, with their number in orange; warnings are never
+              folded (visibleBanners). */}
+          {more > 0 && (
+            <button class={`bell-btn ${allHints ? 'cur' : ''}`} aria-expanded={allHints} title={allHints ? t('Weniger Hinweise') : t('Weitere Hinweise zeigen')}
+              aria-label={allHints ? t('Weniger Hinweise') : more === 1 ? t('1 weiterer Hinweis') : t('{n} weitere Hinweise', { n: more })} onClick={() => setAllHints(!allHints)}>
+              <Icon name="bell" />{!allHints && <span class="bell-count" aria-hidden="true">{more}</span>}
+            </button>
+          )}
+          <button class={`notes-btn ${page === 'notes' ? 'cur' : ''}`} aria-current={page === 'notes' ? 'page' : undefined} onClick={showNotes} aria-label={t('Notizen')}><Icon name="files" /><span class="tb-label">{t('Notizen')}</span></button>
+          {agentButton}
+        </div>
+      </header>
+      {(banner || shown.length > 0) && (
+        <div class="banners">
+          {/* 7.4.4: only the × closes the message, so its text can be selected and copied. */}
+          {banner && <div class="banner say" role="status"><span class="banner-text">{banner}</span><button class="icon" aria-label={t('Meldung schließen')} onClick={() => setBanner(null)}><Icon name="x" /></button></div>}
+          {shown.map((h) => h.el)}
+        </div>
       )}
-      <div class="banners">
-        {/* 7.4.4: only the × closes the message, so its text can be selected and copied. */}
-        {otherServer && <div class="banner warn" role="alert"><span>{t(OTHER_SERVER_TEXT)}</span></div>}
-        {serverOff && !otherServer && <div class="banner warn" role="alert"><span>{t('Dein Server antwortet nicht, auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz. Deine Änderungen bleiben auf dem Handy und gehen raus, sobald er wieder da ist.')}</span></div>}
-        {banner && <div class="banner say" role="status"><span>{banner}</span><button class="icon" aria-label={t('Meldung schließen')} onClick={() => setBanner(null)}>×</button></div>}
-        {reserve?.usedAt && (
-          <div class="banner warn" role="alert">
-            <span>{ts('Dein Reserveschlüssel wurde am {d} benutzt. Warst du das nicht, sperre unter „Schlüssel“ alle fremden Schlüssel und erzeuge einen neuen Reserveschlüssel.', { d: fmtDate(reserve.usedAt) })}</span>
-            <button onClick={() => void api('POST', '/v2/reserve/dismiss').then(() => setReserve({ ...reserve, usedAt: null }))}>{t('Gelesen')}</button>
-          </div>
-        )}
-        {reserve?.emergencyReadyAt && reserve.emergencyReadyAt > Date.now() && (
-          <div class="banner warn" role="alert">
-            <span>{ts('Für diesen Server wurde ein Notfallzugang beantragt. Er gilt ab {d}. Warst du das nicht, brich ihn jetzt ab.', { d: fmtDate(reserve.emergencyReadyAt) })}</span>
-            <button onClick={() => void api('POST', '/v2/emergency/cancel').then(() => setReserve({ ...reserve, emergencyReadyAt: null })).catch(() => say(t('Abbrechen nicht möglich.')))}>{t('Abbrechen')}</button>
-          </div>
-        )}
-        {mfa?.resetAt && (
-          <div class="banner warn" role="alert">
-            <span>{ts('Die Zwei-Faktor-Anmeldung wurde am {d} zurückgesetzt. Warst du das nicht, sperre unter „Schlüssel“ fremde Schlüssel und schalte Zwei-Faktor wieder ein.', { d: fmtDate(mfa.resetAt) })}</span>
-            <button onClick={() => void api('POST', '/v2/mfa/dismiss').then(() => setMfa({ ...mfa, resetAt: null })).catch(() => say(t('Das ging nicht.')))}>{t('Gelesen')}</button>
-          </div>
-        )}
-        {zustand && zustandBannerChecks(zustand).length > 0 && !hidden.has('zustand') && (
-          <div class={`banner ${zustand.overall === 'critical' ? 'warn' : ''}`} role={zustand.overall === 'critical' ? 'alert' : 'status'} data-zustand-banner>
-            <span>{zustandBannerText(zustand)}</span>
-            <button class="primary" onClick={() => { hide('zustand'); requestAdminTab('health'); go('admin'); }}>{t('Zustand ansehen')}</button>
-            <button onClick={() => hide('zustand')}>{t('Später')}</button>
-          </div>
-        )}
-        {settled && !agentOn && rechner?.rechner && vault && !hidden.has('cockpit') && (
-          <div class="banner" role="status" data-cockpit-hint>
-            <span>{t('Dein Rechner „{name}“ ist gekoppelt, aber das Agenten-Cockpit ist in diesem Tresor noch nicht eingeschaltet. Erst dann erscheint oben der Agent.', { name: rechner.rechner.name })}</span>
-            <button class="primary" onClick={() => { hide('cockpit'); requestSettingsTab('extensions'); go('settings'); }}>{t('Zeigen, was fehlt')}</button>
-            <button onClick={() => hide('cockpit')}>{t('Später')}</button>
-          </div>
-        )}
-        {mfaDue && <div class="banner" role="status"><span>{ts('Schalte die Zwei-Faktor-Anmeldung ein: Ein gestohlener Schlüssel genügt dann nicht mehr.')}</span><button class="primary" onClick={() => go('keys', 'mfa')}>{t('Jetzt einrichten')}</button><button onClick={() => hide('mfa')}>{t('Später')}</button></div>}
-        {backupDue && <div class="banner" role="status"><span>{backupInfo?.lastDownload ? t('Deine letzte heruntergeladene Sicherung ist vom {d}.', { d: when(backupInfo.lastDownload) }) : t('Du hast noch keine Sicherung heruntergeladen.')} {t('Geht der Server kaputt, bringt sie deine Notizen zurück.')}</span><a class="btn primary" href="/v2/backup" download onClick={() => hide('backup')}>{t('Sicherung herunterladen')}</a><button onClick={() => hide('backup')}>{t('Später')}</button></div>}
-        {backupInfo?.offer && !hidden.has('offer') && (
-          <div class="banner" role="status">
-            <span>{offerText(backupInfo.offer)}</span>
-            <button class="primary" onClick={() => { hide('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('delete', o).then(say); }}>{t('Ja, löschen')}</button>
-            <button onClick={() => { hide('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('later', o).then(say); }}>{t('Später')}</button>
-          </div>
-        )}
-        {reserveDue && <div class="banner" role="status"><span>{ts('Du hast noch keinen Reserveschlüssel. Mit ihm kommst du an deinen Server, wenn du alle anderen Schlüssel verloren hast.')}</span><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erzeugen')}</button><button onClick={() => hide('reserve')}>{t('Später')}</button></div>}
-        {renewDue && <div class="banner" role="status"><span>{ts('Dein Reserveschlüssel stammt aus einer älteren Version. Bitte erzeuge einen neuen und schreibe ihn auf.')}</span><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erneuern')}</button><button onClick={() => hide('renew')}>{t('Später')}</button></div>}
-        {update && <div class="banner" role="status"><span>{t('Neue Version {v} verfügbar (du hast {a}).', { v: update, a: APP_VERSION })} {native ? t('Öffne die Adresse deines Servers im Browser, hänge /download an und lade die neue App.') : <a href="/download">{t('Zum Download')}</a>}</span></div>}
-      </div>
       <div class={`body ${page === 'notes' ? 'work' : 'wide'}`}>
         {page === 'notes' && ws && (
-          <WorkspaceView key={ws.source.vault.id} ws={ws} settings={settings} onSettings={saveSettings} readOnly={false} say={say} appCommands={appCommands}
-            agentAsk={agentAsk} onAgentAvailable={setAgentOn}
-            topLeft={inTabBar ? topLeft : null} topRight={inTabBar ? agentButton : null} onNarrow={setWsNarrow}
+          <WorkspaceView key={ws.source.vault.id} ws={ws} settings={settings} onSettings={saveSettings} readOnly={false} say={say} appCommands={appCommands} findCommands={findCommands}
+            agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} onAgentAvailable={setAgentOn}
             vaults={vaults}
             intent={intent && (intent.kind === 'capture' || linkVault === ws.source.vault.id) ? intent : null}
             onIntentDone={() => { setIntent(null); setLinkVault(null); }}
@@ -644,24 +714,31 @@ export function App() {
             {page === 'trash' && ws && <TrashPage ws={ws} say={say} onRestored={(p) => { ws.open(p); setPage('notes'); }} />}
             {page === 'skills' && mod('skills') && <SkillsView say={say} />}
             {page === 'keys' && <KeysView tab={keysTab} onTab={setKeysTab} mfa={mfa} onMfa={loadMfa} onReserve={loadReserve} say={say} />}
-            {page === 'settings' && <Settings settings={settings} onChange={saveSettings} vault={vault} onLogout={() => void logout()} say={say} admin={isAdmin} />}
-            {page === 'about' && <AboutView onHome={() => setPage('notes')} />}
+            {page === 'settings' && <Settings key={jump} settings={settings} onChange={saveSettings} vault={vault} onLogout={() => void logout()} say={say} admin={isAdmin} />}
+            {page === 'about' && <AboutView onHome={() => setPage('notes')} onLegal={(d) => { setLegalDoc(d); setPage('legal'); }} />}
             {page === 'legal' && <LegalView doc={legalDoc} onDoc={setLegalDoc} onBack={() => setPage('notes')} />}
-            {page === 'admin' && me && <AdminView isAdmin={isAdmin} isOwner={me.user.owner === true} me={me.user.id} say={say} />}
+            {page === 'admin' && me && <AdminView key={jump} isAdmin={isAdmin} isOwner={isOwner} me={me.user.id} say={say} />}
           </main>
         )}
       </div>
-      <footer class="foot">
-        {operator?.operator && <>{t('Betreiber: {n}', { n: operator.operator.name })} · </>}
-        {(['impressum', 'datenschutz', 'bedingungen'] as const).map((d) => (
-          <span key={d}><a href={`#${d}`} onClick={(e) => { e.preventDefault(); setLegalDoc(d); setPage('legal'); }}>{t({ impressum: 'Impressum', datenschutz: 'Datenschutz', bedingungen: 'Lizenz' }[d])}</a>{' · '}</span>
-        ))}
-        Software © 2026 Timo Kaepplinger · {LICENSE_ID} · <a href={sourceUrlFor(APP_VERSION)} target="_blank" rel="noopener noreferrer" title={t('Öffnet in einem neuen Fenster')}>{t('Quellcode')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
-        {me && <> · {t('angemeldet als {n}', { n: me.user.name })}</>}
-        <SyncStatus />
-      </footer>
+      {/* 9.0.0 (app audit P1.2, legal check: § 5 DDG asks for an imprint that is easy to find and directly reachable, not
+          for a line on every screen): the app shows no footer; the imprint is in the menu, the state is the dot above. */}
+      {!native && (
+        <footer class="foot">
+          {operator?.operator && <>{t('Betreiber: {n}', { n: operator.operator.name })} · </>}
+          {(['impressum', 'datenschutz', 'bedingungen'] as const).map((d) => (
+            <span key={d}><a href={`#${d}`} onClick={(e) => { e.preventDefault(); setLegalDoc(d); setPage('legal'); }}>{t({ impressum: 'Impressum', datenschutz: 'Datenschutz', bedingungen: 'Lizenz' }[d])}</a>{' · '}</span>
+          ))}
+          Software © 2026 Timo Kaepplinger · {LICENSE_ID} · <a href={sourceUrlFor(APP_VERSION)} target="_blank" rel="noopener noreferrer" title={t('Öffnet in einem neuen Fenster')}>{t('Quellcode')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
+          {' · '}<a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" title={t('Bewerten und Rückmeldung auf GitHub (öffnet in einem neuen Fenster)')}>{t('Bewerten')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
+          {/* 9.0.0 (design check): on a phone the name is in the menu; the footer then needs one line less. */}
+          {me && <span class="foot-me"> · {t('angemeldet als {n}', { n: me.user.name })}</span>}
+          <SyncStatus />
+        </footer>
+      )}
       {logoutAsk && <Confirm danger okText={t('Trotzdem abmelden')} text={logoutAsk} onClose={() => setLogoutAsk(null)} onOk={() => void logout(true)} />}
       {news && <NewsDialog items={news} onClose={() => setNews(null)} />}
+      {rating && <RatingDialog onClose={() => setRating(false)} />}
       {idleWarning}
     </div>
   );
@@ -681,7 +758,7 @@ function TrashPage({ ws, say, onRestored }: { ws: Workspace; say: Say; onRestore
   return (
     <section class="page">
       <h2>{t('Papierkorb')}</h2>
-      {items === null && <p class="muted" role="status">{t('Lade …')}</p>}
+      {items === null && <Loading />}
       {items?.length === 0 && <p class="muted">{t('Der Papierkorb ist leer.')}</p>}
       <ul class="plain list">
         {items?.map((item) => (

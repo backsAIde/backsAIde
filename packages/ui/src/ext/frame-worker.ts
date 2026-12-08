@@ -114,6 +114,7 @@ export function workerMain(): void {
       open: (o: { program?: string; cols?: number; rows?: number; title?: string; agent?: string; project?: string; app?: boolean; chat?: boolean; resume?: string } = {}) => call('terminal.open', o),
       // 7.6.0: the person's project folders where Claude runs for them now ({ place, names }).
       projects: () => call('terminal.projects'),
+      machine: (id: string | null) => call('terminal.machine', { id }),
       write: (id: string, data: string) => call('terminal.write', { id, data }),
       resize: (id: string, cols: number, rows: number) => call('terminal.resize', { id, cols, rows }),
       close: (id: string) => call('terminal.close', { id }),

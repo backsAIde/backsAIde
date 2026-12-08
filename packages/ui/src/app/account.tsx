@@ -7,12 +7,16 @@ import { lastUsedText } from '../lastused.js';
 import { CopyButton, waitText } from './auth.js';
 import { fmtDate, t, ts } from '../i18n.js';
 import { branded } from './brand.js';
+import { browserOnlyText } from './browser-only.js';
 import { kindText, type KeyRow } from './about.js';
 import type { KeysTab, MfaState } from './types.js';
 import { ClaudeConnectConfirm, ClaudeRules } from './claude.js';
+import { healthOnce, publicUrlOf, shareOrigin, useShareOrigin } from '../public-origin.js';
 
 /** Own page for everything about keys: one tab per kind of key. */
 export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: MfaState | null; onMfa(): void; onReserve(): void; say(t: string): void }) {
+  // 8.6.0: Claude reaches the server from its cloud, so the connector address is the public one when there is one.
+  const origin = useShareOrigin();
   const tabs: { id: KeysTab; label: string }[] = [
     { id: 'devices', label: t('Geräte') },
     { id: 'pair', label: t('Gerät verbinden') },
@@ -34,7 +38,7 @@ export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: Mf
             <h3>{t('Reserveschlüssel')}</h3>
             <Hint more={ts('Er zeigt keine Notizen, kann aber Schlüssel sperren und einen Koppelcode für ein neues Gerät erzeugen. Wer ihn besitzt, kann sich damit ein neues Gerät koppeln und so an deine Notizen kommen, behandle ihn also wie ein Passwort. Drucke ihn aus oder schreibe ihn auf und bewahre ihn getrennt vom Handy auf. Nach jeder Benutzung bekommst du einen neuen.')}>{ts('Für den Notfall: Er öffnet deinen Server, wenn du alle Geräte und Schlüssel verloren hast.')}</Hint>
             {/* The reserve key signs in without the second factor: never made in the app (review 6.4b, R64B-4). */}
-            {nativeBridge() ? <p class="muted">{t('Den Reserveschlüssel erzeugst du im Browser (Menü, Schlüssel, Reserveschlüssel). Die App gibt keine Schlüssel heraus.')}</p> : <ReserveKeyPanel onChanged={props.onReserve} />}
+            {nativeBridge() ? <p class="info" data-reserve-browser-only>{browserOnlyText('Menü › Schlüssel › Reserveschlüssel')}</p> : <ReserveKeyPanel onChanged={props.onReserve} />}
             <EmergencySwitch onChanged={props.onReserve} />
           </>
         )}
@@ -43,7 +47,7 @@ export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: Mf
           <>
             <h3>Claude (Web, Desktop, Android, iPhone)</h3>
             <Hint more={t('Öffne in Claude die Einstellungen, dann „Konnektoren“, dann „Eigenen Konnektor hinzufügen“. Trage diese Adresse ein. Claude öffnet danach eine Seite dieses Servers: Tippe dort auf „Code anzeigen“ und gib den Code unten bei „Anmeldung bestätigen“ ein (oder melde dich dort mit deinem normalen Schlüssel an). Dann erlaube den Zugriff. Der Konnektor gilt dann auch in der Claude-App auf dem Handy. Der Zugang erscheint im Reiter „Geräte“ als „Claude …“ und lässt sich dort jederzeit sperren.')}>{t('Verbinde Claude über die Serveradresse, ohne Datei und ohne Schlüssel einzutippen.')}</Hint>
-            <div><code class="secret">{`${window.location.origin}/mcp`}</code><CopyButton text={`${window.location.origin}/mcp`} what={t('Konnektor-Adresse')} /></div>
+            <div><code class="secret">{`${origin}/mcp`}</code><CopyButton text={`${origin}/mcp`} what={t('Konnektor-Adresse')} /></div>
             <ClaudeConnectConfirm say={props.say} />
             <ClaudeRules say={props.say} />
           </>
@@ -77,7 +81,9 @@ export function DevicesTab({ mfa, say }: { mfa: MfaState | null; say(t: string):
             {k.label}
             {k.id === current && <small class="muted"> · {t('dieses Gerät')}</small>}
             <small class="muted"> · {kindText(k.kind)} · {lastUsedText(k.lastUsed)}</small>
+            {k.finger !== undefined && <small class="muted"> · {t('Displaysperre eingerichtet seit {d}', { d: fmtDate(k.finger, { day: '2-digit', month: '2-digit', year: 'numeric' }) })}</small>}
           </span>
+          {k.finger !== undefined && <button aria-label={t('Displaysperre von {n} entfernen', { n: k.label })} onClick={async () => { if (!(await ask({ text: t('Displaysperre von „{n}“ entfernen? Starts am PC brauchen auf diesem Gerät dann wieder den Code.', { n: k.label }), okText: t('Entfernen'), danger: true }))) return; try { await api('DELETE', `/v3/devices/${k.id}/finger`); load(); } catch { say(t('Das ging nicht.')); } }}>{t('Displaysperre entfernen')}</button>}
           {k.id !== current && <button class="danger" aria-label={t('{n} sperren', { n: k.label })} onClick={async () => { if (!(await ask({ text: t('Schlüssel „{n}“ sperren?', { n: k.label }), okText: t('Sperren'), danger: true }))) return; try { await api('DELETE', `/v2/tokens/${k.id}`); load(); } catch { say(t('Sperren nicht möglich.')); } }}>{t('Sperren')}</button>}
         </div>
       ))}
@@ -85,14 +91,14 @@ export function DevicesTab({ mfa, say }: { mfa: MfaState | null; say(t: string):
       {/* In the app the page never holds a key (review 6.3b, I1): new keys are made in the browser. */}
       {nativeBridge() ? <p class="muted">{t('Neue Schlüssel erzeugst du im Browser (Menü, Schlüssel). Die App selbst gibt keine Schlüssel heraus.')}</p> : (
         <>
-          <div class="row">
+          <div class="inline-form">
             <input aria-label={t('Bezeichnung des neuen Schlüssels')} name="bezeichnung" autocomplete="off" placeholder={t('Bezeichnung, z. B. Handy')} value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
             <button class="primary" disabled={busy} onClick={async () => { if (busy) return; setBusy(true); let r: { token: string }; try { const made = await withFreshCode(prompt, (code) => api<{ token: string }>('POST', '/v2/tokens', { label, ...(forClaude ? { mcp: true } : {}), ...(code !== undefined ? { code } : {}) })); if (!made) return; r = made; } catch (x) { say(freshCodeError(x) ?? (x instanceof ApiError && x.code === 'device_limit' && typeof x.body.message === 'string' ? x.body.message : t('Schlüssel nicht erzeugt.'))); return; } finally { setBusy(false); } setFresh(r.token); setFreshInfo({ label: label || 'Schlüssel', claude: forClaude }); setLabel(''); setForClaude(false); load(); }}>{busy ? t('Erzeuge …') : t('Erzeugen')}</button>
           </div>
           {mfa?.enabled && <label class="check"><input type="checkbox" checked={forClaude} onChange={(e) => setForClaude(e.currentTarget.checked)} /> {t('Für Claude (gilt ohne Code, nur für die Claude-Anbindung, nicht für Browser und App)')}</label>}
         </>
       )}
-      {fresh && <div class="card"><p><strong>{ts('Neuer Schlüssel (wird nur jetzt angezeigt):')}</strong></p><code class="secret">{fresh}</code><CopyButton text={fresh} what={t('Neuen Schlüssel')} secret /><SaveFileButton kind={freshInfo.claude ? 'claude' : 'key'} label={freshInfo.label} secret={fresh} /><button onClick={() => setFresh(null)}>{t('Notiert, ausblenden')}</button></div>}
+      {fresh && <div class="card"><p><strong>{ts('Neuer Schlüssel (wird nur jetzt angezeigt):')}</strong></p><code class="secret">{fresh}</code><div class="actions"><CopyButton text={fresh} what={t('Neuen Schlüssel')} secret /><SaveFileButton kind={freshInfo.claude ? 'claude' : 'key'} label={freshInfo.label} secret={fresh} /><button onClick={() => setFresh(null)}>{t('Notiert, ausblenden')}</button></div></div>}
       {askEl}
       {promptEl}
     </>
@@ -124,9 +130,13 @@ export function PairTab({ say }: { say(t: string): void }) {
   const [pin, setPin] = useState('');
   // 8.5.0: the server's identity, handed to the Rechner-Agent and the app with the pairing so they can check it later.
   const [ausweis, setAusweis] = useState('');
+  // 8.6.0: the server's public address; when there is one, every link and QR code uses it (not the address of this PC's browser).
+  const [publicUrl, setPublicUrl] = useState<string | null>(null);
   useEffect(() => {
-    void api<{ pin?: string; lan?: string[]; ausweis?: string | null }>('GET', '/v2/health').then((h) => {
+    void healthOnce().then((h) => {
+      if (!h) return;
       if (typeof h.ausweis === 'string' && /^[A-Za-z0-9_-]{43}$/.test(h.ausweis)) setAusweis(h.ausweis);
+      setPublicUrl(publicUrlOf(h));
       if (typeof h.pin !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(h.pin)) return;
       setPin(h.pin);
       // The PC already uses an IP address the phone can reach too (not 127.x or ::1, which mean "this PC itself").
@@ -136,7 +146,8 @@ export function PairTab({ say }: { say(t: string): void }) {
       if (ip) setLanIp(ip);
     }).catch(() => undefined);
   }, []);
-  const origin = lanIp ? `${location.protocol}//${lanIp}${location.port ? `:${location.port}` : ''}` : location.origin;
+  const shared = shareOrigin(publicUrl, pin !== '', location.origin);
+  const origin = lanIp ? `${location.protocol}//${lanIp}${location.port ? `:${location.port}` : ''}` : shared;
   // The code goes after "#": browsers never send that part to the server, so it lands in no log.
   // Home network server and Android: the QR code is the app link itself, with the fingerprint seen by this PC. Code and pin
   // then never pass the phone's browser, where an attacker in the network could swap the certificate behind a clicked-away warning.
@@ -156,9 +167,9 @@ export function PairTab({ say }: { say(t: string): void }) {
       <Hint more={ts('Der Code gilt 10 Minuten und nur einmal. Das neue Gerät bekommt dabei seinen eigenen Schlüssel. Nicht mehr gebrauchte Schlüssel sperrst du im Reiter „Geräte“.')}>{t('Wähle das Gerät. Für ein Handy erscheint ein QR-Code: mit der Handy-Kamera scannen, den Rest erledigt das Handy.')}</Hint>
       {/* Pairing codes hand out a key, so the app does not make them (review 6.3b, I1). */}
       {nativeBridge() && <p class="muted">{t('Koppelcodes für ein neues Gerät erzeugst du im Browser (Menü, Schlüssel, Neues Gerät).')}</p>}
-      {!nativeBridge() && <div class="row">
-        <button class="primary" disabled={busy} onClick={() => void make('android')}>{t('Android-Handy')}</button>
-        <button class="primary" disabled={busy} onClick={() => void make('iphone')}>iPhone</button>
+      {!nativeBridge() && <div class="actions">
+        <button disabled={busy} onClick={() => void make('android')}>{t('Android-Handy')}</button>
+        <button disabled={busy} onClick={() => void make('iphone')}>iPhone</button>
         <button disabled={busy} onClick={() => void make('other')}>{t('Anderes Gerät (Code)')}</button>
         <button disabled={busy} onClick={() => void make('rechner')}>{t('Rechner für den Agenten')}</button>
       </div>}
@@ -168,7 +179,7 @@ export function PairTab({ say }: { say(t: string): void }) {
           {pairCode.kind === 'android' && qr && !appLink && <p>{t('Scanne den Code mit der Kamera des Android-Handys und öffne den Link. Ist die App schon installiert, tippst du dort auf „In der App verbinden“. Sonst lädt das Handy zuerst die App; danach öffnest du den Link noch einmal.')}</p>}
           {pairCode.kind === 'android' && qr && appLink && <p>{branded(ts('Scanne den Code mit der Kamera des Android-Handys und öffne den Link: Die backsAIde-App öffnet sich und zeigt den Fingerabdruck. Er muss mit dem oben übereinstimmen, dann tippst du auf „Anmelden“. Die App muss dafür schon installiert sein: sonst zuerst auf dem Handy im Browser {url} öffnen, die Warnung bestätigen und die App laden.', { url: `${origin}/download` }))}</p>}
           {pairCode.kind === 'iphone' && qr && <p>{branded(t('Scanne den Code mit der Kamera des iPhones und öffne den Link. backsAIde öffnet sich in Safari und meldet sich an. Für ein Symbol auf dem Home-Bildschirm tippst du danach auf „Teilen“ und „Zum Home-Bildschirm“.'))}</p>}
-          {pairCode.kind === 'rechner' && <RechnerPairing origin={location.origin} code={pairCode.code} pin={pin} ausweis={ausweis} say={say} />}
+          {pairCode.kind === 'rechner' && <RechnerPairing origin={shared} code={pairCode.code} pin={pin} ausweis={ausweis} say={say} />}
           <p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pairCode.code}</code><CopyButton text={pairCode.code} what={t('Koppelcode')} /></p>
           {/* 7.4.4: without a QR code the link is shown to copy (it opens the sign-in with the code on the other device). */}
           {pairCode.kind === 'other' && <p><strong>{t('Oder diesen Link auf dem neuen Gerät öffnen:')}</strong> <code class="secret">{link}</code><CopyButton text={link} what={t('Koppel-Link')} /></p>}
@@ -246,14 +257,14 @@ export function MfaEnroll({ onDone, say }: { onDone(): void; say(t: string): voi
         <ul class="secret" style="list-style:none" aria-label={t('Notfall-Codes')}>{backup.map((c) => <li key={c} style="display:inline-block;margin-right:1.5em;white-space:nowrap">{c}</li>)}</ul>
         <p class="muted">{ts('Jeder Code gilt einmal und ersetzt den Code aus der App, wenn dein Handy weg ist. Schreibe sie auf oder drucke diese Seite und bewahre sie getrennt vom Handy auf.')}</p>
         <SaveFileButton kind="codes" label={t('Notfall-Codes')} secret={backup.join(' ')} />
-        <div class="row"><button onClick={() => window.print()}>{t('Drucken')}</button><button class="primary" onClick={() => { setBackup(null); say(t('Zwei-Faktor ist eingeschaltet.')); onDone(); }}>{t('Aufgeschrieben')}</button></div>
+        <div class="actions"><button onClick={() => window.print()}>{t('Drucken')}</button><button class="primary" onClick={() => { setBackup(null); say(t('Zwei-Faktor ist eingeschaltet.')); onDone(); }}>{t('Aufgeschrieben')}</button></div>
       </div>
     );
   }
   if (!begin) {
     return (
       <>
-        <div class="row"><button class="primary" onClick={() => void start()}>{t('Zwei-Faktor einrichten')}</button></div>
+        <div class="actions"><button class="primary" onClick={() => void start()}>{t('Zwei-Faktor einrichten')}</button></div>
         {err && <p class="err" role="alert">{err}</p>}
       </>
     );
@@ -302,7 +313,7 @@ export function MfaPanel({ mfa, onChanged, say }: { mfa: MfaState | null; onChan
           {mfa.required ? (
             <p class="muted">{t('Auf diesem Server ist Zwei-Faktor Pflicht und lässt sich nicht ausschalten.')}</p>
           ) : (
-            <form class="row" onSubmit={(e) => void off(e)}>
+            <form class="inline-form" onSubmit={(e) => void off(e)}>
               <input aria-label={t('Aktueller Code zum Ausschalten')} spellcheck={false} placeholder={t('Aktueller Code zum Ausschalten')} inputMode="numeric" autocomplete="one-time-code" value={code} onInput={(e) => setCode(e.currentTarget.value)} required />
               <button class="danger" type="submit">{t('Ausschalten')}</button>
             </form>
@@ -356,7 +367,7 @@ export function ReserveKeyPanel({ onChanged, afterConfirm }: { onChanged(): void
   };
   return (
     <>
-      {!fresh && <div class="row"><button onClick={() => void create()}>{t('Neuen Reserveschlüssel erzeugen')}</button></div>}
+      {!fresh && <div class="actions"><button onClick={() => void create()}>{t('Neuen Reserveschlüssel erzeugen')}</button></div>}
       {fresh && (
         <div class="card">
           <p><strong>{ts('Neuer Reserveschlüssel (wird nur jetzt angezeigt):')}</strong></p>
@@ -364,7 +375,7 @@ export function ReserveKeyPanel({ onChanged, afterConfirm }: { onChanged(): void
           <div><CopyButton text={fresh.token} what={t('Reserveschlüssel')} secret /></div>
           <p class="muted">{ts('Schreibe ihn auf oder drucke diese Seite. Erst nach „Aufgeschrieben“ gilt er, und ein älterer Reserveschlüssel wird dann ungültig.')}</p>
           <SaveFileButton kind="reserve" label={t('Reserveschlüssel')} secret={fresh.token} />
-          <div class="row"><button onClick={() => window.print()}>{t('Drucken')}</button><button class="primary" onClick={() => void confirm()}>{t('Aufgeschrieben')}</button></div>
+          <div class="actions"><button onClick={() => window.print()}>{t('Drucken')}</button><button class="primary" onClick={() => void confirm()}>{t('Aufgeschrieben')}</button></div>
         </div>
       )}
       {err && <p class="err" role="alert">{err}</p>}
@@ -420,7 +431,7 @@ export function ReserveMode({ onLogout }: { onLogout(): void }) {
           </div>
         ))}
         <h3>{t('2. Neues Gerät verbinden')}</h3>
-        <div class="row"><button disabled={pairBusy} onClick={async () => { if (pairBusy) return; setPairBusy(true); try { const r = await api<{ code: string; expiresAt: number }>('POST', '/v2/pairings', {}); setPair({ code: r.code, until: fmtDate(r.expiresAt, { hour: '2-digit', minute: '2-digit' }) }); } catch { setMsg(t('Es sind schon zu viele Koppelcodes offen. Bitte kurz warten.')); } finally { setPairBusy(false); } }}>{t('Koppelcode erzeugen')}</button></div>
+        <div class="actions"><button disabled={pairBusy} onClick={async () => { if (pairBusy) return; setPairBusy(true); try { const r = await api<{ code: string; expiresAt: number }>('POST', '/v2/pairings', {}); setPair({ code: r.code, until: fmtDate(r.expiresAt, { hour: '2-digit', minute: '2-digit' }) }); } catch { setMsg(t('Es sind schon zu viele Koppelcodes offen. Bitte kurz warten.')); } finally { setPairBusy(false); } }}>{t('Koppelcode erzeugen')}</button></div>
         {pair && <div class="card"><p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pair.code}</code><CopyButton text={pair.code} what={t('Koppelcode')} /></p><p class="muted">{t('Gültig bis {u} Uhr, einmalig. Gib ihn auf dem neuen Gerät bei „Mit Koppelcode anmelden“ ein.', { u: pair.until })}</p></div>}
         <h3>{t('3. Neuen Reserveschlüssel sichern')}</h3>
         <p class="muted">{ts('Dieser Reserveschlüssel wurde benutzt. Erzeuge jetzt einen neuen, schreibe ihn auf und bestätige. Danach wird der benutzte ungültig und du wirst abgemeldet.')}</p>

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, nativeBridge } from '../api.js';
 import { Hint, Tabs, useConfirm, type Say } from '../common.js';
 import { prefsOf, type UserSettings, type VaultPrefs } from '../settings-model.js';
-import { ACCENTS, DEFAULT_ACCENT, DEFAULT_APPEARANCE, contrast, type Appearance } from '../theme.js';
+import { ACCENTS, DEFAULT_ACCENT, DEFAULT_APPEARANCE, SURFACE, contrast, type Appearance } from '../theme.js';
 import { APP_EDITION, APP_VERSION, versionLabel } from '../version.js';
 import { DEFAULT_HOTKEYS, effectiveHotkeys, eventHotkey, hotkeyLabel, normalizeHotkey } from '../workspace/commands.js';
 import type { VaultInfo } from '../workspace/source.js';
@@ -39,7 +39,7 @@ export function Settings(props: { settings: UserSettings; onChange(s: UserSettin
   const nb = nativeBridge();
   const tabs: { id: SettingsTab; label: string }[] = [
     { id: 'general', label: t('Aussehen') },
-    ...(props.vault ? [{ id: 'vault' as const, label: t('Tresor') }, ...(mod('vorlagen') ? [{ id: 'flows' as const, label: t('Vorlagen und Tagesnotizen') }] : []), { id: 'extensions' as const, label: t('Erweiterungen') }] : []),
+    ...(props.vault ? [{ id: 'vault' as const, label: t('Tresor') }, ...(mod('vorlagen') ? [{ id: 'flows' as const, label: t('Vorlagen') }] : []), { id: 'extensions' as const, label: t('Erweiterungen') }] : []),
     // 8.0.0: the person's own module switches.
     { id: 'modules', label: t('Module') },
     { id: 'hotkeys', label: t('Tastenkürzel') },
@@ -51,7 +51,7 @@ export function Settings(props: { settings: UserSettings; onChange(s: UserSettin
   const s = props.settings;
   const vault = props.vault;
   return (
-    <section class="page">
+    <section class="page side-tabs">
       <h2>{t('Einstellungen')}</h2>
       <Tabs<SettingsTab> label={t('Einstellungen')} tabs={tabs} value={tab} onChange={setTab} />
       <div class="sub" role="tabpanel">
@@ -74,7 +74,7 @@ export function Settings(props: { settings: UserSettings; onChange(s: UserSettin
           <>
             <h3>{t('Sitzung')}</h3>
             <Hint>{t('Meldet dieses Gerät ab. Deine Notizen bleiben auf dem Server.')}</Hint>
-            <div><button onClick={props.onLogout}>{t('Abmelden')}</button></div>
+            <div class="actions"><button onClick={props.onLogout}>{t('Abmelden')}</button></div>
             {!nb && <AutoSignOutSetting say={props.say} />}
           </>
         )}
@@ -94,8 +94,9 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
   // 8.4.0: with the server's edition ("8.4.0 J/A").
   useEffect(() => void api<{ version?: string; edition?: string }>('GET', '/v2/health').then((r) => setServerVersion(r.version ? versionLabel(r.version, r.edition) : t('älter als 2.0.6'))).catch(() => setServerVersion(t('nicht erreichbar'))), []);
   const custom = a.accent ?? DEFAULT_ACCENT.light;
-  const light = contrast(custom, '#ffffff');
-  const dark = contrast(custom, '#1a1e26');
+  const light = contrast(custom, SURFACE.light);
+  // 9.0.0: the default has its own dark shade; measure the colour that is really shown there.
+  const dark = contrast(a.accent ?? DEFAULT_ACCENT.dark, SURFACE.dark);
   // 7.4.4: decimal mark of the person's language instead of a fixed comma.
   const ratio = (n: number): string => n.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return (
@@ -122,7 +123,7 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
         <div class="seg" role="group" aria-labelledby="lbl-dens">{(['cozy', 'compact'] as const).map((d) => <button key={d} class={a.density === d ? 'on' : ''} aria-pressed={a.density === d} onClick={() => set({ density: d })}>{{ cozy: t('Luftig'), compact: t('Kompakt') }[d]}</button>)}</div></div>
       <div class="field"><label for="radius">{t('Rundung der Ecken: {n} px', { n: a.radius })}</label>
         <input id="radius" type="range" min="0" max="20" value={a.radius} onInput={(e) => set({ radius: Number(e.currentTarget.value) })} /></div>
-      <div><button class="link" onClick={() => void reset()}>{t('Auf Standardwerte zurücksetzen')}</button></div>
+      <div class="actions"><button class="link" onClick={() => void reset()}>{t('Auf Standardwerte zurücksetzen')}</button></div>
       {askResetEl}
       <LockSetting />
     </>
@@ -140,7 +141,7 @@ function VaultSettings({ vault, prefs, onChange }: { vault: VaultInfo; prefs: Va
         <div class="seg" role="group" aria-labelledby="lbl-view">{(['live', 'source', 'read'] as const).map((m) => <button key={m} class={prefs.defaultMode === m ? 'on' : ''} aria-pressed={prefs.defaultMode === m} onClick={() => set({ defaultMode: m })}>{{ live: t('Live-Vorschau'), source: t('Quelltext'), read: t('Lesen') }[m]}</button>)}</div></div>
       <form class="field" onSubmit={(e) => { e.preventDefault(); set({ newNoteFolder: folder.trim().replace(/^\/+|\/+$/g, '') }); }}>
         <label for="nn-folder">{t('Ordner für neue Notizen (leer: oberste Ebene)')}</label>
-        <div class="row"><input id="nn-folder" name="ordner" autocomplete="off" value={folder} onInput={(e) => setFolder(e.currentTarget.value)} placeholder={t('zum Beispiel Eingang …')} /><button type="submit">{t('Übernehmen')}</button></div>
+        <div class="inline-form"><input id="nn-folder" name="ordner" autocomplete="off" value={folder} onInput={(e) => setFolder(e.currentTarget.value)} placeholder={t('zum Beispiel Eingang …')} /><button type="submit">{t('Übernehmen')}</button></div>
       </form>
       <label class="check"><input type="checkbox" checked={prefs.readableWidth} onChange={(e) => set({ readableWidth: e.currentTarget.checked })} /> {t('Lesbare Zeilenlänge (schmale Spalte)')}</label>
       <label class="check"><input type="checkbox" checked={prefs.spellcheck} onChange={(e) => set({ spellcheck: e.currentTarget.checked })} /> {t('Rechtschreibprüfung des Browsers')}</label>
@@ -172,7 +173,7 @@ export function HotkeySettings({ own, onChange }: { own: Record<string, string |
               <td>{name(id)}</td>
               <td>{rec === id ? <span class="rec" role="status">{t('Drücke die Kombination … (Esc bricht ab)')}</span> : eff[id] ? <kbd>{hotkeyLabel(eff[id] ?? '')}</kbd> : <span class="muted">{t('aus')}</span>}</td>
               {/* 7.4.4: the flex row inside the cell, so the cell stays a table cell */}
-              <td><div class="row">
+              <td><div class="actions">
                 {rec === id
                   ? <input class="capture" aria-label={t('Neues Kürzel für {c}', { c: name(id) })} autoFocus readOnly value="" onKeyDown={(e) => {
                       e.preventDefault();
@@ -266,7 +267,7 @@ export function VorgaengeSetting() {
         <button class={claude ? 'on' : ''} aria-pressed={claude} data-vg-claude="on" onClick={() => setForClaude(true)}>{t('An')}</button>
         <button class={claude ? '' : 'on'} aria-pressed={!claude} data-vg-claude="off" onClick={() => setForClaude(false)}>{t('Aus')}</button>
       </div>
-      <div class="row"><button class="danger" data-vg-drop-all onClick={() => void dropAll()}>{t('Alle Vorgänge löschen')}</button></div>
+      <div class="actions"><button class="danger" data-vg-drop-all onClick={() => void dropAll()}>{t('Alle Vorgänge löschen')}</button></div>
       {askEl}
       {msg && <p class="muted" role="status">{msg}</p>}
     </>
@@ -282,12 +283,12 @@ function MyData({ vault }: { vault: VaultInfo | null }) {
       {mod('cockpit') && <VorgaengeSetting />}
       <h3>{t('Auskunft über meine Daten')}</h3>
       <Hint more={t('Die Datei enthält dein Konto, deine Geräte und deinen Browser-Zugang, deine Tresore mit Rollen, Ausnahmen, die dich betreffen, die Rechte deiner Claude-Verbindungen, ob die Zwei-Faktor-Anmeldung an ist, deine Einstellungen und deine Vorgänge mit ihrem Verlauf. Geheimnisse (Schlüssel, Codes) stehen nicht darin. Die Notizen selbst bekommst du über den Export des Tresors.')}>{tl('Eine Datei mit allem, was der Server über dich speichert (Auskunft nach Art. 15 DSGVO).')}</Hint>
-      {nb ? <p class="muted">{t('Die Datei lädst du im Browser herunter.')}</p> : <div class="row"><a class="btn" href="/v3/me/export" download>{t('Auskunftsdatei herunterladen')}</a></div>}
+      {nb ? <p class="muted">{t('Die Datei lädst du im Browser herunter.')}</p> : <div class="actions"><a class="btn" href="/v3/me/export" download>{t('Auskunftsdatei herunterladen')}</a></div>}
       {vault && (
         <>
           <h3>{t('Export des Tresors „{n}“', { n: vault.name })}</h3>
           <p class="muted">{t('Alle Notizen, die du in diesem Tresor sehen darfst, als Obsidian-Ordner mit Anhängen in einer ZIP-Datei. Die Datei ist nicht verschlüsselt.')}</p>
-          {nb ? <p class="muted">{t('Den Export erstellst du unter Einstellungen, Tresor, „Umzug in anderes Programm“ (Ziel „Markdown mit Anhängen“).')}</p> : <div class="row"><a class="btn" href={`/v3/vaults/${vault.id}/export`} download>{t('Export herunterladen')}</a></div>}
+          {nb ? <p class="muted">{t('Den Export erstellst du unter Einstellungen, Tresor, „Umzug in anderes Programm“ (Ziel „Markdown mit Anhängen“).')}</p> : <div class="actions"><a class="btn" href={`/v3/vaults/${vault.id}/export`} download>{t('Export herunterladen')}</a></div>}
         </>
       )}
     </>

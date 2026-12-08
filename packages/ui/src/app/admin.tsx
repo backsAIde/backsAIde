@@ -1,16 +1,18 @@
 import { AdminModules } from './modules-panel.js';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, api } from '../api.js';
 import { Confirm, Hint, Tabs, useConfirm, usePrompt, when, type Say } from '../common.js';
 import { qrSvg } from '../qr.js';
+import { useShareOrigin } from '../public-origin.js';
 import type { VaultInfo } from '../workspace/source.js';
-import { OpenSourceInfo } from './about.js';
 import { IdleOptOutPolicy } from './auto-signout.js';
 import { CopyButton } from './auth.js';
+import { browserOnlyText } from './browser-only.js';
 import { AdminApplications, useApplicationCount } from './apply.js';
 import { SicherungPanel, ZustandPanel, takeAdminTab } from './zustand.js';
 import { fmtDate, locale, t, ts } from '../i18n.js';
 import { versionLabel } from '../version.js';
+import type { AdminTab } from './types.js';
 
 /**
  * Users, devices, vaults and rights for admins and vault owners. Everything is decided by the server again
@@ -23,7 +25,6 @@ interface DeviceRow { keyId: string; userId: string; kind: string; name: string;
 interface Member { userId: string; name: string; role: 'owner' | 'editor' | 'reader' }
 interface Rule { vaultId: string; userId: string; folder?: string; noteId?: string; role: 'editor' | 'reader' | 'none' }
 
-type AdminTab = 'overview' | 'users' | 'devices' | 'vaults' | 'archive' | 'applications' | 'backup' | 'health' | 'modules';
 
 // German wording; translated where it is shown (t() at import time would freeze the language).
 const ROLE = { owner: 'Besitzer', editor: 'Bearbeiter', reader: 'Leser', none: 'Kein Zugriff' } as const;
@@ -32,8 +33,8 @@ function errText(e: unknown): string {
   if (!(e instanceof ApiError)) return t('Server nicht erreichbar.');
   // The server words the refusals that carry their own explanation (7.0: member limit, its range).
   if ((e.code === 'member_limit' || e.code === 'bad_request' || e.code === 'heimnetz_unavailable') && typeof e.body.message === 'string') return e.body.message;
+  if (e.code === 'browser_only') return browserOnlyText('Verwaltung');
   const msgs: Record<string, string> = {
-    browser_only: 'Das geht nur im Browser.',
     forbidden: 'Dafür fehlt dir das Recht.',
     last_owner: 'Ein Tresor braucht mindestens einen Besitzer.',
     owner_stays: 'Der Besitzer des Servers bleibt immer.',
@@ -50,7 +51,12 @@ function errText(e: unknown): string {
 
 export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isOwner: boolean; me: string; say: Say }) {
   // 7.5.0: the banner of the self-monitoring opens the page on "Zustand".
-  const [tab, setTab] = useState<AdminTab>(() => (isAdmin ? (takeAdminTab() ?? 'overview') : 'vaults'));
+  // 8.6.0: or the search; a tab the person does not have falls back to the first one (the request is always taken).
+  const [tab, setTab] = useState<AdminTab>(() => {
+    const w = takeAdminTab();
+    if (!isAdmin) return 'vaults';
+    return w && (w !== 'archive' || isOwner) ? w : 'overview';
+  });
   const [applications, reloadApplications] = useApplicationCount(isAdmin);
   const tabs: { id: AdminTab; label: string }[] = [
     ...(isAdmin ? [{ id: 'overview' as const, label: t('Übersicht') }, { id: 'users' as const, label: t('Benutzer') }, { id: 'devices' as const, label: t('Geräte') }] : []),
@@ -60,11 +66,11 @@ export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isO
     ...(isAdmin ? [{ id: 'backup' as const, label: t('Sicherung') }, { id: 'health' as const, label: t('Zustand') }] : []),
     // 8.0.0: core + modules.
     ...(isAdmin ? [{ id: 'modules' as const, label: t('Module') }] : []),
-    { id: 'vaults', label: t('Tresore und Rechte') },
+    { id: 'vaults', label: t('Tresore') },
     ...(isOwner ? [{ id: 'archive' as const, label: t('Altdaten') }] : []),
   ];
   return (
-    <section class="page">
+    <section class="page side-tabs">
       <h2>{t('Verwaltung')}</h2>
       <Tabs<AdminTab> label={t('Verwaltung')} tabs={tabs} value={tab} onChange={setTab} />
       <div class="sub" role="tabpanel">
@@ -74,12 +80,10 @@ export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isO
         {tab === 'vaults' && <Vaults isAdmin={isAdmin} me={me} say={say} />}
         {tab === 'archive' && <Archive say={say} />}
         {tab === 'backup' && <SicherungPanel isOwner={isOwner} say={say} />}
-        {tab === 'health' && <ZustandPanel say={say} />}
+        {tab === 'health' && <ZustandPanel say={say} onTab={setTab} />}
         {tab === 'applications' && <AdminApplications say={say} onChange={reloadApplications} />}
         {tab === 'modules' && <AdminModules say={say} />}
       </div>
-      <h3>{t('Software')}</h3>
-      <OpenSourceInfo />
     </section>
   );
 }
@@ -138,10 +142,10 @@ function MasterKeyPanel({ say }: { say: Say }) {
         ? <>
           <p role="status"><strong>{t('Ein neuer Hauptschlüssel ist vorbereitet und gilt nach dem nächsten Neustart des Servers.')}</strong></p>
           {s.restartsItself
-            ? <button class="danger" disabled={busy} data-master-key-restart onClick={() => void restart()}>{t('Jetzt neu starten')}</button>
+            ? <div class="actions"><button class="danger" disabled={busy} data-master-key-restart onClick={() => void restart()}>{t('Jetzt neu starten')}</button></div>
             : <p class="muted" data-master-key-restart-hint>{t('Dieser Server kann sich nicht selbst neu starten. Starte ihn bitte selbst neu: den Dienst neu starten (etwa „sudo systemctl restart backsaide“) oder unter Windows das Fenster des Servers schließen und ihn wieder starten.')}</p>}
         </>
-        : <button class="danger" disabled={busy} onClick={() => void rotate()}>{busy ? t('Bereite vor …') : t('Hauptschlüssel erneuern')}</button>}
+        : <div class="actions"><button class="danger" disabled={busy} onClick={() => void rotate()}>{busy ? t('Bereite vor …') : t('Hauptschlüssel erneuern')}</button></div>}
       <p class="muted" data-master-key-locked-hint>{t('Beim nächsten Neustart verschlüsselt der Server alle Daten neu und bleibt so lange gesperrt (niemand kann sich anmelden). Bei vielen Anhängen dauert das einige Minuten; wähle dafür eine ruhige Zeit.')}</p>
       {s.waitingKeys > 0 && <p class="warn" data-master-key-waiting>{t('{n} Schlüssel von Admins warten noch auf ihre Umstellung. Bis jeder einmal benutzt wurde, öffnet ihr alter Stand weiter den Hauptschlüssel. Melde jedes Admin-Gerät einmal an und erzeuge einen neuen Reserveschlüssel.', { n: s.waitingKeys })}</p>}
       <p class="muted tiny">{t('Sinnvoll, wenn ein Admin gegangen ist oder ein Admin-Gerät abhanden kam: Wer den alten Hauptschlüssel und eine alte Kopie der Daten hat, kann spätere Kopien dann nicht mehr lesen.')}</p>
@@ -191,7 +195,7 @@ function ServerOverview({ onTab }: { onTab(t: AdminTab): void }) {
     const timer = setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 30_000);
     return () => clearInterval(timer);
   }, [load]);
-  if (err) return <><p class="err" role="alert">{err}</p><button onClick={load}>{t('Neu laden')}</button></>;
+  if (err) return <><p class="err" role="alert">{err}</p><div class="actions"><button onClick={load}>{t('Neu laden')}</button></div></>;
   if (!d) return <p class="muted" role="status">{t('Lade …')}</p>;
   const diskLow = d.disk !== null && d.disk.free / d.disk.total < 0.1;
   return (
@@ -214,13 +218,14 @@ function ServerOverview({ onTab }: { onTab(t: AdminTab): void }) {
         </ul>
       )}
       <p class="muted tiny">{t('Einen Rechner sperrst du unter „Geräte“ (Eintrag „Rechner …“). Er kann sich dann nicht mehr verbinden.')}</p>
-      <button onClick={load}>{t('Neu laden')}</button>
+      <div class="actions"><button onClick={load}>{t('Neu laden')}</button></div>
     </div>
   );
 }
 
 function PairingCard({ name, code, expiresAt, onClose }: { name: string; code: string; expiresAt: number; onClose(): void }) {
-  const link = `${location.origin}/koppeln#${code}`;
+  // 8.6.0: the person opens this on another device, so it carries the server's public address when there is one.
+  const link = `${useShareOrigin()}/koppeln#${code}`;
   return (
     <div class="card" role="region" aria-label={t('Koppelcode für {n}', { n: name })}>
       <p><strong>{t('Koppelcode für {n}:', { n: name })}</strong> <code class="secret" data-pairing-code>{code}</code><CopyButton text={code} what={t('Koppelcode')} /></p>
@@ -228,7 +233,7 @@ function PairingCard({ name, code, expiresAt, onClose }: { name: string; code: s
       <p><strong>{t('Link zum Koppeln:')}</strong> <code class="secret">{link}</code><CopyButton text={link} what={t('Koppel-Link')} /></p>
       <div class="qr" role="img" aria-label={t('QR-Code zum Verbinden')} dangerouslySetInnerHTML={{ __html: qrSvg(link) }} />
       <p class="muted">{ts('Gültig bis {time} Uhr, einmalig. {name} öffnet die Adresse dieses Servers, wählt „Weitere Möglichkeiten“, „Mit Koppelcode anmelden“ (oder scannt den QR-Code) und richtet danach als Erstes die Zwei-Faktor-Anmeldung ein. Gib den Code nur dieser Person.', { time: fmtDate(expiresAt, { hour: '2-digit', minute: '2-digit' }), name })}</p>
-      <button onClick={onClose}>{t('Ausblenden')}</button>
+      <div class="actions"><button onClick={onClose}>{t('Ausblenden')}</button></div>
     </div>
   );
 }
@@ -241,10 +246,11 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
   const [del, setDel] = useState<UserRow | null>(null);
   const [limit, setLimit] = useState<number | null>(null);
   const [limitText, setLimitText] = useState('');
+  const loadedLimit = useRef('');
   const [idleOptOut, setIdleOptOut] = useState<boolean | null>(null);
   // 7.4.4: one new person at a time (a double click made the person twice).
   const [creating, setCreating] = useState(false);
-  const load = useCallback(() => void api<{ users: UserRow[]; maxMembers?: number; idleOptOut?: boolean }>('GET', '/v3/users').then((r) => { setUsers(r.users); if (typeof r.maxMembers === 'number') { setLimit(r.maxMembers); setLimitText(String(r.maxMembers)); } if (typeof r.idleOptOut === 'boolean') setIdleOptOut(r.idleOptOut); }).catch((e) => say(errText(e))), [say]);
+  const load = useCallback(() => void api<{ users: UserRow[]; maxMembers?: number; idleOptOut?: boolean }>('GET', '/v3/users').then((r) => { setUsers(r.users); if (typeof r.maxMembers === 'number') { const before = loadedLimit.current; loadedLimit.current = String(r.maxMembers); setLimit(r.maxMembers); setLimitText((cur) => (cur === before ? String(r.maxMembers) : cur)); /* 9.0.0: a late reload keeps a number typed in the meantime */ } if (typeof r.idleOptOut === 'boolean') setIdleOptOut(r.idleOptOut); }).catch((e) => say(errText(e))), [say]);
   useEffect(load, [load]);
   // 7.4.2 (UI review): a role change gives or takes the whole administration of the server, so it asks first.
   const [askRole, askRoleEl] = useConfirm();
@@ -278,6 +284,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
     if (!Number.isInteger(n) || n < 1 || n > 200) return say(t('Bitte eine ganze Zahl von 1 bis 200 angeben.'));
     try {
       await api('PUT', '/v3/admin/members', { maxMembers: n });
+      setLimitText(String(n));
       say(users && n < users.length ? t('Gespeichert. Es sind schon {k} Personen da; sie bleiben, neue kommen erst unter {n} wieder dazu.', { k: users.length, n }) : t('Höchstzahl gespeichert.'));
       load();
     } catch (x) {
@@ -303,7 +310,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
     <>
       <h3>{t('Benutzer')}</h3>
       <Hint more={t('Jeder Benutzer bekommt einen eigenen persönlichen Tresor, den nur er sieht, auch Admins nicht. Admins legen Benutzer und geteilte Tresore an; in fremde Tresore kommen sie nur, wenn ein Besitzer sie einträgt. Weitere Benutzer kosten nichts. Voreingestellt sind höchstens 10 Personen je Server (mit dir); die Zahl änderst du unten selbst.')}>{t('Neue Personen kommen über einen Koppelcode dazu und richten danach die Zwei-Faktor-Anmeldung ein. Passwörter gibt es nicht.')}</Hint>
-      <form class="row" onSubmit={(e) => void create(e)}>
+      <form class="inline-form" onSubmit={(e) => void create(e)}>
         <label class="sr-only" for="nu-name">{t('Name der neuen Person')}</label>
         <input id="nu-name" name="person" autocomplete="off" placeholder={t('Name der neuen Person …')} value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={80} />
         <label class="sr-only" for="nu-role">{t('Rolle')}</label>
@@ -313,7 +320,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
       {code && <PairingCard {...code} onClose={() => setCode(null)} />}
       {!users && <p class="muted" role="status">{t('Lade …')}</p>}
       {users && limit !== null && (
-        <form class="row" onSubmit={(e) => void saveLimit(e)}>
+        <form class="inline-form" onSubmit={(e) => void saveLimit(e)}>
           <label for="nu-limit">{t('Höchstzahl der Personen auf diesem Server (mit dir, {n} belegt)', { n: users.length })}</label>
           <input id="nu-limit" type="number" min={1} max={200} value={limitText} onInput={(e) => setLimitText(e.currentTarget.value)} />
           <button type="submit" disabled={limitText === String(limit)}>{t('Speichern')}</button>
@@ -321,7 +328,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
       )}
       <ul class="plain list">
         {users?.map((u) => (
-          <li key={u.id} class="row">
+          <li key={u.id} class="user-row">
             <span><strong>{u.name}</strong> <small class="muted">· {u.owner ? t('Besitzer des Servers') : u.role === 'admin' ? t('Admin') : t('Mitglied')} · {u.devices === 1 ? t('{n} Gerät', { n: u.devices }) : t('{n} Geräte', { n: u.devices })} · {t('seit {d}', { d: when(u.createdAt) })}{u.einwilligung ? ` · ${t('Einwilligung erteilt am {d}, Textversion {v}', { d: fmtDate(u.einwilligung.at, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }), v: u.einwilligung.version })}` : ''}</small></span>
             {/* 8.2.2: the 16-character user id that install-agenten-cockpit.sh needs. */}
             <small class="muted" data-user-id>{t('Kennung')}: <code>{u.id}</code></small>
@@ -405,7 +412,7 @@ function Vaults({ isAdmin, me, say }: { isAdmin: boolean; me: string; say: Say }
     <>
       <h3>{t('Tresore')}</h3>
       {isAdmin && (
-        <form class="row" onSubmit={(e) => { e.preventDefault(); if (!name.trim() || creating) return; setCreating(true); void api('POST', '/v3/vaults', { name: name.trim() }).then(() => { setName(''); load(); say(t('Geteilter Tresor angelegt.')); }).catch((x) => say(errText(x))).finally(() => setCreating(false)); }}>
+        <form class="inline-form" onSubmit={(e) => { e.preventDefault(); if (!name.trim() || creating) return; setCreating(true); void api('POST', '/v3/vaults', { name: name.trim() }).then(() => { setName(''); load(); say(t('Geteilter Tresor angelegt.')); }).catch((x) => say(errText(x))).finally(() => setCreating(false)); }}>
           <label class="sr-only" for="nv-name">{t('Name des geteilten Tresors')}</label>
           <input id="nv-name" name="tresor" autocomplete="off" placeholder={t('Name des geteilten Tresors …')} value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={80} />
           <button class="primary" type="submit" disabled={!name.trim() || creating}>{creating ? t('Lege an …') : t('Geteilten Tresor anlegen')}</button>
@@ -482,7 +489,7 @@ function VaultRights({ vault, isAdmin, me, say, onGone }: { vault: VaultInfo; is
         ))}
       </ul>
       {isAdmin && (
-        <form class="row" onSubmit={(e) => { e.preventDefault(); if (add.user) setMember(add.user, add.role); }}>
+        <form class="inline-form" onSubmit={(e) => { e.preventDefault(); if (add.user) setMember(add.user, add.role); }}>
           <select aria-label={t('Person hinzufügen')} value={add.user} onChange={(e) => setAdd({ ...add, user: e.currentTarget.value })}>
             <option value="">{t('Person wählen …')}</option>
             {users.filter((u) => !members.some((m) => m.userId === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -501,7 +508,7 @@ function VaultRights({ vault, isAdmin, me, say, onGone }: { vault: VaultInfo; is
           </li>
         ))}
       </ul>
-      <form class="row wrap" onSubmit={(e) => {
+      <form class="inline-form" onSubmit={(e) => {
         e.preventDefault();
         if (!rule.user) return;
         const target = rule.kind === 'note' ? { noteId: notes.find((n) => n.path === rule.target)?.id ?? '' } : { folder: rule.target.trim().replace(/^\/+|\/+$/g, '') };
@@ -520,7 +527,7 @@ function VaultRights({ vault, isAdmin, me, say, onGone }: { vault: VaultInfo; is
         <button type="submit" disabled={!rule.user}>{t('Ausnahme setzen')}</button>
       </form>
       <h4>{t('Tresor')}</h4>
-      <div class="row">
+      <div class="actions">
         <button onClick={async () => { const n = await askName({ label: t('Neuer Name des Tresors'), initial: vault.name, okText: t('Umbenennen') }); if (n?.trim()) void api('PATCH', `/v3/vaults/${vault.id}`, { name: n.trim() }).then(onGone).catch((x) => say(errText(x))); }}>{t('Umbenennen')}</button>
         <button class="danger" onClick={() => setDel(true)}>{t('Tresor löschen')}</button>
       </div>
@@ -542,7 +549,7 @@ function Archive({ say }: { say: Say }) {
       <h3>{t('Altdaten aus Version 5.x')}</h3>
       <p>{t('Beim Umstieg auf 6.0 hat der Server den alten Stand in')} <code>data/v5-archiv</code> {t('aufbewahrt ({mb} MB{s}). Er enthält auch Notizen und Anhänge, die seitdem endgültig gelöscht wurden. Mit ihm ist ein Rückweg zu 5.x möglich.', { mb: (info.bytes / 1048576).toLocaleString(locale(), { maximumFractionDigits: 1 }), s: info.since ? t(', seit {d}', { d: when(info.since) }) : '' })}</p>
       <p class={info.due ? 'err' : 'muted'}>{info.due ? t('Die empfohlene Frist von 30 Tagen ist vorbei. Lösche das Archiv, wenn 6.x zuverlässig läuft (Datenschutz: gelöschte Daten sollen nicht auf Dauer liegen bleiben).') : t('Empfohlen: nach 30 Tagen löschen, sobald 6.x zuverlässig läuft.')} {t('Sicherungsdateien von vor 6.0 an anderen Orten (PC, USB-Stick) bitte ebenso löschen.')}</p>
-      <button class="danger" onClick={() => setAsk(true)}>{t('Archiv endgültig löschen')}</button>
+      <div class="actions"><button class="danger" onClick={() => setAsk(true)}>{t('Archiv endgültig löschen')}</button></div>
       {ask && <Confirm danger okText={ts('Endgültig löschen')} text={ts('Das Archiv endgültig löschen? Danach ist kein Rückweg zu Version 5.x mehr möglich.')} onClose={() => setAsk(false)} onOk={() => void api('DELETE', '/v3/admin/archive').then(() => { say(t('Archiv gelöscht.')); load(); }).catch((x) => say(errText(x)))} />}
     </>
   );

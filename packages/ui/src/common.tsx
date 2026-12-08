@@ -32,20 +32,38 @@ export function Hint({ children, more }: { children: ComponentChildren; more?: C
 
 export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: string }[]; value: T; onChange(t: T): void; label?: string }) {
   const move = (e: KeyboardEvent): void => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    // 9.0.0: up and down too, for the list at the side of settings and administration on wide screens.
+    const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    if (!fwd && e.key !== 'ArrowLeft' && e.key !== 'ArrowUp') return;
     const i = tabs.findIndex((t) => t.id === value);
-    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    const next = tabs[(i + (fwd ? 1 : tabs.length - 1)) % tabs.length];
     if (next) {
       e.preventDefault();
       onChange(next.id);
       (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
     }
   };
+  // 9.0.0 (design audit P1.8): below 480 px a full-width choice list takes the place of the tab row (CSS shows one of
+  // the two); hidden tabs on a phone were not found. Same values, same onChange.
   return (
-    <div class="tabs" role="tablist" aria-label={label} onKeyDown={move}>
-      {tabs.map((t) => <button key={t.id} data-tab={t.id} role="tab" aria-selected={value === t.id} tabIndex={value === t.id ? 0 : -1} class={`tab ${value === t.id ? 'on' : ''}`} onClick={() => onChange(t.id)}>{t.label}</button>)}
-    </div>
+    <>
+      <div class="tabs tabs-c" role="tablist" aria-label={label} onKeyDown={move}>
+        {tabs.map((t) => <button key={t.id} data-tab={t.id} role="tab" aria-selected={value === t.id} tabIndex={value === t.id ? 0 : -1} class={`tab ${value === t.id ? 'on' : ''}`} onClick={() => onChange(t.id)}>{t.label}</button>)}
+      </div>
+      <select class="tabs-select" aria-label={label ?? t('Bereich wählen')} value={value} onChange={(e) => {
+        const id = e.currentTarget.value;
+        const hit = tabs.find((x) => x.id === id);
+        if (hit) onChange(hit.id);
+      }}>
+        {tabs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>
+    </>
   );
+}
+
+/** 9.0.0 (design audit P3.6): one loading line everywhere: muted, in the middle of its area, announced politely. */
+export function Loading({ text }: { text?: string }) {
+  return <p class="loading" role="status">{text ?? t('Lade …')}</p>;
 }
 
 const FOCUSABLE = 'button:not([disabled]), input:not([type=hidden]):not([hidden]):not([disabled]), select, textarea, summary, a[href], [tabindex]:not([tabindex="-1"])';
@@ -88,8 +106,17 @@ export function Dialog({ label, onClose, children, wide, top, kind }: { label: s
       }
     };
     window.addEventListener('keydown', keys, true);
+    // 9.1.0: the Android back key closes the dialog, not the page underneath (handlers set later take over, as the
+    // work area does with its own dialogs).
+    const inner = window.__bsaBack;
+    const back = (): boolean => {
+      onClose();
+      return true;
+    };
+    window.__bsaBack = back;
     return () => {
       window.removeEventListener('keydown', keys, true);
+      if (window.__bsaBack === back) window.__bsaBack = inner;
       before?.focus?.();
     };
   }, []);

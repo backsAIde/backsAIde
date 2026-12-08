@@ -8,6 +8,9 @@ import { newId, type Device, type Directory, type ServerRole, type User } from '
 import { VaultError } from '../vault/vault.js';
 import { NEUIGKEITEN } from '../neuigkeiten.generated.js';
 import { allNews, unseenNews, type NewsEntry, type NewsItem } from '../neuigkeiten.js';
+import type { RatingChoice } from '@backsaide/core';
+import { nextRating, ratingDue as isRatingDue } from '../bewertung.js';
+import { HintWriteLimit, hintView, nextHints, prunedHints, type HintRequest } from '../hinweise.js';
 import { VERSION } from '../version.generated.js';
 
 /**
@@ -482,6 +485,73 @@ export class UserService {
     await this.withUser(id, (u) => {
       u.neuigkeiten = current;
     });
+  }
+
+  // ---- 8.8.0: rating prompt (bewertung.ts) ----
+
+  /** Is the rating prompt due for this person now? */
+  ratingDue(id: string, now = Date.now()): boolean {
+    const u = this.user(id);
+    return u ? isRatingDue(u.createdAt, u.bewertung, now) : false;
+  }
+
+  /** The person's choice in the prompt; one for all their devices. */
+  async setRating(id: string, choice: RatingChoice, now = Date.now()): Promise<void> {
+    const u = this.user(id);
+    if (!u || nextRating(u.createdAt, u.bewertung, choice, now) === null) return;
+    await this.withUser(id, (x) => {
+      // Decided again on the record being written: a "Später" from a second device at the same moment cannot undo a
+      // final answer that was written just before it.
+      const next = nextRating(x.createdAt, x.bewertung, choice, now);
+      if (next !== null) x.bewertung = next;
+    });
+  }
+
+  // ---- 9.0.0: hints the person has seen (hinweise.ts) ----
+
+  /** The hints this person dismissed that are still in force, with their fingerprints. Expired entries are removed. */
+  async hintsSeen(id: string, now = Date.now()): Promise<{ id: string; fingerprint: string; until: string | null }[]> {
+    await this.pruneHints(id, now);
+    return hintView(this.user(id)?.hinweise, now);
+  }
+
+  /**
+   * Legal check 9.0.0: removes expired hint entries so that nothing expired stays stored (Art. 5 (1) e GDPR) or is left
+   * out of the information (Art. 15). Writes only when an entry is to go. Not counted toward the write limit (L3): each
+   * such write removes at least one entry, and entries only come in through limited writes.
+   */
+  async pruneHints(id: string, now = Date.now()): Promise<void> {
+    const u = this.user(id);
+    if (!u || prunedHints(u.hinweise, now) === null) return;
+    await this.withUser(id, (x) => {
+      const next = prunedHints(x.hinweise, now);
+      if (next === null) return;
+      if (next.length > 0) x.hinweise = next;
+      else delete x.hinweise;
+    });
+  }
+
+  private readonly hintWrites = new HintWriteLimit();
+
+  /**
+   * The person dismissed a hint; one list for all their devices. Expired entries are dropped on the way.
+   * `too_many` (review 9.0.0, L3): the person changed hints too often lately; nothing was written.
+   */
+  async dismissHint(id: string, r: HintRequest, now = Date.now()): Promise<'ok' | 'too_many'> {
+    const u = this.user(id);
+    if (!u) return 'ok';
+    if (nextHints(u.hinweise, r, now) === null) {
+      // A repeat stores nothing, but expired entries next to it still go.
+      await this.pruneHints(id, now);
+      return 'ok';
+    }
+    if (!this.hintWrites.take(id, now)) return 'too_many';
+    await this.withUser(id, (x) => {
+      // Decided again on the record being written (a second device at the same moment).
+      const next = nextHints(x.hinweise, r, now);
+      if (next !== null) x.hinweise = next;
+    });
+    return 'ok';
   }
 
   /** 7.4.2: may this person's browser sessions stay 30 minutes without input (granted by an admin)? */

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { ApiError, api } from '../api.js';
+import { ApiError, api, nativeBridge } from '../api.js';
+import { useShareInfo, useShareOrigin } from '../public-origin.js';
+import type { AdminTab } from './types.js';
 import { Hint, useConfirm, when, type Say } from '../common.js';
+import { Icon, WarnMark } from '../icons.js';
 import { CopyButton } from './auth.js';
+import { branded } from './brand.js';
+import { browserOnlyText } from './browser-only.js';
 import { fmt, fmtDate, locale, t, ts } from '../i18n.js';
 
 /**
@@ -19,7 +24,8 @@ interface Overview {
   primary: { path: string | null; fromEnv: boolean; kept: number; bytes: number };
   second: { path: string | null; fromEnv: boolean; kept: number; reachable: boolean | null; last: { at: number; ok: boolean; error: string | null } | null };
   keep: number;
-  last: { at: string | null; checkedAt: string | null; error: string | null; bytes: number | null };
+  /** 9.0.0: `result` "none" before the first backup (older servers send no result). */
+  last: { at: string | null; checkedAt: string | null; error: string | null; bytes: number | null; result?: 'ok' | 'error' | 'none' };
   history: BackupRow[];
   restoreTest: RestoreTest | null;
   busy: 'backup' | 'test' | null;
@@ -49,14 +55,15 @@ const CHECK_LABEL: Record<string, string> = {
   wake: 'Aufwecken aus dem Standby',
 };
 const STATE_LABEL: Record<State, string> = { off: 'aus', green: 'in Ordnung', yellow: 'Warnung', red: 'kritisch' };
-const STATE_COLOR: Record<State, string> = { off: '#8a8a8a', green: '#2e7d32', yellow: '#b26a00', red: '#c62828' };
+/** 9.0.0: the one step that helps with a check, where the Verwaltung has it (a tab of this page). */
+const CHECK_TAB: Record<string, AdminTab> = { backup: 'backup', second: 'backup', restore: 'backup' };
 
 /** The admin page opens on this tab once (the banner's button). */
-let wantTab: 'health' | 'backup' | null = null;
-export function requestAdminTab(tab: 'health' | 'backup'): void {
+let wantTab: AdminTab | null = null;
+export function requestAdminTab(tab: AdminTab): void {
   wantTab = tab;
 }
-export function takeAdminTab(): 'health' | 'backup' | null {
+export function takeAdminTab(): AdminTab | null {
   const x = wantTab;
   wantTab = null;
   return x;
@@ -104,8 +111,15 @@ function checkValue(c: Check): string {
   }
 }
 
-function Dot({ state }: { state: State }) {
-  return <span aria-hidden="true" style={`display:inline-block;width:0.8em;height:0.8em;border-radius:50%;background:${STATE_COLOR[state]};margin-right:0.4em`} />;
+/**
+ * 9.0.0 (design audit P2.10): a check's text in two parts, the first sentence to read at once and the rest behind
+ * "Mehr erfahren". Short texts stay whole.
+ */
+export function splitText(s: string): [string, string] {
+  if (s.length <= 110) return [s, ''];
+  const i = s.indexOf('. ');
+  if (i < 0 || i > 180) return [s, ''];
+  return [s.slice(0, i + 1), s.slice(i + 2)];
 }
 
 function errText(e: unknown): string {
@@ -127,7 +141,6 @@ function errText(e: unknown): string {
     target_same: 'Das ist schon der andere Sicherungsordner.',
     target_invalid: 'Ungültiger Pfad.',
     forbidden: 'Dafür fehlt dir das Recht.',
-    browser_only: 'Das geht nur im Browser.',
     // 8.3.0: heartbeat
     consent_required: 'Bitte zuerst das Einverständnis ankreuzen. Ohne Häkchen wird nichts gespeichert und nichts gesendet.',
     invalid_url: 'Bitte die vollständige Adresse des Dienstes einfügen (beginnt mit https://).',
@@ -135,6 +148,7 @@ function errText(e: unknown): string {
     invalid_kind: 'Bitte die Art des Dienstes wählen.',
     not_set: 'Es ist noch kein Dienst eingerichtet.',
   };
+  if (e.code === 'browser_only') return browserOnlyText('Verwaltung');
   const m = msgs[e.code];
   return m ? t(m) : t('Das ging nicht ({s}).', { s: e.status });
 }
@@ -200,20 +214,23 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
   if (!d) return <p class="muted" role="status">{t('Lade …')}</p>;
   const lastRow = d.history[0];
   const rt = d.restoreTest;
+  // 9.0.0 (design audit F6): "in Ordnung" only for a backup that was written; none yet: no result line at all.
+  const result = d.last.result ?? (d.last.error ? 'error' : d.last.at ? 'ok' : 'none');
   return (
     <div class="sicherung">
       <Hint more={t('Der Server sichert sich jeden Tag selbst: Er hält dafür kurz alle Schreibvorgänge an, schreibt die Sicherung, liest sie zur Prüfung vollständig zurück und kopiert sie danach an den zweiten Ort, wenn einer eingerichtet ist. Die Sicherungen sind verschlüsselt wie die Daten auf dem Server.')}>{t('Tägliche Sicherung des ganzen Servers, geprüft nach dem Schreiben.')}</Hint>
       <h3>{t('Letzte Sicherung')}</h3>
       {!d.primary.path ? <p class="warn">{t('Es ist noch kein Sicherungsordner eingerichtet. Ohne ihn sichert sich der Server nicht selbst.')}</p> : (
-        <ul class="plain list">
+        <ul class="plain list" data-backup-last>
           <li>{d.last.at ? t('Zuletzt geschrieben: {d}', { d: when(d.last.at) }) : t('Noch keine Sicherung geschrieben.')}{d.last.checkedAt && d.last.checkedAt !== d.last.at ? ` · ${t('zuletzt geprüft: {d}', { d: when(d.last.checkedAt) })}` : ''}</li>
-          <li>{d.last.error ? <span class="err">{t('Der letzte Versuch ist fehlgeschlagen (Grund: {w}).', { w: d.last.error })}</span> : t('Ergebnis: in Ordnung')}</li>
+          {result === 'error' && <li data-backup-result="error"><span class="err">{t('Der letzte Versuch ist fehlgeschlagen (Grund: {w}).', { w: d.last.error ?? '?' })}</span></li>}
+          {result === 'ok' && <li data-backup-result="ok">{t('Ergebnis: in Ordnung')}</li>}
           {d.last.bytes !== null && <li>{t('Größe: {s}', { s: mb(d.last.bytes) })}</li>}
           <li>{t('{n} Sicherungen aufbewahrt ({s} zusammen), höchstens {k}.', { n: d.primary.kept, s: mb(d.primary.bytes), k: d.keep })}</li>
           <li>{t('Ordner: {p}', { p: d.primary.path })}</li>
         </ul>
       )}
-      <div class="row">
+      <div class="actions">
         <button class="primary" disabled={!d.primary.path || d.busy !== null || d.nextManualIn > 0} onClick={() => void run('/v3/admin/sicherung/jetzt', t('Die Sicherung läuft. Das Ergebnis erscheint hier.'))}>{d.busy === 'backup' ? t('Sichert …') : t('Jetzt sichern')}</button>
         <button disabled={!d.primary.path || d.busy !== null || d.primary.kept === 0} onClick={() => void run('/v3/admin/sicherung/test', t('Der Rücksicherungs-Test läuft. Das Ergebnis erscheint hier.'))}>{d.busy === 'test' ? t('Testet …') : t('Rücksicherung testen')}</button>
       </div>
@@ -229,7 +246,7 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
 
       <h3>{t('Aufbewahrung')}</h3>
       {isOwner ? (
-        <div class="row">
+        <div class="field-line">
           <label>{t('Sicherungen behalten (1 bis 60)')} <input name="keep" autocomplete="off" type="number" min={1} max={60} value={keep} onInput={(e) => { typed.current.keep = true; setKeep(e.currentTarget.value); }} /></label>
           <button onClick={() => void saveKeep()}>{t('Speichern')}</button>
         </div>
@@ -237,7 +254,7 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
 
       <h3>{t('Sicherungsordner')}</h3>
       {d.primary.fromEnv ? <p>{t('{p} (festgelegt in der Server-Umgebung, BSA_BACKUP_DIR)', { p: d.primary.path ?? '' })}</p> : isOwner ? (
-        <div class="row">
+        <div class="field-line">
           <label>{t('Ordner auf dem Server')} <input name="primary" autocomplete="off" spellcheck={false} value={primary} placeholder="/mnt/sicherung" onInput={(e) => { typed.current.primary = true; setPrimary(e.currentTarget.value); }} /></label>
           <button onClick={() => void saveTargets('primary', primary)}>{t('Speichern')}</button>
         </div>
@@ -246,7 +263,7 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
       <h3>{t('Zweiter Ort')}</h3>
       <p class="muted">{t('Ein USB-Stick oder ein Netzwerkordner. Nach jeder geprüften Sicherung legt der Server dort eine Kopie ab und vergleicht sie mit dem Original. Klappt das nicht, gibt es eine Warnung; die Sicherung im ersten Ordner bleibt gültig.')}</p>
       {d.second.fromEnv ? <p>{t('{p} (festgelegt in der Server-Umgebung, BSA_BACKUP_DIR2)', { p: d.second.path ?? '' })}</p> : isOwner ? (
-        <div class="row">
+        <div class="field-line">
           <label>{t('Zweiter Ordner (leer = aus)')} <input name="second" autocomplete="off" spellcheck={false} value={second} placeholder="/media/usb/backsaide" onInput={(e) => { typed.current.second = true; setSecond(e.currentTarget.value); }} /></label>
           <button onClick={() => void saveTargets('second', second)}>{t('Speichern')}</button>
         </div>
@@ -278,13 +295,17 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
       )}
       {lastRow && <p class="muted tiny">{t('Dauer der letzten: {s} s', { s: Math.max(1, Math.round(lastRow.ms / 1000)) })}</p>}
       {askEl}
-      <button onClick={() => { load(); say(t('Neu geladen.')); }}>{t('Neu laden')}</button>
+      <div class="actions"><button onClick={() => { load(); say(t('Neu geladen.')); }}>{t('Neu laden')}</button></div>
     </div>
   );
 }
 
-/** The current checks, a 30-day strip per check and the status address for outside monitors. */
-export function ZustandPanel({ say }: { say: Say }) {
+/**
+ * The current checks, a 30-day strip per check and the status address for outside monitors. 9.0.0 (design audit P2.10):
+ * what needs the admin first (a red triangle, a title, one sentence and one step), then what is fine, then the checks
+ * that are off, folded; long explanations behind "Mehr erfahren".
+ */
+export function ZustandPanel({ say, onTab }: { say: Say; onTab?(tab: AdminTab): void }) {
   const [r, setR] = useState<Report | null>(null);
   const [err, setErr] = useState('');
   const load = useCallback(() => {
@@ -295,42 +316,174 @@ export function ZustandPanel({ say }: { say: Say }) {
     const timer = setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 60_000);
     return () => clearInterval(timer);
   }, [load]);
-  if (err) return <><p class="err" role="alert">{err}</p><button onClick={load}>{t('Neu laden')}</button></>;
+  if (err) return <><p class="err" role="alert">{err}</p><div class="actions"><button onClick={load}>{t('Neu laden')}</button></div></>;
   if (!r) return <p class="muted" role="status">{t('Lade …')}</p>;
   // Oldest day first, 30 days.
   const days = [...r.history].reverse();
+  const label = (c: Check): string => t(CHECK_LABEL[c.name] ?? c.name);
+  // Red before yellow; the order of the server within each.
+  const problems = [...r.checks.filter((c) => c.state === 'red'), ...r.checks.filter((c) => c.state === 'yellow')];
+  const fine = r.checks.filter((c) => c.state === 'green');
+  const off = r.checks.filter((c) => c.state === 'off');
   return (
     <div class="zustand">
-      <p><strong>{r.overall === 'ok' ? t('Alles in Ordnung.') : r.overall === 'warning' ? t('Es gibt Warnungen.') : t('Etwas ist kritisch.')}</strong> <span class="muted tiny">{t('Stand {d}', { d: fmtDate(r.at) })}</span></p>
-      <ul class="plain list" aria-label={t('Prüfungen')}>
-        {r.checks.map((c) => (
-          <li key={c.name} data-check={c.name} data-state={c.state}><Dot state={c.state} /><strong>{t(CHECK_LABEL[c.name] ?? c.name)}</strong>: {t(STATE_LABEL[c.state])}{checkValue(c) ? ` · ${checkValue(c)}` : ''}</li>
-        ))}
-      </ul>
+      <div class="z-head">
+        <p><strong>{r.overall === 'ok' ? t('Alles in Ordnung.') : r.overall === 'warning' ? t('Es gibt Warnungen.') : t('Etwas ist kritisch.')}</strong> <span class="muted tiny">{t('Stand {d}', { d: fmtDate(r.at) })}</span></p>
+        <div class="actions">
+          <button onClick={load}>{t('Neu prüfen')}</button>
+          <RestartServer say={say} />
+        </div>
+      </div>
+      <div class="z-checks" role="group" aria-label={t('Prüfungen')}>
+        {problems.length > 0 && (
+          <section class="z-card z-problems">
+            <h3>{problems.length === 1 ? t('1 Ding braucht dich') : t('{n} Dinge brauchen dich', { n: problems.length })}</h3>
+            <ul class="plain">
+              {problems.map((c) => {
+                const [short, more] = splitText(checkValue(c));
+                const tab = CHECK_TAB[c.name];
+                return (
+                  <li key={c.name} class="z-problem" data-check={c.name} data-state={c.state}>
+                    <WarnMark class="z-tri" label={t(STATE_LABEL[c.state])} />
+                    <div class="z-text">
+                      <strong>{label(c)}</strong>
+                      {short && <p class="muted">{branded(short)}</p>}
+                      {more && <details class="more"><summary>{t('Mehr erfahren')}</summary><p>{branded(more)}</p></details>}
+                    </div>
+                    {tab && onTab && <button class="soft" onClick={() => onTab(tab)}>{t('Sicherung öffnen')}</button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        <div class="z-grid">
+          {fine.length > 0 && (
+            <section class="z-card">
+              <h3>{t('In Ordnung')} <span class="badge ok">{fine.length}</span></h3>
+              <ul class="plain">
+                {fine.map((c) => {
+                  const [short, more] = splitText(checkValue(c));
+                  return (
+                    <li key={c.name} class="z-line" data-check={c.name} data-state={c.state}>
+                      <span>{label(c)}</span>
+                      <span class="z-val"><Icon name="check" size={14} class="z-ok" />{short ? branded(short) : t('in Ordnung')}</span>
+                      {more && <details class="more"><summary>{t('Mehr erfahren')}</summary><p>{branded(more)}</p></details>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          {off.length > 0 && (
+            <section class="z-card">
+              <h3>{t('Nicht eingerichtet')} <span class="badge">{off.length}</span></h3>
+              <details class="z-off">
+                <summary>{off.length === 1 ? t('1 Prüfung ausgeschaltet') : t('{n} Prüfungen ausgeschaltet', { n: off.length })}</summary>
+                <ul class="plain">
+                  {off.map((c) => {
+                    const tab = CHECK_TAB[c.name];
+                    return (
+                      <li key={c.name} class="z-line" data-check={c.name} data-state={c.state}>
+                        <span>{label(c)}</span>
+                        {tab && onTab ? <button class="link" onClick={() => onTab(tab)}>{t('Einrichten')} ›</button> : <span class="muted">{t('aus')}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            </section>
+          )}
+        </div>
+      </div>
       <h3>{t('Verlauf (30 Tage)')}</h3>
       {days.length === 0 ? <p class="muted">{t('Noch kein Verlauf.')}</p> : (
-        <table class="plain" aria-label={t('Verlauf (30 Tage)')}>
-          <tbody>
-            {r.checks.map((c) => (
-              <tr key={c.name}>
-                <td>{t(CHECK_LABEL[c.name] ?? c.name)}</td>
-                <td style="white-space:nowrap">
-                  {days.map((d) => {
-                    const s = d.checks[c.name] ?? 'off';
-                    return <span key={d.day} title={`${d.day}: ${t(STATE_LABEL[s])}`} style={`display:inline-block;width:6px;height:14px;margin-right:1px;background:${STATE_COLOR[s]}`} />;
-                  })}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div class="z-history">
+          <table class="plain" aria-label={t('Verlauf (30 Tage)')}>
+            <tbody>
+              {r.checks.map((c) => (
+                <tr key={c.name}>
+                  <td>{label(c)}</td>
+                  <td class="z-strip">
+                    {days.map((d) => {
+                      const s = d.checks[c.name] ?? 'off';
+                      return <span key={d.day} class={`z-day z-${s}`} title={`${d.day}: ${t(STATE_LABEL[s])}`} />;
+                    })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <p class="muted tiny">{t('Ein Streifen je Tag, die schlechteste Stufe des Tages. Grau: aus oder keine Daten.')}</p>
+      <PairingAddress />
       <StatusAddress say={say} />
       <Lebenszeichen say={say} />
       <Aufwecken say={say} />
-      <button onClick={load}>{t('Neu laden')}</button>
     </div>
+  );
+}
+
+interface RestartInfo { restartsItself: boolean; restarting: boolean }
+
+/**
+ * 9.0.0 (design audit F2): restart the server without a new master key. Only shown when the server says a service
+ * manager starts it again; asks first and says that the server is locked afterwards. The server refuses the step from
+ * the app (browser only), so the app says where it is done instead of offering a button that fails.
+ */
+export function RestartServer({ say }: { say: Say }) {
+  const [info, setInfo] = useState<RestartInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ask, askEl] = useConfirm();
+  useEffect(() => void api<RestartInfo>('GET', '/v2/server/restart').then(setInfo).catch(() => setInfo(null)), []);
+  if (!info?.restartsItself) return null;
+  if (nativeBridge()) return <p class="muted tiny" data-restart-app>{browserOnlyText('Verwaltung › Zustand')}</p>;
+  const run = async (): Promise<void> => {
+    if (!(await ask({ text: t('Den Server jetzt neu starten? Alle Verbindungen brechen kurz ab. Danach ist der Server gesperrt, bis sich ein Admin anmeldet.'), okText: t('Jetzt neu starten'), danger: true }))) return;
+    setBusy(true);
+    try {
+      await api('POST', '/v2/server/restart', { confirm: true });
+      setInfo({ ...info, restarting: true });
+      say(t('Der Server startet neu. Melde dich in einer Minute wieder an.'));
+    } catch (e) {
+      say(restartError(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button class="danger" data-server-restart disabled={busy || info.restarting} onClick={() => void run()}>{info.restarting ? t('Startet neu …') : t('Server neu starten')}</button>
+      {askEl}
+    </>
+  );
+}
+
+/** The refusals of POST /v2/server/restart in words. */
+export function restartError(e: unknown): string {
+  if (!(e instanceof ApiError)) return t('Server nicht erreichbar.');
+  if (e.code === 'restarting') return t('Der Server startet gerade schon neu. Melde dich in einer Minute wieder an.');
+  if (e.code === 'no_self_restart') return t('Dieser Server kann sich nicht selbst neu starten. Starte ihn bitte selbst neu: den Dienst neu starten (etwa „sudo systemctl restart backsaide“) oder unter Windows das Fenster des Servers schließen und ihn wieder starten.');
+  if (e.code === 'browser_only') return browserOnlyText('Verwaltung › Zustand');
+  return errText(e);
+}
+
+/**
+ * 8.6.0 (security review LOW 3): which address pairing links, QR codes and the Claude connector carry. The server names
+ * one only when BSA_PUBLIC_URL is set or its domain self-test confirmed a certificate name; else the browser's own.
+ */
+export function PairingAddress() {
+  const a = useShareInfo();
+  if (!a) return null;
+  return (
+    <>
+      <h3>{t('Adresse zum Koppeln')}</h3>
+      {a.publicUrl && !a.home ? (
+        <p data-pairing-address>{t('Koppel-Links, QR-Codes und der Claude-Konnektor nutzen:')} <code>{a.publicUrl}</code></p>
+      ) : (
+        <p data-pairing-address class="muted">{a.home ? t('Heimnetz-Server: Koppel-Links nutzen die Adresse, unter der du gerade angemeldet bist.') : t('Keine bestätigte öffentliche Adresse. Koppel-Links nutzen die Adresse, unter der du gerade angemeldet bist. Abhilfe: BSA_PUBLIC_URL setzen oder die Domain-Prüfung grün bekommen.')}</p>
+      )}
+    </>
   );
 }
 
@@ -338,13 +491,15 @@ function StatusAddress({ say }: { say: Say }) {
   const [info, setInfo] = useState<{ enabled: boolean; createdAt: number | null } | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [ask, askEl] = useConfirm();
+  // 8.6.0: monitoring programs sit outside, so the address carries the server's public address when there is one.
+  const origin = useShareOrigin();
   const load = useCallback(() => void api<{ enabled: boolean; createdAt: number | null }>('GET', '/v3/admin/zustand/status-url').then(setInfo).catch(() => undefined), []);
   useEffect(load, [load]);
   const make = async (): Promise<void> => {
     if (info?.enabled && !(await ask({ text: t('Neue Statusadresse erzeugen? Die bisherige funktioniert dann sofort nicht mehr.'), okText: t('Neu erzeugen') }))) return;
     try {
       const r = await api<{ token: string }>('POST', '/v3/admin/zustand/status-url');
-      setShown(`${location.origin}/v3/status/${r.token}`);
+      setShown(`${origin}/v3/status/${r.token}`);
       load();
     } catch (e) {
       say(errText(e));
@@ -370,7 +525,7 @@ function StatusAddress({ say }: { say: Say }) {
           <p class="muted">{ts('Wer diese Adresse kennt, sieht den Zustand deines Servers (keine Inhalte). Gib sie nur in dein Überwachungsprogramm ein.')}</p>
         </div>
       )}
-      <div class="row">
+      <div class="actions">
         <button onClick={() => void make()}>{info?.enabled ? t('Neu erzeugen') : t('Statusadresse erzeugen')}</button>
         {info?.enabled && <button onClick={() => void off()}>{t('Abschalten')}</button>}
       </div>
@@ -385,7 +540,7 @@ interface LzInfo { enabled: boolean; kind: 'healthchecks' | 'kuma' | null; url: 
  * 8.5.0: waking from standby. This server's wake addresses, the Weckposten that may wake it (named to its devices, used
  * by the app on the way), and the computers this server itself may wake when it is a Weckposten.
  */
-interface WeckenInfo { macs: string[]; posten: string; own: { macs: string[]; standby: boolean | null } }
+interface WeckenInfo { macs: string[]; posten: string; own: { macs: string[]; standby: boolean | null; container?: boolean } }
 
 function Aufwecken({ say }: { say: Say }) {
   const [d, setD] = useState<WeckenInfo | null>(null);
@@ -410,14 +565,19 @@ function Aufwecken({ say }: { say: Say }) {
   return (
     <section>
       <h3>{t('Aufwecken aus dem Standby')}</h3>
-      <p class="muted">{d.own.standby === false ? t('Dieser Server ist ein Raspberry Pi und schläft nie. Er eignet sich als Weckposten für andere Rechner.') : t('Schläft dieser Server, wecken ihn dein Rechner-Agent und die App im Heimnetz von selbst. Unterwegs geht das nur über den Router (FRITZ!Box: „Computer automatisch starten“) oder über einen Weckposten: ein zweites backsAIde-Gerät, das immer läuft.')}</p>
-      {d.own.macs.length > 0 && <p class="muted">{t('Netzwerkkarten dieses Servers (MAC):')} <code>{d.own.macs.join(', ')}</code></p>}
+      {d.own.standby === false
+        ? <p class="muted">{t('Dieser Server ist ein Raspberry Pi und schläft nie. Er eignet sich als Weckposten für andere Rechner.')}</p>
+        : <Hint more={branded(t('Unterwegs geht das nur über den Router (FRITZ!Box: „Computer automatisch starten“) oder über einen Weckposten: ein zweites backsAIde-Gerät, das immer läuft.'))}>{t('Schläft dieser Server, wecken ihn dein Rechner-Agent und die App im Heimnetz von selbst.')}</Hint>}
+      {/* 9.0.0 (design audit F3): in a container its own network card is a virtual one and wakes nothing. */}
+      {d.own.container
+        ? <p class="info" data-wake-container>{branded(t('backsAIde läuft in einem Container. Zum Aufwecken brauchst du die MAC-Adresse des Rechners, auf dem Docker läuft.'))}</p>
+        : d.own.macs.length > 0 && <p class="muted" data-wake-macs>{t('Netzwerkkarten dieses Servers (MAC):')} <code>{d.own.macs.join(', ')}</code></p>}
       {d.own.standby !== false && (
         <label class="mail-field"><span>{t('Weckposten für diesen Server (https-Adresse, leer: keiner)')}</span><input value={posten} placeholder="https://backsaide.example.de" onInput={(e) => setPosten((e.target as HTMLInputElement).value)} /></label>
       )}
       <label class="mail-field"><span>{t('Dieser Server darf diese Rechner wecken (MAC-Adressen, je Zeile eine)')}</span><textarea rows={3} value={macs} onInput={(e) => setMacs((e.target as HTMLTextAreaElement).value)} /></label>
       <p class="muted tiny">{t('Nur eingetragene Rechner werden geweckt, jeder höchstens alle 20 Sekunden. Wer fragt, erfährt nicht, ob eine Adresse eingetragen ist.')}</p>
-      <button onClick={() => void save()}>{t('Speichern')}</button>
+      <div class="actions"><button onClick={() => void save()}>{t('Speichern')}</button></div>
     </section>
   );
 }
@@ -475,17 +635,17 @@ function Lebenszeichen({ say }: { say: Say }) {
           {info.lastError ? ` ${t('Letzter Fehler am {d}: {w}.', { d: fmtDate(info.lastError.at), w: info.lastError.code })}` : ''}
         </p>
       )}
-      <div class="row">
+      <div class="field-line">
         <label>{t('Dienst')} <select name="lz-kind" value={kind} onChange={(e) => setKind(e.currentTarget.value === 'kuma' ? 'kuma' : 'healthchecks')}>
           <option value="healthchecks">{t('Healthchecks (healthchecks.io oder eigener Healthchecks-Server)')}</option>
           <option value="kuma">{t('Uptime Kuma (Push)')}</option>
         </select></label>
       </div>
-      <div class="row">
+      <div class="field-line">
         <label>{t('Ping-Adresse')} <input name="lz-url" type="url" autocomplete="off" spellcheck={false} value={url} placeholder={kind === 'kuma' ? 'https://kuma.example/api/push/…' : 'https://hc-ping.com/…'} onInput={(e) => setUrl(e.currentTarget.value)} /></label>
       </div>
-      <p><label><input type="checkbox" name="lz-consent" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} /> {t('Ich bin einverstanden, dass dieser Server regelmäßig ein Lebenszeichen und bei Störungen kurze Alarmmeldungen an diese Adresse schickt. Der Dienst sieht dabei die Adresse des Servers; es gelten seine Datenschutzbedingungen. Ich kann das jederzeit mit „Abschalten“ widerrufen, dann wird nichts mehr gesendet.')}</label></p>
-      <div class="row">
+      <p><label class="check"><input type="checkbox" name="lz-consent" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} /> {t('Ich bin einverstanden, dass dieser Server regelmäßig ein Lebenszeichen und bei Störungen kurze Alarmmeldungen an diese Adresse schickt. Der Dienst sieht dabei die Adresse des Servers; es gelten seine Datenschutzbedingungen. Ich kann das jederzeit mit „Abschalten“ widerrufen, dann wird nichts mehr gesendet.')}</label></p>
+      <div class="actions">
         <button disabled={!consent || !url.trim()} onClick={() => void save()}>{t('Speichern')}</button>
         {info.enabled && <button onClick={() => void test()}>{t('Test senden')}</button>}
         {info.enabled && <button onClick={() => void off()}>{t('Abschalten')}</button>}

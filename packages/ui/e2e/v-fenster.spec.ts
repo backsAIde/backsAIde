@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Client, must, totp } from './harness.js';
-import { freshOwnerCode, login, state, watchConsole } from './util.js';
+import { freshOwnerCode, login, removePerson, state, watchConsole } from './util.js';
 
 /**
  * 7.2 windows: every dialog can be moved by its title bar and resized at the lower right corner, the title bar never
@@ -17,6 +17,7 @@ const W = 1280;
 const H = 800;
 let codes: string[] = [];
 let token = '';
+let fenjaId = '';
 const base = (): string => state().base;
 
 let owner: Page;
@@ -33,6 +34,7 @@ test.beforeAll(async ({ browser }) => {
   await login(owner, s.ownerToken, await freshOwnerCode());
   const made = await owner.request.fetch(`${base()}/v3/users`, { method: 'POST', headers: { origin: base(), 'content-type': 'application/json' }, data: JSON.stringify({ name: 'Fenja Fenster', role: 'member' }) });
   const m = (await made.json()) as { id: string; pairing: { code: string } };
+  fenjaId = m.id;
   token = must(await new Client(base(), null, '').call<{ token: string }>('POST', '/v2/pair', { code: m.pairing.code, label: 'Fenja Laptop' }), 'pair').token;
   const pc = new Client(base(), token, 'f3f3'.repeat(8));
   const pb = must(await pc.call<{ secret: string }>('POST', '/v2/mfa/begin'), 'mfa');
@@ -163,12 +165,13 @@ test.afterAll(async () => {
   await ownerApi('PUT', `/v3/vaults/${v}/extensions/agenten-cockpit`, { enabled: false }).catch(() => undefined);
   await ownerApi('PUT', '/v3/admin/extensions/settings', { unisolated: false }).catch(() => undefined);
   await ownerApi('PUT', `/v3/vaults/${v}/extensions/restricted`, { on: true }).catch(() => undefined);
+  await removePerson(owner, fenjaId);
   await owner.close();
   // The next spec signs in with the same TOTP step, and the server takes each code once: let the step move on.
   await new Promise((r) => setTimeout(r, 30_000 - (Date.now() % 30_000) + 1000));
 });
 
-test('Agenten-Cockpit: the question over the terminal (open a link?) can be moved and resized', async () => {
+test('Agenten-Cockpit: the question over the terminal (open a link?) can be moved, not resized (9.0.0)', async () => {
   test.setTimeout(120_000);
   const manifest = JSON.parse(readFileSync(fileURLToPath(new URL('../../extensions/src/agenten-cockpit/manifest.json', import.meta.url)), 'utf8')) as { permissions: string[] };
   const v = state().personalId;
@@ -238,10 +241,12 @@ test('Agenten-Cockpit: the question over the terminal (open a link?) can be move
   const b1 = await box(dialog);
   expect(Math.abs(b1.x - (b0.x - 350))).toBeLessThan(3);
   expect(Math.abs(b1.y - (b0.y + 200))).toBeLessThan(3);
+  // 9.0.0: a question shows no resize grip any more (only wide and sizable dialogs do); dragging the corner changes nothing.
+  expect(await dialog.evaluate((d) => getComputedStyle(d).resize)).toBe('none');
   await drag(page, b1.x + b1.width - 4, b1.y + b1.height - 4, 150, 90);
   const b2 = await box(dialog);
-  expect(b2.width).toBeGreaterThan(b1.width + 110);
-  expect(b2.height).toBeGreaterThan(b1.height + 60);
+  expect(Math.abs(b2.width - b1.width)).toBeLessThan(3);
+  expect(Math.abs(b2.height - b1.height)).toBeLessThan(3);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await f.getByRole('button', { name: /beenden$/ }).first().click();

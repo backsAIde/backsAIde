@@ -150,7 +150,7 @@ export function AdminModules({ say }: { say: Say }) {
         <p class="muted">{t('Personen dürfen im Cockpit eigene MCP-Server (Webadressen) für Claude eintragen. Ein fremder Server kann Claude Anweisungen unterschieben; auf Servern mit mehreren Personen und geteilten Tresoren daher nur erlauben, wenn du allen vertraust.')}</p>
       </div>
       <h3>{t('Startvorschlag übernehmen')}</h3>
-      <div class="row">
+      <div class="actions">
         {(Object.keys(PRESETS) as PresetId[]).map((p) => <button key={p} onClick={() => void save({ preset: p })}>{t(PRESET_TEXT[p].name)}</button>)}
       </div>
     </>
@@ -167,7 +167,7 @@ export function ModulesSetup({ say }: { say: Say }) {
         <h2>{t('Module selbst zusammenstellen')}</h2>
         <Hint>{t('Später jederzeit änderbar unter Verwaltung, Module.')}</Hint>
         {MODULES.map((m) => <Row key={m.id} id={m.id} checked={own[m.id]} onChange={(on) => setOwn({ ...own, [m.id]: on })} />)}
-        <div class="row">
+        <div class="actions">
           <button class="primary" onClick={() => void take({ modules: own, chosen: true })}>{t('Übernehmen')}</button>
           <button onClick={() => setOwn(null)}>{t('Zurück')}</button>
         </div>

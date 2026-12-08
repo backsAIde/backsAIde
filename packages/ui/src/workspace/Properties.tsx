@@ -1,5 +1,5 @@
 import type { PropertyType } from '@backsaide/core';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { displayValue, parseInput, readProps, validKey, writeProps, type Prop } from './props.js';
 import { t } from '../i18n.js';
 
@@ -18,17 +18,20 @@ const TYPES: { id: PropertyType; label: string }[] = [
 /** The graphical editor of a note's properties (front matter), like Obsidian's. Changes go into the text itself. */
 export function Properties({ text, readOnly, onChange, adding, onAdded }: { text: string; readOnly: boolean; onChange(text: string): void; adding?: boolean; onAdded?(): void }) {
   const { ok, props } = readProps(text);
-  const [open, setOpen] = useState(true);
+  // 9.0.0 (design check): on a phone the block starts folded, the note's text gets the room; adding opens it.
+  const [open, setOpen] = useState(() => typeof matchMedia !== 'function' || !matchMedia('(max-width: 480px)').matches);
   const [newKey, setNewKey] = useState('');
+  useEffect(() => { if (adding) setOpen(true); }, [adding]); // stays open after the new property is in
   if (!ok) return <div class="props err" role="note">{t('Die Eigenschaften dieser Notiz lassen sich nicht lesen. Bearbeite sie in der Quelltext-Ansicht.')}</div>;
   // Like Obsidian: no empty block; "Eigenschaft hinzufügen" in the note's menu opens it.
   if (props.length === 0 && (readOnly || !adding)) return null;
+  const shown = open || adding === true;
   const set = (next: Prop[]): void => onChange(writeProps(text, next));
   const update = (i: number, patch: Partial<Prop>): void => set(props.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   return (
     <section class="props" aria-label={t('Eigenschaften')}>
-      <button class="props-head link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} {t('Eigenschaften')}{props.length ? ` (${props.length})` : ''}</button>
-      {open && (
+      <button class="props-head link" aria-expanded={shown} onClick={() => setOpen(!shown)}>{shown ? '▾' : '▸'} {t('Eigenschaften')}{props.length ? ` (${props.length})` : ''}</button>
+      {shown && (
         <div class="props-body">
           {props.map((p, i) => (
             <div class="prop" key={`${p.key}-${i}`}>

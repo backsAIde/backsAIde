@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import { LICENSE_ID, sourceUrlFor } from '@backsaide/core';
-import { useConfirm } from '../common.js';
+import { FEEDBACK_URL, LICENSE_ID, SOURCE_URL, sourceUrlFor } from '@backsaide/core';
+import { Loading, useConfirm } from '../common.js';
 import { fmtDate, locale, t, tl } from '../i18n.js';
 import { ApiError, api, nativeBridge } from '../api.js';
 import { COUNTRIES, joinPhone, vatHint } from '../countries.js';
@@ -28,16 +28,31 @@ export function OpenSourceInfo() {
 }
 
 /** About backsAIde, the operator, the backup and the export (until 6.9 "Lizenz und Export"). */
-export function AboutView({ onHome }: { onHome(): void }) {
+export function AboutView({ onHome, onLegal }: { onHome(): void; onLegal?(d: LegalDoc): void }) {
   const [news, setNews] = useState(false);
   return (
     <section class="page">
       <LogoCard small onHome={onHome} />
       <h2>{branded(t('Über backsAIde und Export'))}</h2>
-      <p><Name /> {versionLabel(APP_VERSION, APP_EDITION)} ·<button class="link" onClick={() => setNews(true)}>{t('Was ist neu')}</button></p>
+      <p><Name /> {versionLabel(APP_VERSION, APP_EDITION)} · <button class="link" onClick={() => setNews(true)}>{t('Was ist neu')}</button></p>
+      {/* 9.0.0 (app audit P1.2): the legal texts at the top of this page, in the app as in the browser. */}
+      {onLegal && (
+        <p class="legal-links">
+          {(['impressum', 'datenschutz', 'bedingungen'] as const).map((d, i) => (
+            <span key={d}>{i > 0 && ' · '}<button class="link" onClick={() => onLegal(d)}>{t({ impressum: 'Impressum', datenschutz: 'Datenschutz', bedingungen: 'Lizenz' }[d])}</button></span>
+          ))}
+        </p>
+      )}
       {news && <AllNewsDialog onClose={() => setNews(false)} />}
       <OpenSourceInfo />
       <AusweisPanel />
+      <h3>{t('Bewerten und Rückmeldung')}</h3>
+      <p>{branded(t('Gefällt dir backsAIde? Vergib auf GitHub einen Stern oder schreib in den Diskussionen, was gut ist und was fehlt. Dafür brauchst du ein GitHub-Konto.'))}</p>
+      <div class="row">
+        <a class="btn" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">{t('Rückmeldung schreiben')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
+        <a class="btn" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{t('Stern vergeben')}<span class="sr-only"> ({t('neues Fenster')})</span></a>
+      </div>
+      <p class="muted">{branded(t('Die Knöpfe öffnen nur GitHub. backsAIde sendet dabei nichts; was du dort schreibst, ist öffentlich und gilt nach den Regeln von GitHub.'))}</p>
       <p class="muted">{branded(t('Nutzt du backsAIde im Verein oder in der Firma? Erzähl es uns gern:'))} <a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
       <p class="muted">{t('Sicherheitslücke gefunden? Bitte vertraulich an')} <a href={`mailto:${SECURITY_CONTACT}`}>{SECURITY_CONTACT}</a>{t(', nicht öffentlich. Keine Schlüssel oder Notizinhalte mitschicken.')}</p>
       <OperatorPanel />
@@ -55,6 +70,8 @@ export interface KeyRow {
   label: string;
   kind: 'app' | 'browser' | 'claude' | null;
   lastUsed: string | null;
+  /** 8.6.0: since when (ms) this own device confirms PC starts with its screen lock; missing when it does not. */
+  finger?: number;
 }
 
 export interface BackupOffer { count: number; bytes: number; days: number }
@@ -220,7 +237,7 @@ export function LegalText({ doc }: { doc: LegalDoc }) {
     });
   }, [doc]);
   if (err) return <p class="muted">{t('Der Text ist ohne Verbindung zum Server nicht erreichbar.')}</p>;
-  if (!text) return <p class="muted">{t('Lade …')}</p>;
+  if (!text) return <Loading />;
   return <>{text.paragraphs.map((p, i) => <p key={i} class="legal">{p}</p>)}</>;
 }
 

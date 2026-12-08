@@ -172,8 +172,11 @@ test('the Agenten-Cockpit in the worker model: starts Claude in a tab, the termi
   const opened = await page.evaluate(() => ((window as unknown as { __calls: { method: string; args: { program?: string; title?: string } }[] }).__calls).find((c) => c.method === 'terminal.open')?.args);
   assert.equal(opened?.program, 'claude');
   assert.equal(opened?.title, 'Claude 1');
-  await frame.waitForSelector('#quick-s .chip');
-  assert.match(await frame.locator('#quick-s').innerText(), /skill-a/);
+  // 9.0.0 (design audit P1.4): the skills are chips in the Skills box of the Kommandozentrale (the quick start is gone).
+  await frame.waitForSelector('#z-skills .chip', { state: 'attached' });
+  assert.match((await frame.locator('#z-skills').textContent()) ?? '', /skill-a/);
+  // 9.0.0 (design audit P2.1): with a running session the steering keys are enabled.
+  assert.equal(await frame.locator('button[data-id="kUp"]').isDisabled(), false);
   // A quick key writes its command into the active session.
   await frame.click('button[data-id="kModel"]');
   await page.waitForFunction(() => ((window as unknown as { __calls: { method: string; args: { data?: string } }[] }).__calls).some((c) => c.method === 'terminal.write' && c.args.data === '/model' + String.fromCharCode(13)));
@@ -231,5 +234,23 @@ test('8.4.0: a text area with data-submit="enter" sends on Enter, Shift+Enter is
   const seen = (await report()).seen as string[];
   const v = JSON.stringify('Zeile 1\nZeile 2');
   assert.deepEqual(seen.filter((s) => /^(enter|escape):/.test(s)), [`enter:msg:${v}`, `escape:msg:${v}`], seen.join(' | '));
+  await page.close();
+});
+
+test('8.8.0: the page tells the frame its visible height (--bsa-vh) and again when it changes; the worker never sees it', async () => {
+  const { page, frame, report } = await open(String.raw`(async () => {
+    await bsa.ready;
+    await bsa.storage.set('report', { ok: true });
+  })();`);
+  await report();
+  const vh = (): Promise<string> => frame.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bsa-vh').trim());
+  const h = await page.evaluate(() => Math.round(window.visualViewport?.height ?? window.innerHeight));
+  assert.equal(await vh(), `${h}px`);
+  await page.setViewportSize({ width: 800, height: 500 });
+  await frame.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--bsa-vh').trim() === '500px', undefined, { timeout: 5000 });
+  assert.equal(await vh(), '500px');
+  // Nothing about it reached the extension: no rpc mentions it.
+  const calls = await page.evaluate(() => JSON.stringify((window as unknown as { __calls: unknown[] }).__calls));
+  assert.ok(!calls.includes('viewport'), calls);
   await page.close();
 });

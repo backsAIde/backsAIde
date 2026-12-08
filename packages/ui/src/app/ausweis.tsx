@@ -50,7 +50,7 @@ export function AusweisPanel() {
       <p>{t('Ausweis:')} <code>{ausweisForPeople(fp)}</code>{' '}<CopyButton text={fp} what={t('Ausweis')} /></p>
       <p class="muted">{t('Für Claude: Lege ein Kontrollwort fest, das nur du kennst (kein Passwort von dir). Claude fragt den Server zu Beginn danach und vergleicht. Ein fremder Server kennt es nicht. Das Wort hilft Claude, einen fremden Server zu erkennen; es verhindert nichts, wenn Claude die Prüfung auslässt. Nur Claude-Verbindungen, die deinen ganzen persönlichen Tresor lesen dürfen, bekommen es.')}</p>
       {nativeBridge() ? <p class="muted">{t('Das Kontrollwort legst du im Browser fest.')}</p> : (
-        <div class="row">
+        <div class="inline-form">
           <input type="text" autocomplete="off" spellcheck={false} maxLength={60} placeholder={set ? t('Neues Kontrollwort') : t('Kontrollwort')} value={word} onInput={(e) => setWord((e.target as HTMLInputElement).value)} aria-label={t('Kontrollwort')} />
           <button class="primary" disabled={busy || word.trim().length < 6} onClick={() => void save(word.trim())}>{set ? t('Ändern') : t('Festlegen')}</button>
           {set && <button disabled={busy} onClick={() => void save(null)}>{t('Entfernen')}</button>}

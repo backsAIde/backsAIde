@@ -39,22 +39,23 @@ async function until(f: () => boolean | Promise<boolean>, what: string, tries = 
 }
 
 describe('block list on the computer', () => {
-  test('Bash is blocked unless allowed at pairing; only plain tool names', () => {
-    assert.deepEqual(DEFAULT_BLOCKED, ['Bash']);
-    assert.deepEqual(blockedTools(undefined, undefined), ['Bash']);
+  test('commands (Bash, PowerShell, Monitor) are blocked unless allowed at pairing; only plain tool names', () => {
+    assert.deepEqual(DEFAULT_BLOCKED, ['Bash', 'PowerShell', 'Monitor']);
+    assert.deepEqual(blockedTools(undefined, undefined), ['Bash', 'PowerShell', 'Monitor']);
     assert.deepEqual(blockedTools('Bash', undefined), []);
     assert.deepEqual(blockedTools('bash', 'WebFetch,Write'), ['WebFetch', 'Write']);
-    assert.deepEqual(blockedTools(undefined, 'Bash,Edit'), ['Bash', 'Edit']);
+    assert.deepEqual(blockedTools(undefined, 'Bash,Edit'), ['Bash', 'PowerShell', 'Monitor', 'Edit']);
     for (const bad of ['Bash(rm:*)', '--dangerously-skip-permissions', 'a b', '../x']) assert.throws(() => blockedTools(undefined, bad), bad);
   });
 
-  test('a pairing from before 8.2 (no list) blocks Bash; a damaged list keeps only plain names', async () => {
+  test('a pairing from before 8.2 (no list) blocks commands; a damaged list keeps only plain names', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'bsa-blocked-'));
     const base = { url: 'https://x.example', pin: null, ausweis: null, name: 'PC', device: 'd'.repeat(32), workdir: dir, max: 1, secrets: `plain:${Buffer.from(JSON.stringify({ token: 't', deviceSecret: null })).toString('base64')}` };
     await writeFile(join(dir, 'rechner.json'), JSON.stringify(base));
-    assert.deepEqual((await loadConfig(dir))?.cfg.blocked, ['Bash']);
+    assert.deepEqual((await loadConfig(dir))?.cfg.blocked, ['Bash', 'PowerShell', 'Monitor']);
     await writeFile(join(dir, 'rechner.json'), JSON.stringify({ ...base, blocked: ['Edit', '--x', 7] }));
-    assert.deepEqual((await loadConfig(dir))?.cfg.blocked, ['Edit']);
+    // 8.6.0 review: a damaged entry keeps commands blocked (fail closed); only plain names reach Claude's arguments
+    assert.deepEqual((await loadConfig(dir))?.cfg.blocked, ['Bash', 'PowerShell', 'Monitor', 'Edit']);
   });
 });
 
@@ -84,7 +85,7 @@ describe('fresh authenticator code before every session on the computer', () => 
     await pairRechner({ url: b.base, code: code.body.code as string, name: 'Anna-PC', workdir: join(dir, 'arbeit'), dir, max: 3 });
     const loaded = await loadConfig(dir);
     assert.ok(loaded);
-    assert.match(await readFile(join(dir, 'rechner.json'), 'utf8'), /"blocked":\s*\[\s*"Bash"\s*\]/);
+    assert.match(await readFile(join(dir, 'rechner.json'), 'utf8'), /"blocked":\s*\[\s*"Bash",\s*"PowerShell",\s*"Monitor"\s*\]/);
     agent = new RechnerAgent(loaded.cfg, loaded.secrets, dir, {
       spawn: (_cmd, args, o) => {
         const p = openPty(process.execPath, ['-e', FAKE, '--', ...args], { ...o, backend: 'pipe' });
@@ -123,8 +124,13 @@ describe('fresh authenticator code before every session on the computer', () => 
     await new Promise<void>((r) => ws.on('open', () => r()));
     ws.send(JSON.stringify({ session: ok.body.id }));
     await until(() => out.includes('PC-READY'), 'started on the computer');
-    assert.match(out, /--disallowedTools Bash/);
+    assert.match(out, /--disallowedTools Bash,PowerShell,Monitor/);
     ws.close();
+    // 8.6.0: the cockpit learns from the computer that commands are blocked there (to say so and where to change it).
+    const proj = await b.call(web, 'GET', `/v3/vaults/${vault}/ext/cockpit-test/projects`);
+    assert.equal(proj.status, 200, JSON.stringify(proj.body));
+    assert.equal(proj.body.place, 'pc');
+    assert.equal(proj.body.commands, 'blocked');
     // The same code does not open a second session.
     const again = await b.call(web, 'POST', path, { program: 'claude', code: fresh });
     assert.equal(again.status, 403);
@@ -142,5 +148,6 @@ describe('fresh authenticator code before every session on the computer', () => 
     await until(() => out.includes('PC-READY'), 'second session started');
     assert.doesNotMatch(out, /--disallowedTools/);
     ws.close();
+    assert.equal((await b.call(web, 'GET', `/v3/vaults/${vault}/ext/cockpit-test/projects`)).body.commands, 'allowed');
   });
 });

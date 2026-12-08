@@ -1,5 +1,5 @@
 import { esc } from '../_types/frame.js';
-import { ZENTRALE_HTML } from './zentrale.js';
+import { USAGE_NONE, ZENTRALE_HTML } from './zentrale.js';
 
 /**
  * The interface of the Agenten-Cockpit as HTML for the frame runtime (the page part runs in a Worker and only describes
@@ -43,10 +43,17 @@ export const NAV: Key[] = [
   { id: 'kYes', label: 'Ja', title: 'Taste y', send: 'y' },
   { id: 'kNo', label: 'Nein', title: 'Taste n', send: 'n' },
   { id: 'kEsc', label: 'Anhalten', title: 'Esc: laufende Antwort anhalten oder Menü schließen', send: '\x1b' },
+  // 8.8.0: Claude Code's full-screen view pages with these keys; a phone has none. 9.0.0 (app audit P2.12): "Seite",
+  // because on a phone "Bild" reads as a photo; the titles keep the PC's key name.
+  { id: 'kPgUp', label: 'Seite ↑', title: 'Bild hoch: im Gespräch zurückblättern', send: '\x1b[5~' },
+  { id: 'kPgDn', label: 'Seite ↓', title: 'Bild runter: im Gespräch vorblättern', send: '\x1b[6~' },
 ];
 
-/** Claude Code's own commands (checked at code.claude.com/docs/en/commands, 21.11.2026), grouped. */
-export const CMD_GROUPS = ['Sitzung', 'Konto', 'Erweitern'];
+/**
+ * Claude Code's own commands (checked at code.claude.com/docs/en/commands, 21.11.2026), grouped. 9.0.0 (design audit
+ * P1.3): the group "Konto" (/usage, /status, /permissions) is gone; the usage stands in the head line instead.
+ */
+export const CMD_GROUPS = ['Sitzung', 'Erweitern'];
 export const CMDS: Key[] = [
   { group: 'Sitzung', id: 'kModel', label: 'Modell', title: 'Modell wählen (/model)', send: '/model\r' },
   { group: 'Sitzung', id: 'kEffort', label: 'Denkstufe', title: 'Wie gründlich Claude nachdenkt (/effort)', send: '/effort\r' },
@@ -57,9 +64,6 @@ export const CMDS: Key[] = [
   { group: 'Sitzung', id: 'kRecap', label: 'Kurzfassung', title: 'Ein Satz, worum es in dieser Sitzung geht (/recap)', send: '/recap\r' },
   { group: 'Sitzung', id: 'kResume', label: 'Fortsetzen', title: 'Eine frühere Unterhaltung fortsetzen (/resume)', send: '/resume\r' },
   { group: 'Sitzung', id: 'kDiff', label: 'Änderungen', title: 'Was Claude an Dateien geändert hat (/diff)', send: '/diff\r' },
-  { group: 'Konto', id: 'kUsage', label: 'Verbrauch', title: 'Abo-Grenzen und Verbrauch (/usage)', send: '/usage\r' },
-  { group: 'Konto', id: 'kStatus', label: 'Status', title: 'Version, Modell, Konto (/status)', send: '/status\r' },
-  { group: 'Konto', id: 'kPerm', label: 'Rechte', title: 'Was Claude ohne Rückfrage darf (/permissions)', send: '/permissions\r' },
   { group: 'Erweitern', id: 'kPlugin', label: 'Plugins', title: 'Plugins und Marktplätze verwalten (/plugin)', send: '/plugin\r' },
   { group: 'Erweitern', id: 'kMcp', label: 'MCP', title: 'Angebundene MCP-Server (/mcp)', send: '/mcp\r' },
   { group: 'Erweitern', id: 'kSkills', label: 'Skills', title: 'Alle Skills, die Claude kennt (/skills)', send: '/skills\r' },
@@ -67,33 +71,60 @@ export const CMDS: Key[] = [
   { group: 'Erweitern', id: 'kHelp', label: 'Hilfe', title: 'Alle Befehle von Claude Code (/help)', send: '/help\r' },
 ];
 
-function keyButton(k: Key): string {
+function keyButton(k: Key, disabled = false): string {
   // 7.4.2 (UI review): a label with words stays the accessible name (voice control says what it sees), the title
   // explains; only a symbol (↑ ↓ ↵) gets the spoken name.
   const named = /\p{L}/u.test(k.label) ? '' : ` aria-label="${esc(k.title)}"`;
-  return `<button data-action="key" data-id="${esc(k.id)}" title="${esc(k.title)}"${named}>${esc(k.label)}</button>`;
+  // 9.0.0: the id lets the worker enable and disable a key (ui.set finds elements by id).
+  // 9.0.0 (design check): "Anhalten" stops Claude and must not look like "Ja"; it stands apart in the warning colour.
+  const cls = k.id === 'kEsc' ? ' class="stop"' : '';
+  return `<button id="${esc(k.id)}"${cls} data-action="key" data-id="${esc(k.id)}" title="${esc(k.title)}"${named}${disabled ? ' disabled' : ''}>${esc(k.label)}</button>`;
 }
+
+/** 9.0.0 (design audit P2.1): the steering keys only work in a running session; without one they are disabled. */
+export function keysLive(t: Pick<Tab, 'id' | 'state'> | undefined): boolean {
+  return !!t?.id && t.state === 'läuft';
+}
+
+/** 9.0.0 (design audit P3.2): the brand name with its coloured "AI", as in the app's header. */
+export const BRAND_HTML = '<span class="brand">backs<b class="ai">AI</b>de Agenten-Cockpit</span>';
 
 export const COCKPIT_HTML = [
   '<main class="cockpit">',
   // 7.7.0: the overview (Kommandozentrale) on top, the chats below it like a drawer (Vorbild Agentic OS, own code).
   ZENTRALE_HTML,
+  // 9.0.0 (design audit P2.2): one main button ("+ Claude"), the rest quiet; window, height and folding as small symbol
+  // buttons. P1.3: the subscription usage stays in sight next to the tabs (from Claude's status line).
   '<header class="top">',
+  BRAND_HTML,
   '<nav id="tabs" class="tabs" aria-label="Sitzungen"></nav>',
+  `<span id="usage" class="usage" role="status" title="Abo-Verbrauch laut Claudes Statuszeile (5 Stunden und Woche)">${USAGE_NONE}</span>`,
   '<div class="adds">',
-  '<button data-action="new-claude" title="Neuer Reiter mit Claude Code">+ Claude</button>',
+  '<button data-action="new-claude" class="primary" title="Neuer Reiter mit Claude Code">+ Claude</button>',
   '<button data-action="new-shell" title="Neuer Reiter mit einer Befehlszeile auf dem Server">+ Terminal</button>',
-  '<button data-action="popout" title="Das Cockpit in einem eigenen Fenster öffnen, zum Beispiel für einen zweiten Bildschirm">Eigenes Fenster</button>',
-  '<button id="drawer-size" data-action="drawer-size" class="small" title="Höhe des Chat-Bereichs ändern (Klein, Mittel, Groß, Ganz)">Höhe: Ganz</button>',
-  '<button id="drawer-toggle" data-action="drawer-toggle" class="small" title="Chat-Bereich ein- oder ausklappen; die Sitzungen laufen weiter">Chats einklappen</button>',
+  '<button id="popout" data-action="popout" class="icon" title="Das Cockpit in einem eigenen Fenster öffnen, zum Beispiel für einen zweiten Bildschirm" aria-label="Eigenes Fenster"><span class="ci i-window" aria-hidden="true"></span></button>',
+  // The height step is part of the name (hidden text "Höhe: " plus the visible step), so the name says what is set.
+  '<button id="drawer-size" data-action="drawer-size" class="icon small" title="Höhe des Chat-Bereichs ändern (Klein, Mittel, Groß, Ganz)"><span class="ci i-height" aria-hidden="true"></span><span class="sr-only">Höhe: </span><span id="drawer-size-v">Ganz</span></button>',
+  '<button id="drawer-toggle" data-action="drawer-toggle" class="icon small" title="Chat-Bereich ein- oder ausklappen; die Sitzungen laufen weiter"><span id="dt-up" class="ci i-up" aria-hidden="true"></span><span id="dt-down" class="ci i-down" aria-hidden="true"></span><span id="dt-in" class="sr-only">Chats einklappen</span><span id="dt-out"></span></button>',
   // 8.4.0: the switch "Oberfläche" between the cockpit and the J/A surfaces (drawn here only on the classic surface).
   '<span id="surface-slot" class="surface-slot"></span>',
   '</div>',
   '</header>',
+  // 9.0.0 (design audit P2.3): the actions of the active tab, opened with its "…" button (the frame knows no context
+  // menu); the question row for a name or a folder sits right below.
+  '<div id="tabmenu" class="tabmenu" role="group" aria-label="Aktiver Reiter"><span class="lbl">Aktiver Reiter</span>',
+  '<button data-action="rename" title="Dem aktiven Reiter einen eigenen Namen geben">Umbenennen</button>',
+  '<button data-action="folder" title="Claude im aktiven Reiter in einem Projektordner unter ~/arbeit arbeiten lassen (wird angelegt)">Arbeitsordner</button>',
+  '<button id="app-toggle" data-action="app-toggle" title="Neue Claude-Reiter auch in der Claude-App und auf claude.ai zeigen (Fernsteuerung) oder nicht">Claude-App: aus</button>',
+  '<button data-action="tabmenu-close" class="small" title="Menü des Reiters schließen">Schließen</button>',
+  '</div>',
+  // 7.4.4 (UI review): the field has a name and no autofill or spell marks (folder and tab names); Enter takes it like
+  // "Übernehmen", Escape cancels (the frame runtime reports both as `enter` / `escape`).
+  '<div id="ask" class="ask"><label id="ask-lbl" for="ask-in"></label><input id="ask-in" name="ask-in" data-action="form" type="text" maxlength="60" autocomplete="off" spellcheck="false"><button data-action="ask-ok" class="primary">Übernehmen</button><button data-action="ask-cancel">Abbrechen</button></div>',
   '<div id="dsz" class="dsz"></div>',
   '<div id="drawer" class="drawer">',
   '<section class="keys" aria-label="Steuern">',
-  ...NAV.map((k) => keyButton(k)),
+  ...NAV.map((k) => keyButton(k, true)),
   '<button id="take" data-action="take" title="Diese Sitzung wieder in dieses Fenster holen">Hierher holen</button>',
   '<span id="state" class="state" role="status"></span>',
   '</section>',
@@ -104,26 +135,17 @@ export const COCKPIT_HTML = [
   '</div>',
   '<details id="d-cmds" class="cmds" open>',
   '<summary>Befehle für Claude</summary>',
-  ...CMD_GROUPS.map((g) => `<div class="row"><span class="lbl">${esc(g)}</span><div class="chips">${CMDS.filter((c) => c.group === g).map((c) => keyButton(c)).join('')}</div></div>`),
-  '<div class="row"><span class="lbl">Reiter</span><div class="chips">',
-  '<button data-action="rename" title="Dem aktiven Reiter einen eigenen Namen geben">Umbenennen</button>',
-  '<button id="app-toggle" data-action="app-toggle" title="Neue Claude-Reiter auch in der Claude-App und auf claude.ai zeigen (Fernsteuerung) oder nicht">Claude-App: aus</button>',
-  '<button data-action="folder" title="Claude im aktiven Reiter in einem Projektordner unter ~/arbeit arbeiten lassen (wird angelegt)">Arbeitsordner</button>',
+  // 9.0.0: the order Sitzung, Einfügen, Erweitern.
+  `<div class="row"><span class="lbl">Sitzung</span><div class="chips">${CMDS.filter((c) => c.group === 'Sitzung').map((c) => keyButton(c)).join('')}</div></div>`,
+  // 9.0.0 (design audit P2.3): what goes into Claude's input, a group of its own.
+  '<div class="row"><span class="lbl">Einfügen</span><div class="chips">',
   '<button data-action="note" title="Den Pfad der gerade offenen Notiz ins Terminal schreiben">Aktive Notiz einfügen</button>',
   '<button data-action="vorgang" title="Claude bitten, deinen neuesten Vorgang zu lesen und dort weiterzumachen (wird nur eingetragen, du schickst es selbst ab)">Letzten Vorgang laden</button>',
   '</div></div>',
+  `<div class="row"><span class="lbl">Erweitern</span><div class="chips">${CMDS.filter((c) => c.group === 'Erweitern').map((c) => keyButton(c)).join('')}</div></div>`,
   '<p class="muted">Kopieren: Text im Terminal mit der Maus markieren, dann Strg+C. Ohne Markierung unterbricht Strg+C wie gewohnt. Einfügen: Strg+V.</p>',
   '<p class="muted">Bilder (PNG, JPEG, GIF, WebP, bis 10 MB) ins Terminal ziehen oder mit Strg+V einfügen: Sie landen in ~/arbeit/bilder, der Pfad steht dann in der Eingabe.</p>',
-  // 7.4.4 (UI review): the field has a name and no autofill or spell marks (folder and tab names); Enter takes it like
-  // "Übernehmen", Escape cancels (the frame runtime reports both as `enter` / `escape`).
-  '<div id="ask" class="ask"><label id="ask-lbl" for="ask-in"></label><input id="ask-in" name="ask-in" data-action="form" type="text" maxlength="60" autocomplete="off" spellcheck="false"><button data-action="ask-ok">Übernehmen</button><button data-action="ask-cancel">Abbrechen</button></div>',
   '</details>',
-  '<section class="launch" aria-label="Schnellstart">',
-  '<div class="row"><span class="lbl">Befehle</span><div id="quick-c" class="chips"></div></div>',
-  '<div class="row"><span class="lbl">Skills</span><div id="quick-s" class="chips"></div></div>',
-  '<div class="row"><span class="lbl">Agenten</span><div id="quick-a" class="chips"></div></div>',
-  '<div class="row"><span class="lbl"></span><div class="chips"><button data-action="refresh" class="small">Listen neu laden</button><button data-action="skills-install" class="small" title="Fertige Skills für die Arbeit mit deinen Notizen in deinen Skills-Ordner legen (vorhandene bleiben unverändert)">Skill-Paket einrichten</button></div></div>',
-  '</section>',
   '<details id="d-brief" class="brief" open>',
   '<summary>Briefing heute</summary>',
   '<div id="brief-text" class="brieftext"></div>',
@@ -218,7 +240,9 @@ export function tabsHtml(tabs: Tab[], active: string | null, armed: string | nul
       const on = t.key === active ? ' on' : '';
       const dot = t.state === 'läuft' ? 'live' : t.state === 'verbinde' ? 'wait' : 'off';
       // 7.4.2 (UI review): the active session and its state also for screen readers, not only by class and dot colour.
-      return `<span class="tab${on}"><button class="tabbtn ${dot}" data-action="tab" data-id="${esc(t.key)}" title="${esc(stateText(t.state))}"${on ? ' aria-current="true"' : ''}>${esc(t.title)}<span class="sr-only">, ${esc(stateText(t.state))}</span></button><button id="x-${esc(t.key)}" class="x" data-action="close" data-id="${esc(t.key)}" title="Sitzung beenden" aria-label="${esc(t.title)} beenden">${t.key === armed ? CLOSE_ASK : '×'}</button></span>`;
+      // 9.0.0 (design audit P2.3): the active tab has a "…" button for its own actions (rename, folder, Claude app).
+      const more = on ? `<button class="tmore" data-action="tabmenu" data-id="${esc(t.key)}" title="Aktionen dieses Reiters: umbenennen, Arbeitsordner, Claude-App" aria-label="Aktionen für ${esc(t.title)}"><span class="ci i-more" aria-hidden="true"></span></button>` : '';
+      return `<span class="tab${on}"><button class="tabbtn ${dot}" data-action="tab" data-id="${esc(t.key)}" title="${esc(stateText(t.state))}"${on ? ' aria-current="true"' : ''}>${esc(t.title)}<span class="sr-only">, ${esc(stateText(t.state))}</span></button>${more}<button id="x-${esc(t.key)}" class="x" data-action="close" data-id="${esc(t.key)}" title="Sitzung beenden" aria-label="${esc(t.title)} beenden">${t.key === armed ? CLOSE_ASK : '×'}</button></span>`;
     })
     .join('');
 }
@@ -231,16 +255,26 @@ export function termsHtml(tabs: Tab[]): string {
   return tabs.map((t) => `<section id="term-${esc(t.key)}" class="term" data-terminal="${esc(t.key)}" aria-label="${esc(/^Terminal\b/.test(t.title) ? t.title : `Terminal ${t.title}`)}"></section>`).join('');
 }
 
-/** One row of quick-start chips: commands and skills write `/name` into the active terminal, agents open a new tab. */
+/**
+ * Chips of the person's own commands, skills or agents: commands and skills write `/name` into the active terminal,
+ * agents open a new tab. 9.0.0 (design audit P1.4): an empty list draws nothing (the counts above already say 0).
+ */
 export function chipsHtml(kind: 'c' | 's' | 'a', names: string[] | null, error = ''): string {
   if (names === null) return `<span class="muted">nicht verfügbar: ${esc(error)}</span>`;
-  if (names.length === 0) {
-    const empty = kind === 'c' ? 'keine eigenen Befehle' : kind === 's' ? 'keine eigenen Skills' : 'keine eigenen Agenten';
-    return `<span class="muted">${empty}</span>`;
-  }
+  if (names.length === 0) return '';
   const action = kind === 'a' ? 'agent' : 'quick';
   const tip = kind === 'a' ? 'Neuer Reiter: Claude mit diesem Agenten' : 'In das aktive Terminal schreiben';
   return names.map((n, i) => `<button class="chip" data-action="${action}" data-id="${kind}${i}" title="${esc(tip)}">${kind === 'a' ? '' : '/'}${esc(n)}</button>`).join('');
+}
+
+/**
+ * 9.0.0 (design audit P1.4): own commands and agents in the Skills box of the Kommandozentrale (the skills themselves
+ * are the matrix above them), one row each and only when there are any; a reading error is said once.
+ */
+export function ownHtml(commands: string[], agents: string[], error = ''): string {
+  if (error) return `<p class="muted">${esc(error)}</p>`;
+  const row = (label: string, html: string): string => (html ? `<div class="row"><span class="lbl">${label}</span><div class="chips">${html}</div></div>` : '');
+  return row('Befehle', chipsHtml('c', commands)) + row('Agenten', chipsHtml('a', agents));
 }
 
 /** Names from a folder listing: commands and agents are `name.md`, skills are folders. Hidden and odd entries go. */
@@ -286,11 +320,12 @@ export function imageRef(path: string, claude: boolean): string | null {
 export const THEMES: Record<string, Record<string, string>> = {
   // 7.4: the violet dark of the app (was brown); the ANSI colours stay as they are, so errors and success stay apart.
   // 7.4.2: the background is the page colour of the app, so the terminal is not a violet stripe of its own.
-  Dunkel: { background: '#121113', foreground: '#e2ddfe', cursor: '#a594f9', selectionBackground: '#3d3470' },
+  // 9.0.0: the page colours of "Papier mit Lila" (dark: --bg, the same as the terminal box --term; light: --surface).
+  Dunkel: { background: '#111014', foreground: '#e2ddfe', cursor: '#a594f9', selectionBackground: '#3d3470' },
   Hell: {
-    background: '#fdfcfd', foreground: '#211f26', cursor: '#6e56cf', selectionBackground: '#e4defc',
-    black: '#211f26', red: '#b3261e', green: '#2e7d32', yellow: '#8a6d00', blue: '#1f5fa8', magenta: '#7b3fa0', cyan: '#00796b', white: '#65636d',
-    brightBlack: '#65636d', brightRed: '#c62828', brightGreen: '#388e3c', brightYellow: '#9e7c00', brightBlue: '#2a6fc0', brightMagenta: '#8e4bb5', brightCyan: '#00897b', brightWhite: '#211f26',
+    background: '#fffcf0', foreground: '#1c1b1a', cursor: '#5746af', selectionBackground: '#ece8f6',
+    black: '#1c1b1a', red: '#b3261e', green: '#2e7d32', yellow: '#8a6d00', blue: '#1f5fa8', magenta: '#7b3fa0', cyan: '#00796b', white: '#65636d',
+    brightBlack: '#65636d', brightRed: '#c62828', brightGreen: '#388e3c', brightYellow: '#9e7c00', brightBlue: '#2a6fc0', brightMagenta: '#8e4bb5', brightCyan: '#00897b', brightWhite: '#1c1b1a',
   },
   Kontrast: { background: '#000000', foreground: '#ffffff', cursor: '#ffff00', selectionBackground: '#444444' },
   Nacht: { background: '#1e1e2e', foreground: '#cdd6f4', cursor: '#f5e0dc', selectionBackground: '#45475a', blue: '#89b4fa', green: '#a6e3a1', red: '#f38ba8', yellow: '#f9e2af' },
@@ -336,6 +371,8 @@ export function errorText(code: string): string {
   // 8.4.1: the fresh authenticator code a session on the PC needs (security review 8.2, D3).
   if (c.includes('code_invalid')) return 'Der Code aus der Authenticator-App wurde nicht angenommen: falsch, abgelaufen oder in diesen 30 Sekunden schon einmal benutzt (jeder Code gilt nur einmal, auch für zwei Chats). Warte auf den nächsten Code und starte dann neu.';
   if (c.includes('too_many_attempts')) return 'Zu viele falsche Codes. Bitte eine Minute warten, dann mit dem nächsten Code aus der Authenticator-App neu starten.';
+  // 8.6.0: the phone's screen lock instead of the code (Android app).
+  if (c.includes('finger_invalid')) return 'Die Bestätigung mit der Displaysperre des Handys wurde nicht angenommen (abgelaufen oder schon benutzt). Starte neu; notfalls fragt backsAIde wieder nach dem Code aus der Authenticator-App.';
   if (c.includes('code_required')) return 'Ohne Code aus der Authenticator-App startet Claude auf deinem PC nicht. Beim Neustart wird wieder danach gefragt.';
   if (c.includes('denied')) return 'Keine Freigabe: der Server-Admin muss das Agenten-Cockpit für dich freigeben.';
   return `Nicht möglich (${c.slice(0, 80)}).`;

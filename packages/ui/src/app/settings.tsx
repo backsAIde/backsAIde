@@ -34,9 +34,9 @@ export function ImportPanel(props: { say(t: string): void; vaultId?: string | nu
     <>
       <h3>{t('Notizen importieren')}</h3>
       <Hint more={t('Möglich sind Obsidian, Logseq, Joplin, Evernote, Notion, Google Keep, Roam, Simplenote, Standard Notes, Bear (Markdown/TextBundle) und Markdown- oder HTML-Dateien. Wähle die Exportdatei (ZIP, ENEX, JEX, JSON, HTML, MD) oder einen als ZIP gepackten Ordner, bis 300 MB. Bilder, PDF und andere Dateien werden als Anhänge mitgenommen. Vorhandene Notizen werden nie überschrieben.')}>{t('Zuerst bekommst du einen Bericht (Trockenlauf), erst danach wird geschrieben.')}</Hint>
-      <div class="row"><input type="file" aria-label={t('Exportdatei zum Importieren wählen')} accept=".zip,.enex,.jex,.json,.html,.htm,.md,.markdown,.txt,.textpack,.bear2bk" onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; setFile(f && f.size > MAX ? null : f); setRes(null); if (f && f.size > MAX) props.say(t('Die Datei ist größer als 300 MB.')); }} /></div>
+      <div class="actions"><input type="file" aria-label={t('Exportdatei zum Importieren wählen')} accept=".zip,.enex,.jex,.json,.html,.htm,.md,.markdown,.txt,.textpack,.bear2bk" onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; setFile(f && f.size > MAX ? null : f); setRes(null); if (f && f.size > MAX) props.say(t('Die Datei ist größer als 300 MB.')); }} /></div>
       <label class="check"><input type="checkbox" checked={dates} onChange={(e) => setDates(e.currentTarget.checked)} /> {t('Änderungsdatum der Quelle in die Notiz schreiben')}</label>
-      <div class="row"><button disabled={!file || busy} onClick={() => void run(true)}>{busy ? t('Prüfe …') : t('Prüfen (Trockenlauf)')}</button></div>
+      <div class="actions"><button disabled={!file || busy} onClick={() => void run(true)}>{busy ? t('Prüfe …') : t('Prüfen (Trockenlauf)')}</button></div>
       {res?.error && <p class="err" role="alert">{res.error}</p>}
       {res && res.report !== '' && <pre class="card" style="white-space:pre-wrap;max-height:18em;overflow:auto">{res.report}</pre>}
       {res?.dry && res.clashes && res.clashes.existing.length + res.clashes.trash.length > 0 && (
@@ -45,7 +45,7 @@ export function ImportPanel(props: { say(t: string): void; vaultId?: string | nu
           {res.clashes.trash.length > 0 && <p>{branded(t('{n} Notizen liegen gelöscht im Papierkorb. Damit du sie wiederherstellen kannst, überschreibt backsAIde sie nicht, die importierte Fassung bekommt den Zusatz „(Import)“: {list}', { n: res.clashes.trash.length, list: res.clashes.trash.slice(0, 5).join(', ') + (res.clashes.trash.length > 5 ? ' …' : '') }))}</p>}
         </div>
       )}
-      {res?.dry && res.ok && res.notes + res.attachments > 0 && <div class="row"><button disabled={busy} onClick={async () => { if (await ask({ text: t('{n} Notizen und {a} Anhänge jetzt importieren?', { n: res.notes, a: res.attachments }), okText: t('Importieren') })) void run(false); }}>{t('Jetzt importieren')}</button></div>}
+      {res?.dry && res.ok && res.notes + res.attachments > 0 && <div class="actions"><button disabled={busy} onClick={async () => { if (await ask({ text: t('{n} Notizen und {a} Anhänge jetzt importieren?', { n: res.notes, a: res.attachments }), okText: t('Importieren') })) void run(false); }}>{t('Jetzt importieren')}</button></div>}
       {res && !res.dry && res.summary && <p class={res.ok ? 'muted' : 'err'} role="status">{t('Geschrieben: {w} Notizen, {s} schon gleich vorhanden, {r} unter neuem Namen „(Import)“, Anhänge neu {a}.', { w: res.summary.written, s: res.summary.same, r: res.summary.renamed.length, a: res.summary.attachmentsSent })} {res.summary.failed.length > 0 ? t('FEHLER bei {n} Notizen: {list}', { n: res.summary.failed.length, list: res.summary.failed.slice(0, 5).join('; ') }) : t('Gegenprobe bestanden: alles stimmt mit der Umwandlung überein.')}</p>}
       {askEl}
     </>
@@ -63,7 +63,7 @@ export function UpdatePanel(props: { say(t: string): void }) {
     <>
       <h3>{t('Programm-Update')}</h3>
       <Hint more={t('Beim Suchen fragt der Server bei GitHub nach der neuesten Version; GitHub sieht dabei die Adresse deines Servers. Installiert wird nur eine Datei mit gültiger Signatur der Entwickler der Software. Deine Notizen bleiben unberührt. Das Suchen lässt sich beim Betreiber des Servers abschalten.')}>{t('Installiert wird nur nach deiner Bestätigung.')}</Hint>
-      <div class="row"><button disabled={busy} onClick={async () => { setBusy(true); try { setSt(await api<St>('GET', '/v2/update')); } catch { props.say(t('Update-Abfrage nicht möglich.')); } setBusy(false); }}>{busy ? t('Suche …') : t('Nach Update suchen')}</button></div>
+      <div class="actions"><button disabled={busy} onClick={async () => { setBusy(true); try { setSt(await api<St>('GET', '/v2/update')); } catch { props.say(t('Update-Abfrage nicht möglich.')); } setBusy(false); }}>{busy ? t('Suche …') : t('Nach Update suchen')}</button></div>
       {st && !st.enabled && <p class="muted">{t('Die Update-Funktion ist auf diesem Server abgeschaltet.')}</p>}
       {st?.enabled && st.error && <p class="err" role="alert">{t('Suche fehlgeschlagen: {e}', { e: st.error })}</p>}
       {st?.enabled && !st.error && !st.available && <p class="muted">{t('Version {v} ist aktuell.', { v: versionLabel(st.current, st.edition) })}</p>}
@@ -122,7 +122,7 @@ function AutoUpdatePanel(props: { say(t: string): void }) {
       {st.possible && !st.an && (
         <>
           <label class="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.currentTarget.checked)} /> {t('Ich bin einverstanden, dass dieser Server einmal am Tag bei GitHub (USA) nach Updates fragt und signierte Updates nachts selbst installiert. GitHub sieht dabei die Adresse des Servers. Ich kann das jederzeit mit „Ausschalten“ widerrufen. Vor jeder Installation sichert der Server die Daten; ein Update kann trotz aller Prüfungen Fehler haben.')}</label>
-          <div class="row"><button class="primary" disabled={busy || !ok} onClick={() => void save(true)}>{t('Einschalten')}</button></div>
+          <div class="actions"><button class="primary" disabled={busy || !ok} onClick={() => void save(true)}>{t('Einschalten')}</button></div>
         </>
       )}
     </>

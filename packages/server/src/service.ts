@@ -8,6 +8,7 @@ import { CryptoError } from './crypto/envelope.js';
 import { newKeyToken, userKeyMark, type Clock, type Keystore } from './crypto/keystore.js';
 import { rekeyDataDir } from './crypto/rotate-master.js';
 import { MfaStore } from './mfa.js';
+import { FingerChallenges, parseFingerKey, verifyFinger, type FingerPurpose } from './finger.js';
 import { DeviceRegistry, WEB_USER, deviceIdFor, webUserDevice } from './devices/registry.js';
 import { OperatorStore, type OperatorPublic } from './operator.js';
 import { AusweisStore, KONTROLLWORT_KEY, isKontrollwort } from './ausweis.js';
@@ -24,6 +25,8 @@ import { detectLayout, ownerDirectory, runMigration, writeLayout } from './app/m
 import { Keyrings } from './app/keyrings.js';
 import { NoteService, type WriteMode } from './app/notes.js';
 import { DeviceLimitError, MAX_DEVICES_PER_MEMBER, UserService } from './app/users.js';
+import { ratingText } from './bewertung.js';
+import { hintsText } from './hinweise.js';
 import { VaultService, type Principal } from './app/vaults.js';
 import { Directory, type Device, type ServerRole } from './users/directory.js';
 import { CollabService, type CollabOptions } from './collab/service.js';
@@ -141,6 +144,8 @@ export class Service {
   readonly weckposten: Weckposten;
   /** Second factor of the owner (first admin); further users have their own (`users.mfaFor`). */
   readonly mfa: MfaStore;
+  /** 8.6.0: open screen-lock challenges (memory only). */
+  readonly fingerChallenges: FingerChallenges;
   publicServerId: string | null = null;
   /** Why the move from 5.x cannot go on (the server then stays locked); null when all is well. */
   migrationBlocked: string | null = null;
@@ -166,6 +171,7 @@ export class Service {
     this.links = new LinkStore(opts.dataDir);
     this.weckposten = new Weckposten(opts.dataDir);
     this.mfa = new MfaStore(opts.dataDir, opts.mfaNow);
+    this.fingerChallenges = new FingerChallenges(opts.mfaNow);
     this.keys.hooks = {
       attach: (k, next) => this.attach(k, next ?? null),
       mayUnlock: (id, k) => this.mayUnlock(id, k),
@@ -956,6 +962,8 @@ export class Service {
    * the server does not record who wrote which line).
    */
   async personalData(userId: string, forAdmin = false): Promise<Record<string, unknown>> {
+    // Legal check 9.0.0: expired hint entries go before the information is made (nothing stored is left out of it).
+    await this.users.pruneHints(userId);
     const u = this.users.user(userId);
     if (!u) throw new CryptoError('no such user');
     const devices = this.users.devicesOf(userId);
@@ -980,6 +988,10 @@ export class Service {
       abmeldung: { automatisch: u.autoAbmeldung !== false, laengereZeit: u.langeAbmeldung ?? 'aus' },
       // 8.3.0: whether the owner opened the home network for the person's cockpit sessions.
       heimnetz: u.heimnetz === true,
+      // 8.8.0: the rating prompt (the person's own choice).
+      bewertung: ratingText(u.bewertung),
+      // 9.0.0: hints the person dismissed ("Später") and until when.
+      ausgeblendeteHinweise: hintsText(u.hinweise, Date.now()),
       // 8.0.0 (review M2): the person's module switches and further MCP servers (names and addresses, never the keys).
       module: { ausgeschaltet: Object.entries(u.modules ?? {}).filter(([, on]) => on === false).map(([id]) => id) },
       weitereMcpServer: (u.mcpServers ?? []).map((s) => ({ name: s.name, adresse: s.url, mitSchluessel: s.token !== undefined })),
@@ -1122,19 +1134,138 @@ export class Service {
     return 'bad';
   }
 
+  /** Does a step that needs a fresh code ask for one at all (factor on, not the reserve key)? No side effects. */
+  async mfaRequired(session: Session): Promise<boolean> {
+    return !session.reserve && (await this.mfaOf(session)).enabled;
+  }
+
   /**
    * 8.2.1 (audit A1): a fresh code for a step that gives lasting access past the factor. Only the six-digit code of the
    * authenticator app counts (no backup code: a backup code is the way back, not a proof of the app at hand); a malformed
    * code counts as a wrong try. Without the factor (or with the reserve key, which switched it off) nothing is asked.
    */
   async mfaFresh(session: Session, code: string | undefined): Promise<'ok' | 'missing' | 'bad' | 'rate-limited'> {
-    if (session.reserve) return 'ok';
-    if (!(await this.mfaOf(session)).enabled) return 'ok';
+    if (!(await this.mfaRequired(session))) return 'ok';
     const clean = (code ?? '').replace(/\s/g, '');
     if (!clean) return 'missing';
     if (/^\d{6}$/.test(clean)) return this.mfaCheck(clean, session.userId);
     const key = this.throttleKey(session.userId);
     if (this.throttle.check(key).blocked) return 'rate-limited';
+    await this.throttle.fail(key);
+    return 'bad';
+  }
+
+  // ---- 8.6.0: the phone's screen lock instead of the authenticator code (finger.ts) ----
+
+  /**
+   * The approved app device a screen-lock step may use, or null. Only an app (bearer key with its device secret, which
+   * the sign-in middleware already checked while the factor is on), only with the factor on, and only the one device
+   * bound to this access key: a browser, a Claude key or a reserve key never gets here.
+   */
+  private async fingerDevice(session: Session, kind: ClientKind, device: string | undefined): Promise<{ mfa: MfaStore; device: string } | null> {
+    if (kind !== 'app' || session.reserve || !device || !/^[0-9a-f]{32}$/.test(device)) return null;
+    if (this.keyKind(session) !== 'person') return null;
+    if (this.devices.deviceOf(session.tokenId) !== device) return null;
+    const mfa = await this.mfaOf(session);
+    if (!mfa.enabled || !(mfa.bound(device))) return null;
+    return { mfa, device };
+  }
+
+  /**
+   * What the app may do: `available` (factor on, approved app device) and `enrolled` (a key is stored for it and younger
+   * than 90 days; `since` its time). An expired key reads as not enrolled: the app sets it up again with one code.
+   */
+  async fingerStatus(session: Session, kind: ClientKind, device: string | undefined): Promise<{ available: boolean; enrolled: boolean; since?: number }> {
+    const d = await this.fingerDevice(session, kind, device);
+    const since = d ? d.mfa.fingerSince(d.device) : null;
+    return { available: d !== null, enrolled: since !== null, ...(since !== null ? { since } : {}) };
+  }
+
+  /**
+   * Security review 8.6.0: every setup and removal of a screen-lock key is written as a Vorgang of the person, so a
+   * setup the person did not make shows up. Never stops the action itself (a locked or full store only loses the note).
+   */
+  private async fingerNote(userId: string, keyId: string, text: string): Promise<void> {
+    const label = this.tokens().find((t) => t.id === keyId)?.label ?? keyId;
+    const zeit = new Date().toISOString();
+    await this.vorgaenge.report(userId, { quelle: 'andere', titel: 'Sicherheit: Displaysperre am Handy', eintraege: [{ zeit, wer: 'werkzeug', text: `${text} Gerät: „${label}“.` }], herkunft: 'browser' }).catch(() => undefined);
+  }
+
+  /** For the device list in the browser: since when the device behind this access key has a screen-lock key, or null. */
+  async fingerSinceOfKey(keyId: string): Promise<number | null> {
+    const k = this.fingerOfKey(keyId);
+    if (!k) return null;
+    const mfa = await this.users.mfaFor(k.userId);
+    return mfa.enabled ? mfa.fingerSince(k.device) : null;
+  }
+
+  /** The person and app device behind an access key, or null. */
+  private fingerOfKey(keyId: string): { userId: string; device: string } | null {
+    const u = this.users.device(keyId);
+    const device = this.devices.deviceOf(keyId);
+    return u && device ? { userId: u.userId, device } : null;
+  }
+
+  /** Drops a device's screen-lock key and its open challenges, notes a removal; true when there was a key. */
+  private async dropFinger(mfa: MfaStore, userId: string, keyId: string, device: string, text: string): Promise<boolean> {
+    const had = mfa.fingerSince(device) !== null;
+    this.fingerChallenges.dropDevice(device);
+    await mfa.dropFingerKey(device);
+    if (had) await this.fingerNote(userId, keyId, text);
+    return had;
+  }
+
+  /**
+   * Removes the screen-lock key of the person's device behind `keyId` (from the browser's device list). No code: it only
+   * takes a way away; the device itself stays signed in and falls back to the authenticator code.
+   */
+  async fingerRemoveByKey(userId: string, keyId: string): Promise<boolean> {
+    const k = this.fingerOfKey(keyId);
+    if (!k || k.userId !== userId) return false;
+    return this.dropFinger(await this.users.mfaFor(userId), userId, keyId, k.device, 'Die Displaysperre wurde im Browser entfernt.');
+  }
+
+  /** Stores the device's screen-lock key (the route asked for a fresh authenticator code first). */
+  async fingerEnrol(session: Session, kind: ClientKind, device: string | undefined, publicKey: unknown): Promise<'ok' | 'unavailable' | 'bad_key'> {
+    const d = await this.fingerDevice(session, kind, device);
+    if (!d) return 'unavailable';
+    const spki = parseFingerKey(publicKey);
+    if (spki === null) return 'bad_key';
+    this.fingerChallenges.dropDevice(d.device);
+    if (!(await d.mfa.setFingerKey(d.device, spki))) return 'unavailable';
+    await this.fingerNote(session.userId, session.tokenId, 'Die Displaysperre wurde für Starts am PC eingerichtet. Warst du das nicht, entferne sie unter Schlüssel › Geräte und sperre das Gerät.');
+    return 'ok';
+  }
+
+  /** Removes the device's screen-lock key (no code needed: it only takes a way away). */
+  async fingerRemove(session: Session, kind: ClientKind, device: string | undefined): Promise<boolean> {
+    const d = await this.fingerDevice(session, kind, device);
+    if (!d) return false;
+    await this.dropFinger(d.mfa, session.userId, session.tokenId, d.device, 'Die Displaysperre wurde in der App entfernt.');
+    return true;
+  }
+
+  /** A fresh single-use challenge for a device with a key, or null. */
+  async fingerChallenge(session: Session, kind: ClientKind, device: string | undefined, purpose: FingerPurpose): Promise<string | null> {
+    const d = await this.fingerDevice(session, kind, device);
+    if (!d || d.mfa.fingerKey(d.device) === null) return null;
+    return this.fingerChallenges.issue(session.userId, session.tokenId, d.device, purpose);
+  }
+
+  /**
+   * Counts like a fresh authenticator code for `purpose` (only `rechnerStepUp` asks). Every failure (unknown, spent or
+   * expired challenge, wrong signature, no key) counts as a wrong code of the person, in the same throttle as `mfaCheck`.
+   */
+  async fingerFresh(session: Session, kind: ClientKind, device: string | undefined, challenge: unknown, signature: unknown, purpose: FingerPurpose): Promise<'ok' | 'bad' | 'rate-limited'> {
+    const key = this.throttleKey(session.userId);
+    if (this.throttle.check(key).blocked) return 'rate-limited';
+    const d = await this.fingerDevice(session, kind, device);
+    const spki = d ? d.mfa.fingerKey(d.device) : null;
+    const taken = d !== null && this.fingerChallenges.take(challenge, session.userId, session.tokenId, d.device, purpose);
+    if (taken && spki !== null && typeof challenge === 'string' && verifyFinger(spki, challenge, signature)) {
+      await this.throttle.success(key);
+      return 'ok';
+    }
     await this.throttle.fail(key);
     return 'bad';
   }
@@ -1242,6 +1373,27 @@ export class Service {
     await this.users.requestLongIdle(userId, ask);
     const after = this.users.user(userId)?.langeAbmeldung;
     if (before !== after) await this.extStore?.audit({ user: userId, ext: '', vault: '', what: 'session.long-idle', detail: ask ? 'requested' : before === 'frei' ? 'given back' : 'withdrawn' }).catch(() => undefined);
+  }
+
+  /**
+   * 9.0.0: an admin restarts the server (no key change). Kept in the security log before the process ends.
+   * Review 9.0.0 (L5): the entry is mandatory; false when there is no security log or it could not be written.
+   */
+  async logServerRestart(by: string): Promise<boolean> {
+    if (!this.extStore) return false;
+    try {
+      await this.extStore.audit({ user: by, ext: '', vault: '', what: 'server.restart', detail: 'requested by an admin' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Review 9.0.0 (L4): a backup or restore test of the backup centre, or a master key being staged, is running now. */
+  get restartBlocker(): 'backup' | 'restore_test' | 'master_key' | null {
+    const z = this.zustandInst?.busy ?? null;
+    if (z) return z === 'backup' ? 'backup' : 'restore_test';
+    return this.staging ? 'master_key' : null;
   }
 
   /** 7.4.2: an admin grants the longer idle limit to one person, or refuses / takes it back. Logged with both people. */

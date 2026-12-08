@@ -10,6 +10,31 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.0.0</b> (08.12.2026) : nouveau design, cockpit des agents sur le téléphone, une recherche pour tout</summary>
+
+Première publication depuis 8.5.1, contient aussi 8.6.0, 8.7.0 et 8.8.0 (construites seulement en interne).
+
+- **Nouveau design « papier et violet » :** papier chaud, violet seulement là où tu peux agir, clair et sombre lisibles
+  selon WCAG AA. Polices servies par ton propre serveur, aucune requête vers Google. Un en-tête sur chaque page, un
+  seul bandeau visible au plus (les autres derrière la cloche), l'administration montre d'abord les problèmes, les
+  administrateurs peuvent redémarrer le serveur.
+- **Cockpit des agents dans l'app Android :** confirmer les sessions Claude sur ton propre PC avec l'empreinte, le
+  visage ou le code PIN au lieu du code. Le terminal remplit l'écran, ligne de saisie propre, retour en arrière par
+  balayage. Si un PC ne répond pas, la session démarre sur le suivant.
+- **Une recherche pour tout :** trouve aussi les fonctions et les réglages. **L'appairage** utilise toujours l'adresse
+  publique. **Évaluer** mène aux GitHub Discussions ; backsAIde n'envoie rien.
+- **App Android :** clair et sombre comme le téléphone, verrouillage plus calme ; rouvre le serveur après un
+  redémarrage. Les modifications hors ligne partent plus tard ; plus de plantage au démarrage sous Android 15.
+- **Sécurité :** les chemins avec des segments point ou vides sont refusés (ancien depuis 6.3). Agent Rechner : un
+  seul interrupteur pour les commandes (PowerShell et Bash ensemble), verrouillé par défaut.
+- **Mise à jour depuis 8.5.1 :** installer le serveur par-dessus, les notes restent inchangées. Passer l'agent Rechner
+  et l'app Android en 9.0.0, puis vérifier l'interrupteur des commandes dans l'icône de l'agent. **Avec Docker :**
+  ajouter la ligne `- KILL` sous `cap_add` dans ton propre `compose.yaml`. Nouveaux manuels. Détails dans
+  `docs/versionen/8.6.0.md` à `9.0.0.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>8.5.1</b> (30.11.2026) : l'agent Rechner se connecte de nouveau</summary>
 
 - **Agent Rechner :** la version 8.5.0 ne se connectait plus au serveur et redémarrait sans cesse. Corrigé, merci

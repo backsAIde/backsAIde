@@ -90,6 +90,8 @@ export interface ExtState {
    * "Claude auf meinem Rechner"), which goes to the agent at every start and is revoked with the device key.
    */
   rechnerDevices: Record<string, { userId: string; mcpKeyId: string; mcpToken: string }>;
+  /** 8.7.0: per person the Rechner-Agent (device key id) a new cockpit session tries first (agentgate.ts rechnerOrder). */
+  rechnerFirst?: Record<string, string>;
 }
 
 
@@ -269,6 +271,7 @@ export class ExtStore {
       delete s.claudeSecrets[userId];
       delete s.agentKeys[userId];
       for (const [k, v] of Object.entries(s.rechnerDevices)) if (v.userId === userId) delete s.rechnerDevices[k];
+      if (s.rechnerFirst) delete s.rechnerFirst[userId];
       for (const k of Object.keys(s.admin.approvals)) delete s.admin.approvals[k]?.[userId];
     });
     // Settings values of the person in every extension data file.

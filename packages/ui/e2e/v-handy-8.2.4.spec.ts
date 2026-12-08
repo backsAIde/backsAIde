@@ -82,6 +82,26 @@ test.describe('phone width', () => {
     await page.screenshot({ path: join(SHOTS, 'handy-8.2.4.png') });
     expect(errors).toEqual([]);
   });
+
+  test('9.1.0: a long note title stays inside the screen with the editor and the bars', async ({ page }) => {
+    const errors = watchConsole(page);
+    await login(page, state().ownerToken, await freshOwnerCode());
+    const s = state();
+    const name = 'Halte fest, die Blisterliste muss ganz ohne Server lauffähig sein und bleiben';
+    await putNote(page, `${name}.md`, '');
+    await page.goto(`${s.base}/open?vault=${s.personalId}&file=${encodeURIComponent(`${name}.md`)}`);
+    await expect(page.locator('.inline-title')).toHaveText(name);
+    const width = page.viewportSize()?.width ?? 0;
+    // The title wraps (owner's wish): it is taller than one line and shows in full, no "…".
+    const title = page.locator('.inline-title');
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis')).toBe(true);
+    expect((await box(title)).height).toBeGreaterThan(40);
+    for (const q of ['.note > .notebar', '.inline-title', '.note .editor-host', '.note > .mobile-toolbar']) {
+      const b = await box(page.locator(q).first());
+      expect(b.x + b.width, q).toBeLessThanOrEqual(width + 1);
+    }
+    expect(errors).toEqual([]);
+  });
 });
 
 test('wide window: the tab row stays one line with the tab menu beside the tabs', async ({ browser }) => {

@@ -5,11 +5,18 @@ import type { ComponentChildren } from 'preact';
  * files of this server (CSP img-src 'self'). A click always leads to the start page.
  */
 
-/** The full logo (bust, word mark, "your private Second Brain"; 7.6.0: "private" added) as a card, for the welcome, sign-in, setup and about pages. */
-export function LogoCard({ onHome, small = false }: { onHome(): void; small?: boolean }) {
+/**
+ * The logo for the welcome, sign-in, setup and about pages. 9.0.0 (design audit P2.11, counter-check 19, app audit
+ * P3.3): the app symbol on its dark tile, the word mark and "your private Second Brain" as real text, the same size on
+ * every page. The text stays readable at any size (in the 84 KB picture it was tiny), and the small symbol is there at
+ * once; until it has loaded, its tile shows in the brand colour. `small` is kept for callers; both look the same now.
+ */
+export function LogoCard({ onHome }: { onHome(): void; small?: boolean }) {
   return (
-    <button type="button" class={`logo-card${small ? ' small' : ''}`} aria-label="backsAIde, zur Startseite" onClick={onHome}>
-      <img src="./logo.svg" alt="" width={1000} height={820} decoding="async" />
+    <button type="button" class="logo-card" aria-label="backsAIde, zur Startseite" onClick={onHome}>
+      <img class="logo-icon" src="./icon.svg" alt="" width={72} height={72} decoding="async" />
+      <span class="logo-word" aria-hidden="true">backs<b>AI</b>de</span>
+      <span class="logo-sub" aria-hidden="true">your private Second Brain</span>
     </button>
   );
 }
@@ -29,7 +36,7 @@ export function branded(text: string): ComponentChildren {
 export function BrandMark({ onHome }: { onHome(): void }) {
   return (
     <button type="button" class="brand" aria-label="backsAIde, zur Startseite" onClick={onHome}>
-      <img class="brand-icon" src="./icon.svg" alt="" width={28} height={28} />
+      <img class="brand-icon" src="./icon.svg" alt="" width={40} height={40} />
       <span class="brand-word" aria-hidden="true">backs<b>AI</b>de</span>
     </button>
   );

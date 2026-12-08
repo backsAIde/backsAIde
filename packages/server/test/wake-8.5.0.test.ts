@@ -34,9 +34,10 @@ test('what the server says: its home network cards; a Pi cannot sleep', () => {
     eth0: [{ address: '192.168.1.5', family: 'IPv4', internal: false, mac: '11:22:33:44:55:66', netmask: '255.255.255.0', cidr: null }],
     lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true, mac: '00:00:00:00:00:00', netmask: '255.0.0.0', cidr: null }],
   } as unknown as Parameters<typeof wakeInfo>[0];
-  assert.deepEqual(wakeInfo(nets, 'win32', false), { macs: ['11:22:33:44:55:66'], standby: true });
-  assert.deepEqual(wakeInfo(nets, 'linux', true), { macs: ['11:22:33:44:55:66'], standby: false });
-  assert.equal(wakeInfo(nets, 'linux', false).standby, null);
+  // 9.0.0: `container` given explicitly, so the test does not depend on where it runs (server-9.0.0.test.ts covers it).
+  assert.deepEqual(wakeInfo(nets, 'win32', false, false), { macs: ['11:22:33:44:55:66'], standby: true, container: false });
+  assert.deepEqual(wakeInfo(nets, 'linux', true, false), { macs: ['11:22:33:44:55:66'], standby: false, container: false });
+  assert.equal(wakeInfo(nets, 'linux', false, false).standby, null);
 });
 
 test('the packet really goes out over UDP', async () => {

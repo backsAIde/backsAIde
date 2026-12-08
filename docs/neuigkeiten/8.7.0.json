@@ -1,0 +1,17 @@
+{
+  "version": "8.7.0",
+  "date": "2026-12-06",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Agenten-Cockpit mit mehreren PCs: Claude versucht deine Rechner in fester Reihenfolge. Antwortet der erste nicht, etwa weil er schläft, startet die Sitzung nach wenigen Sekunden auf dem nächsten verbundenen. Der Reiter sagt, wo sie läuft.",
+    "Welchen Rechner Claude zuerst versucht, wählst du in der Kommandozentrale unter „Projekte“. Ohne Wahl gilt die Reihenfolge, in der du die Rechner gekoppelt hast.",
+    "Agenten-Cockpit auf dem Handy: Unter dem Terminal steht jetzt eine eigene Eingabezeile mit „Senden“. Android-Tastaturen haben im Terminal Text doppelt eingesetzt; das passiert so nicht mehr. Am PC bleibt alles wie bisher."
+  ],
+  "en": [
+    "Agent cockpit with several PCs: Claude tries your computers in a fixed order. If the first one does not answer, for example because it sleeps, the session starts on the next connected one after a few seconds. The tab says where it runs.",
+    "Which computer Claude tries first you choose in the command centre under “Projects”. Without a choice the order in which you paired the computers counts.",
+    "Agent cockpit on the phone: below the terminal there is now an input line of its own with “Send”. Android keyboards typed text twice into the terminal; that no longer happens. On the PC everything stays as it was."
+  ]
+}

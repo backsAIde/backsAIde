@@ -30,7 +30,6 @@ export type DomainProbe = { kind: 'off' } | { kind: 'self' } | { kind: 'other' }
  * home-network servers (security review 7.6.0, N2: their own certificate names localhost or the computer).
  */
 export async function ownDomain(env: NodeJS.ProcessEnv, certFile: string | null): Promise<string | null> {
-  const real = (h: string): string | null => (/\./.test(h) && !/(^|\.)(localhost|local|lan|home|fritz\.box)$/i.test(h.replace(/:\d+$/, '')) ? h : null);
   const pub = (env.BSA_PUBLIC_URL ?? '').trim();
   if (pub) {
     try {
@@ -40,15 +39,44 @@ export async function ownDomain(env: NodeJS.ProcessEnv, certFile: string | null)
       return null;
     }
   }
-  if (!certFile) return null;
+  const first = (await dnsNames(certFile))[0];
+  return first ? real(first) : null;
+}
+
+/** The host when it is a real DNS name (has a dot, no home-network name such as localhost or fritz.box), else null. */
+const real = (h: string): string | null => (/\./.test(h) && !/(^|\.)(localhost|local|lan|home|fritz\.box)$/i.test(h.replace(/:\d+$/, '')) ? h : null);
+
+/** The DNS names (no wildcards) of a certificate this server did not make itself, in certificate order. */
+async function dnsNames(certFile: string | null): Promise<string[]> {
+  if (!certFile) return [];
   try {
     const c = new X509Certificate(await readFile(certFile));
-    if (c.issuer === c.subject) return null;
-    const dns = (c.subjectAltName ?? '').split(',').map((s) => s.trim()).find((s) => s.startsWith('DNS:') && !s.includes('*'));
-    return dns ? real(dns.slice(4)) : null;
+    if (c.issuer === c.subject) return [];
+    return (c.subjectAltName ?? '').split(',').map((s) => s.trim()).filter((s) => s.startsWith('DNS:') && !s.includes('*')).map((s) => s.slice(4));
   } catch {
-    return null;
+    return [];
   }
+}
+
+/**
+ * 8.6.0: the address phones, the Rechner-Agent and Claude should use to reach this server from outside, as an origin
+ * ("https://notes.example.org"), or null for a home-network server. BSA_PUBLIC_URL as the operator wrote it; else a DNS
+ * name of a non-self-signed certificate, but only one the domain self-test (`probeDomain`) confirmed leads to this very
+ * process (security review 8.6.0, LOW 3: a proxy certificate may name other hosts too, and the first one need not be
+ * this server). A certificate this process serves itself (`tlsPort`) on a port other than 443 keeps that port. Never
+ * derived from a request.
+ */
+export async function publicOrigin(env: NodeJS.ProcessEnv, certFile: string | null, tlsPort: number | null = null, probe: (domain: string) => Promise<DomainProbe> = probeDomain): Promise<string | null> {
+  if ((env.BSA_PUBLIC_URL ?? '').trim()) {
+    const d = await ownDomain(env, null);
+    return d ? `https://${d}` : null;
+  }
+  const port = tlsPort !== null && tlsPort !== 443 ? `:${tlsPort}` : '';
+  // Probed side by side; the first name in certificate order that reached this process wins.
+  const names = (await dnsNames(certFile)).filter((h) => /^[A-Za-z0-9.-]+$/.test(h) && real(h) !== null).slice(0, 5);
+  const kinds = await Promise.all(names.map((name) => probe(`${name}${port}`).then((r) => r.kind, () => null)));
+  const i = kinds.indexOf('self');
+  return i >= 0 ? `https://${names[i]}${port}` : null;
 }
 
 /**

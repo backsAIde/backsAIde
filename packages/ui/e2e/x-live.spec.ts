@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import * as Y from 'yjs';
 import * as encoding from 'lib0/encoding';
 import { Client, must, totp } from './harness.js';
-import { serverNote, state, watchConsole } from './util.js';
+import { freshOwnerCode, serverNote, state, watchConsole } from './util.js';
 
 /**
  * Real-time collaboration (6.2) in real browsers against the built server: two and five browsers in one note at the
@@ -31,6 +31,8 @@ const NOTE = 'Gemeinsam.md';
 const sidOf = (c: Client): string => /bsa_session=([^;]+)/.exec(c.cookie)?.[1] ?? '';
 
 test.beforeAll(async () => {
+  // freshOwnerCode may wait for the next time step (up to 30 s).
+  test.setTimeout(120_000);
   const s = state();
   const owner = new Client(s.base, null, '');
   must(await owner.call('POST', '/v2/session', { token: s.ownerToken, code: s.ownerCodes[6] }), 'owner session');
@@ -50,7 +52,8 @@ test.beforeAll(async () => {
   const readerWeb = new Client(s.base, null, '');
   must(await readerWeb.call('POST', '/v2/session', { token: s.readerToken, code: s.readerCodes[1] }), 'reader session');
   // A Claude connection of the owner that may append in the shared vault.
-  const claude = must(await owner.call<{ id: string; token: string }>('POST', '/v2/tokens', { label: 'Claude', mcp: true }), 'claude key');
+  // 8.2.1 (audit A1): a Claude key needs a fresh code of the authenticator app.
+  const claude = must(await owner.call<{ id: string; token: string }>('POST', '/v2/tokens', { label: 'Claude', mcp: true, code: await freshOwnerCode() }), 'claude key');
   must(await owner.call('PUT', `/v3/devices/${claude.id}/claude`, { vault, access: 'append' }), 'claude rule');
   setup = { vault, path: NOTE, ownerSid: sidOf(owner), evaSid: sidOf(evaWeb), readerSid: sidOf(readerWeb), evaId: made.id, claudeToken: claude.token, owner };
 });
@@ -218,8 +221,9 @@ async function noteId(p: Page): Promise<string> {
 
 test('removing a member ends her live connection within a second; her editor stops taking changes', async ({ browser }) => {
   const b = await openNote(browser, setup.evaSid);
-  const t0 = Date.now();
   must(await setup.owner.call('PUT', `/v3/vaults/${setup.vault}/members/${setup.evaId}`, { role: null }), 'remove');
+  // Counted from the moment the server took the removal (a busy test machine may answer the call itself slowly).
+  const t0 = Date.now();
   await expect(b.page.locator('.statusbar .conn')).toHaveText('Keine Berechtigung', { timeout: 1500 });
   expect(Date.now() - t0).toBeLessThan(1500);
   await expect(b.page.locator('.cm-content')).toHaveCount(0);

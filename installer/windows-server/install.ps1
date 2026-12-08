@@ -483,7 +483,7 @@ $Domain {
 Allgemein für jeden Webserver:
 - Eigene Seite für $Domain mit HTTPS (gültiges Zertifikat, Port 443).
 - Alles an http://127.0.0.1:$InternalPort weiterleiten.
-- Kopfzeilen setzen: Host = $Domain, X-Forwarded-For = Adresse des Besuchers, X-Forwarded-Proto = https,
+- Header setzen: Host = $Domain, X-Forwarded-For = Adresse des Besuchers, X-Forwarded-Proto = https,
   X-Backsaide-Proxy = $ProxySecret (Nachweis, dass die Anfrage von deinem Webserver kommt).
 - Keine Pufferung der Antworten (Live-Aktualisierung über /v2/events), Zeitlimit mindestens 1 Stunde, Uploads bis 310 MB.
 Bei "weiß nicht": frag die Person, die deinen Server betreut.
@@ -499,7 +499,7 @@ function Check() {
   try { $h = Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri "https://$Domain/v2/health" } catch { Say "  - https://$Domain/v2/health antwortet nicht. DNS, Router/Firewall (443, 80), Zertifikat und Weiterleitung prüfen."; return $false }
   if ($h.Content -notmatch '"ok":true') { Say "  - https://$Domain/v2/health gibt keine gültige Antwort."; return $false }
   try { $m = Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri "https://$Domain/.well-known/oauth-protected-resource" } catch { Say '  - Die Anmeldung für Claude ist nicht erreichbar.'; return $false }
-  if ($m.Content -notmatch [regex]::Escape("`"https://$Domain/mcp`"")) { Say "  - Die Anmeldung für Claude nennt nicht https://$Domain/mcp. Host-Kopfzeile prüfen (Host = $Domain)."; return $false }
+  if ($m.Content -notmatch [regex]::Escape("`"https://$Domain/mcp`"")) { Say "  - Die Anmeldung für Claude nennt nicht https://$Domain/mcp. Host-Header prüfen (Host = $Domain)."; return $false }
   return $true
 }
 Step '8. Prüfung'

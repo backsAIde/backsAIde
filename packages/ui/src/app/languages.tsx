@@ -107,7 +107,7 @@ export function LanguageSettings({ value, onChange, admin, say }: { value: Lang;
               <ul>{broken.map((b) => <li key={b.file}>{b.file}: {b.errors.map(problemText).join(' ')}</li>)}</ul>
             </div>
           )}
-          <div class="row">
+          <div class="actions">
             <button type="button" onClick={() => document.getElementById('lang-file')?.click()}>{t('Sprachdatei hinzufügen …')}</button>
             <input id="lang-file" type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void upload(f); }} />
             <button type="button" onClick={() => void saveFile('backsAIde-Sprachvorlage-en.json', 'application/json', langTemplate(true))}>{t('Vorlage mit englischen Texten')}</button>

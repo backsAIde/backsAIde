@@ -24,11 +24,12 @@ export function loadTls(files: TlsFiles): TlsMaterial {
  * The files are polled, which also works on every file system. A broken or half-written pair is ignored
  * and the previous certificate stays in use; it is tried again at the next change.
  */
-export function watchTls(server: HttpsServer, files: TlsFiles, onError: (message: string) => void, intervalMs = 60_000): () => void {
+export function watchTls(server: HttpsServer, files: TlsFiles, onError: (message: string) => void, intervalMs = 60_000, onReload?: () => void): () => void {
   let timer: NodeJS.Timeout | undefined;
   const reload = (): void => {
     try {
       server.setSecureContext(loadTls(files));
+      onReload?.();
     } catch (e) {
       onError(`certificate not reloaded: ${e instanceof Error ? e.message : 'unknown error'}`);
     }

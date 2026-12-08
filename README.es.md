@@ -10,6 +10,31 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.0.0</b> (08.12.2026): nuevo diseño, cabina de agentes en el móvil, una búsqueda para todo</summary>
+
+Primera publicación desde 8.5.1, incluye también 8.6.0, 8.7.0 y 8.8.0 (solo compiladas internamente).
+
+- **Nuevo diseño «papel con violeta»:** papel cálido, violeta solo donde puedes actuar, claro y oscuro legibles según
+  WCAG AA. Fuentes servidas por tu propio servidor, ninguna petición a Google. Una cabecera en cada página, como mucho
+  un aviso visible (los demás detrás de la campana), la administración muestra primero los problemas, los
+  administradores pueden reiniciar el servidor.
+- **Cabina de agentes en la app Android:** confirma las sesiones de Claude en tu propio PC con la huella, la cara o el
+  PIN en lugar del código. El terminal ocupa la pantalla, línea de entrada propia, desplazamiento atrás deslizando. Si
+  un PC no responde, la sesión arranca en el siguiente conectado.
+- **Una búsqueda para todo:** encuentra también funciones y ajustes. **El emparejamiento** usa siempre la dirección
+  pública. **Valorar** lleva a GitHub Discussions; backsAIde no envía nada.
+- **App Android:** claro y oscuro como el móvil, un bloqueo más tranquilo; vuelve a abrir el servidor tras un reinicio.
+  Los cambios sin conexión se envían después; ya no se cierra al iniciar en Android 15.
+- **Seguridad:** se rechazan las rutas con segmentos de punto o vacíos (antiguo desde 6.3). Agente Rechner: un solo
+  interruptor para los comandos (PowerShell y Bash juntos), bloqueado de fábrica.
+- **Actualizar desde 8.5.1:** instala el servidor encima, las notas no cambian. Lleva el agente Rechner y la app
+  Android a 9.0.0 y revisa después el interruptor de comandos en el icono del agente. **Con Docker:** añade la línea
+  `- KILL` bajo `cap_add` en tu propio `compose.yaml`. Manuales nuevos. Detalles en `docs/versionen/8.6.0.md` a
+  `9.0.0.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>8.5.1</b> (30.11.2026): el agente Rechner vuelve a conectarse</summary>
 
 - **Agente Rechner:** la versión 8.5.0 ya no se conectaba al servidor y se reiniciaba una y otra vez. Corregido,

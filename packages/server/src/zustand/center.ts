@@ -608,6 +608,9 @@ export class Zustand {
         at: status.lastAuto ?? null,
         checkedAt: status.lastCheck ?? null,
         error: status.lastAutoError ?? null,
+        // 9.0.0 (design audit F6): no result before the first backup ("none"), so the page never says "in Ordnung"
+        // under "Noch keine Sicherung geschrieben".
+        result: status.lastAutoError ? 'error' : status.lastAuto ? 'ok' : 'none',
         bytes: list.find((b) => b.name === status.lastAutoFile)?.size ?? list.at(-1)?.size ?? null,
       },
       history: this.db?.backups(30) ?? [],

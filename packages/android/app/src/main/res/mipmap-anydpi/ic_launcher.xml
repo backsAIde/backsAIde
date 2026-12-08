@@ -2,4 +2,6 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/backsaide_bg" />
     <foreground android:drawable="@drawable/ic_fg" />
+    <!-- 9.0.0: themed icon (Android 13+) -->
+    <monochrome android:drawable="@drawable/ic_mono" />
 </adaptive-icon>

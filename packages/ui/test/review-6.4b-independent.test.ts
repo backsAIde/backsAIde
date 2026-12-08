@@ -186,3 +186,27 @@ test('7.0: an outbox parked by a licence refusal (402) of 6.x is un-parked on st
   assert.equal(asked, false, 'no copy is made');
   assert.deepEqual(sent.filter((s) => s.method !== 'GET'), []);
 });
+
+test('9.1.0 (phone test 08.12.): a known note changed offline is queued, shown at once and sent with the next connection', async () => {
+  reset();
+  const { NativeSource } = await import('../src/workspace/source.js');
+  const X = '7777777777777777';
+  mem.e.set(`vault:${V}`, JSON.stringify({ rev: 3, notes: [{ id: X, path: 'Liste.md', content: 'alt', rev: 3, updatedAt: '', write: true }] }));
+  const src = new NativeSource(team);
+  server = async () => ({ status: 599, body: '{"error":"offline"}' });
+  await src.changes(0);
+  const r = await src.save('Liste.md', 'neu offline', 3);
+  assert.deepEqual(r, { ok: true, rev: 3, merged: false, queued: true }, 'offline the change waits instead of failing again and again');
+  assert.ok((mem.e.get(`ops:${V}`) ?? '').includes('neu offline'), 'the change is in the stored queue (survives a restart)');
+  const again = await src.save('Liste.md', 'neu offline, weiter', 3);
+  assert.deepEqual(again, { ok: true, rev: 3, merged: false, queued: true }, 'typing on keeps the base revision (0 would make the next online save a conflict)');
+  const ops = JSON.parse(mem.e.get(`ops:${V}`) ?? '[]') as { kind: string; content: string; baseRev: number }[];
+  assert.equal(ops.length, 1, 'typing on updates the waiting step, no second one');
+  assert.equal(ops[0]?.content, 'neu offline, weiter');
+  // Back online: the step goes to the server on its base revision.
+  server = async (method, path) => method === 'PUT' && path === `/v3/vaults/${V}/notes` ? ok({ id: X, path: 'Liste.md', rev: 4 }) : { status: 200, body: JSON.stringify({ rev: 4, changes: [] }) };
+  await src.changes(0);
+  const put = sent.filter((s) => s.method === 'PUT' && s.body.includes('weiter'));
+  assert.ok(put.length >= 1 && put.at(-1)!.body.includes('"baseRev":3'), `sent on its base: ${put.map((s) => s.body).join(' | ')}`);
+  assert.ok(!(mem.e.get(`ops:${V}`) ?? '[]').includes('weiter'), 'gone from the queue once on the server');
+});

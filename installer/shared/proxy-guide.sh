@@ -41,7 +41,7 @@ proxy_guide() {
         customRequestHeaders:
           X-Backsaide-Proxy: \"${SECRET}\""
     OT_SECRET="
-- Kopfzeile X-Backsaide-Proxy mit dem Wert ${SECRET} mitschicken (Nachweis, dass die Anfrage von deinem Webserver kommt)."
+- Header X-Backsaide-Proxy mit dem Wert ${SECRET} mitschicken (Nachweis, dass die Anfrage von deinem Webserver kommt)."
   fi
   case "$SERVICE" in
     nginx)
@@ -145,9 +145,9 @@ EOF
 Allgemein für jeden Webserver:
 - Eigene Seite für ${DOMAIN} mit HTTPS (gültiges Zertifikat, Port 443).
 - Alles an http://127.0.0.1:${INTERNAL_PORT} weiterleiten.
-- Kopfzeilen setzen: Host = ${DOMAIN}, X-Forwarded-For = Adresse des Besuchers, X-Forwarded-Proto = https.
+- Header setzen: Host = ${DOMAIN}, X-Forwarded-For = Adresse des Besuchers, X-Forwarded-Proto = https.
 - Keine Pufferung der Antworten (Live-Aktualisierung über /v2/events), Zeitlimit mindestens 1 Stunde, Uploads bis 310 MB.
-- WebSocket durchreichen (Kopfzeilen Upgrade und Connection), sonst öffnen Notizen und das Agenten-Cockpit nur langsam oder gar nicht.${OT_SECRET}
+- WebSocket durchreichen (Header Upgrade und Connection), sonst öffnen Notizen und das Agenten-Cockpit nur langsam oder gar nicht.${OT_SECRET}
 Siehe Anleitung, Abschnitt „Cloudserver mit Webserver“. Bei „weiß nicht“: frag die Person, die deinen Server betreut.
 EOF
       ;;

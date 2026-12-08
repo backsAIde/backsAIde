@@ -203,6 +203,11 @@ test('search view: Obsidian syntax with highlighted lines, regex over the server
   // A click on a matching line opens the note.
   await box.fill('gemahlen');
   await pane.locator('.snippet').first().click();
+  // 9.0.0: the jump to the line comes a moment later; a quick switcher opened right away keeps the focus.
+  await page.keyboard.press('Control+o');
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('combobox', { name: 'Schnellwechsler' })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.inline-title')).toHaveText('Kaffee');
   // The query blocks: in the reading view and in the live preview.
   await openNote('Abfrage');

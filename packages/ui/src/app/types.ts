@@ -56,4 +56,6 @@ export interface BackupOffer { count: number; bytes: number; days: number }
 export interface BackupState { automatic: boolean; lastAuto: string | null; lastAutoError: string | null; lastDownload: string | null; notes: number; keep: number; offerDays: number; offer: BackupOffer | null }
 
 export type KeysTab = 'devices' | 'pair' | 'reserve' | 'mfa' | 'claude';
+/** Tabs of the Verwaltung (admin.tsx); 8.6.0: here, so the search can open any of them. */
+export type AdminTab = 'overview' | 'users' | 'devices' | 'vaults' | 'archive' | 'applications' | 'backup' | 'health' | 'modules';
 export type LegalDoc = 'impressum' | 'datenschutz' | 'bedingungen' | 'lizenzen';

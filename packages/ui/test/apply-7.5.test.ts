@@ -52,6 +52,8 @@ test('apply page: consent box unticked, button waits for it, consent hash sent, 
     'POST /v3/apply': { status: 201, body: { token: 'T'.repeat(43) } },
   });
   const root = await mount(h(ApplyPage, {}));
+  // 9.0.0: wait for the loaded page instead of a fixed 60 ms (failed once under the load of the full test run)
+  for (let i = 0; i < 40 && !root.textContent?.includes('Hallo Runde'); i++) await tick(50);
   assert.ok(root.textContent?.includes('Hallo Runde'));
   assert.ok(root.textContent?.includes(CONSENT.de.text));
   assert.ok(root.textContent?.includes('Wirst du angenommen, ist das dein Anzeigename'));

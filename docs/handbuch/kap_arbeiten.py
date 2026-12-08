@@ -11,7 +11,8 @@ def kap_oberflaeche(pf):
     s += bild('v8-arbeitsbereich', 'Der Arbeitsbereich: links Werkzeugleiste und Dateibaum, in der Mitte die offene Notiz, rechts die Leiste mit den Links.')
     s += h2('Die Teile auf einen Blick')
     s += ul(
-        '<b>Oben links: „Menü“.</b> Dort findest du Notizen, Übersicht, Vernetzung, Papierkorb, Skills, Schlüssel, Verwaltung (nur für Admins und Besitzer geteilter Tresore), „Über backsAIde und Export“ und die Einstellungen. Hast du mehrere Tresore, wählst du daneben den Tresor aus der Liste.',
+        '<b>Oben links: „Menü“.</b> Dort findest du Notizen, Übersicht, Vernetzung, Papierkorb, Skills, Schlüssel, Verwaltung (nur für Admins und Besitzer geteilter Tresore), „Über backsAIde und Export“ und die Einstellungen. Daneben stehen das Logo und dein Tresor; hast du mehrere Tresore, wählst du ihn dort aus der Liste. Diese Kopfzeile ist auf jeder Seite gleich, rechts darin bringt dich „Notizen“ zurück zu deinen Notizen.',
+        '<b>Unter der Kopfzeile: Hinweise.</b> Dort steht höchstens ein Hinweis, Warnungen erscheinen immer. Weitere Hinweise warten hinter der <b>Glocke</b> rechts in der Kopfzeile, eine orange Zahl zeigt, wie viele es sind. „Später“ blendet einen Hinweis auf allen deinen Geräten aus, bis sich sein Inhalt ändert.',
         '<b>Ganz links: die Werkzeugleiste.</b> Eine schmale Spalte mit Symbolen für häufige Dinge.',
         '<b>Linke Seitenleiste:</b> der Dateibaum und weitere Reiter.',
         '<b>Mitte:</b> die offenen Notizen als Reiter (Tabs), wie im Browser.',
@@ -19,7 +20,7 @@ def kap_oberflaeche(pf):
         '<b>Oben rechts: „Agent“.</b> Dieser Knopf erscheint nur, wenn das Agenten-Cockpit eingeschaltet ist. Er öffnet Claude im Cockpit (eigenes Kapitel).',
     )
     s += h2('Die Werkzeugleiste ganz links')
-    s += p('Fährst du mit der Maus über ein Symbol, steht dort, was es tut. Ab Werk sind das unter anderem: Schnellwechsler (⌕), Graph (◎), Lokaler Graph (◉), Zufällige Notiz (⚄), Startseite (⌂), Lesezeichen (☆), Zuletzt geöffnet (◷), Arbeitsbereiche (⊞), Befehle (⌘), Tagesnotiz von heute (▦), Kalender (▤), Schnell erfassen (✎) und Vorlesen (♪). Mit der rechten Maustaste auf die Leiste öffnest du „Werkzeugleiste anpassen“ und blendest Symbole aus oder ein.')
+    s += p('Fährst du mit der Maus über ein Symbol, steht dort, was es tut. Der Pfeil am Ende der Leiste („Beschriftung zeigen“) schreibt die Namen dauerhaft neben die Symbole. Ab Werk sind das unter anderem: Schnellwechsler (Lupe), Graph, Lokaler Graph, Zufällige Notiz, Startseite, Lesezeichen, Zuletzt geöffnet, Arbeitsbereiche, Befehle, Tagesnotiz von heute, Kalender, Schnell erfassen (Stift) und Vorlesen (Lautsprecher). Mit der rechten Maustaste auf die Leiste öffnest du „Werkzeugleiste anpassen“ und blendest Symbole aus oder ein.')
     s += bild('v8-seitenleiste', 'Die Werkzeugleiste ganz links.', 30)
     s += h2('Die linke Seitenleiste')
     s += p('Oben in der linken Leiste stehen sechs Reiter:')
@@ -32,7 +33,7 @@ def kap_oberflaeche(pf):
         '<b>Aufgaben:</b> alle offenen Aufgaben (Kontrollkästchen) aus allen Notizen.',
     )
     s += h2('Reiter für offene Notizen')
-    s += p('Jede Notiz öffnet sich in einem eigenen Reiter. Mit dem × schließt du ihn. Über die drei Punkte (⋯) oben an der Reiterleiste kannst du die Ansicht <b>rechts oder unten teilen</b> und so zwei Notizen nebeneinander sehen. Einen wichtigen Reiter kannst du dort auch <b>anheften</b>, dann bleibt er offen. Die Pfeile ← und → gehen wie im Browser zurück und vor. Der Knopf ⛶ zeigt nur den Schreibbereich und blendet alles andere aus.')
+    s += p('Jede Notiz öffnet sich in einem eigenen Reiter. Mit dem × schließt du ihn. Über die drei Punkte (⋯) oben an der Reiterleiste kannst du die Ansicht <b>rechts oder unten teilen</b> und so zwei Notizen nebeneinander sehen. Einen wichtigen Reiter kannst du dort auch <b>anheften</b>, dann bleibt er offen. Mit den Pfeilen ← und → blätterst du wie im Browser zurück und vor. Der Knopf „Vollbild“ (zwei Pfeile nach außen) zeigt nur den Schreibbereich und blendet alles andere aus.')
     s += h2('Die rechte Seitenleiste')
     s += ul(
         '<b>Links:</b> welche Notizen auf die offene Notiz verweisen (Rückverweise). Darunter stehen „Unverlinkte Erwähnungen“: Notizen, die den Namen nur als Text enthalten. Mit „Verlinken“ machst du daraus einen echten Link.',
@@ -41,9 +42,9 @@ def kap_oberflaeche(pf):
         '<b>Kalender:</b> ein Monatskalender für Tagesnotizen.',
         'In geteilten Tresoren kommt noch der <b>Chat</b> dazu (Kapitel „Gemeinsam arbeiten“).',
     )
-    s += p('Beide Seitenleisten blendest du mit den Knöpfen ☰ (links) und ⧉ (rechts) in der Reiterleiste aus und ein. Die Breite änderst du, indem du den Rand mit der Maus ziehst.')
+    s += p('Beide Seitenleisten blendest du mit den Knöpfen „Linke Seitenleiste“ (ganz links) und „Rechte Seitenleiste“ (ganz rechts) in der Reiterleiste aus und ein. Die Breite änderst du, indem du den Rand mit der Maus ziehst.')
     s += h2('Schnellwechsler und Befehle')
-    s += p('Zwei Fenster helfen dir, ohne Suchen mit der Maus ans Ziel zu kommen:')
+    s += p('Zwei Fenster bringen dich ans Ziel, ohne dass du lange mit der Maus suchen musst:')
     s += ul(
         '<b>Schnellwechsler</b> mit ' + k('Strg+O') + ': Tippe ein paar Buchstaben eines Notiznamens und drücke Enter. Gibt es die Notiz noch nicht, legt Enter sie neu an. Mit Strg+Enter öffnet sie sich in einem neuen Reiter.',
         '<b>Befehle</b> mit ' + k('Strg+P') + ': eine Liste aller Befehle mit Suchfeld. Tippe zum Beispiel „Papierkorb“ oder „Tagesnotiz“. Wenn du nicht weißt, wo etwas ist, findest du es hier.',
@@ -61,17 +62,18 @@ def kap_oberflaeche(pf):
         k('Strg+Umschalt+L') + ' und ' + k('Strg+Umschalt+R') + ' linke und rechte Seitenleiste',
         k('Strg+,') + ' Einstellungen',
     )
-    s += p('Alle Kürzel änderst du unter Menü, Einstellungen, Reiter „Tastenkürzel“. Strg+N, Strg+T und Strg+W gehören dem Browser, deshalb nutzt backsAIde dafür Alt.')
+    s += p('Die Reiter der Einstellungen und der Verwaltung stehen auf einem breiten Bildschirm als Liste links, auf einem schmaleren oben; am Handy wählst du sie aus einer Auswahlliste.')
+    s += p('Alle Kürzel änderst du unter Menü, Einstellungen, Reiter „Tastenkürzel“. Strg+N, Strg+T und Strg+W belegt schon der Browser, deshalb nutzt backsAIde dafür Alt.')
     s += tipp('Fehlt dir ein Knopf oder Reiter, der hier beschrieben ist? Dann ist vielleicht das passende Modul ausgeschaltet. Unter Menü, Einstellungen, Reiter „Module“ schaltest du es wieder ein. Dabei geht nie etwas verloren.')
     return s
 
 
 def kap_schreiben(pf):
-    s = p('Eine Notiz ist ein Text mit einem Namen. Sie liegt in einem Ordner oder ganz oben. Du schreibst ganz normal, backsAIde speichert von selbst. Oben in der Notiz siehst du „Gespeichert“, sobald alles auf dem Server ist.')
+    s = p('Eine Notiz ist ein Text mit einem Namen. Sie liegt in einem Ordner oder auf der obersten Ebene. Du schreibst ganz normal, backsAIde speichert von selbst. Oben in der Notiz siehst du „Gespeichert“, sobald alles auf dem Server ist.')
     s += h2('Neue Notiz anlegen')
     s += schritte(
-        'Wähle links im Dateibaum den Ordner, in den die Notiz soll (oder keinen, dann kommt sie ganz nach oben).',
-        'Klicke oben im Dateibaum auf <b>＋</b> („Neue Notiz“) oder drücke ' + k('Alt+N') + '.',
+        'Wähle links im Dateibaum den Ordner, in den die Notiz soll (oder keinen, dann landet sie auf der obersten Ebene).',
+        'Klicke oben im Dateibaum auf das <b>Plus</b> („Neue Notiz“) oder drücke ' + k('Alt+N') + '.',
         'Gib einen Namen ein, zum Beispiel ' + k('Einkauf') + ', und klicke auf „Anlegen“. Mit Schrägstrich legst du gleich einen Unterordner mit an, zum Beispiel ' + k('Küche/Einkauf') + '.',
     )
     s += p('Noch schneller geht es mit dem Schnellwechsler (' + k('Strg+O') + '): Namen tippen, Enter.')
@@ -85,7 +87,7 @@ def kap_schreiben(pf):
     s += '<div class="nebeneinander">' + bild('v8-notiz-bearbeiten', 'Beim Bearbeiten (Live-Vorschau).', 48) + bild('v8-notiz-lesen', 'Dieselbe Notiz in der Leseansicht.', 48) + '</div>'
     s += p('Mit welcher Ansicht sich Notizen öffnen, legst du unter Menü, Einstellungen, Reiter „Tresor“ fest („Ansicht beim Öffnen einer Notiz“).')
     s += h2('Formatieren mit Markdown')
-    s += p('backsAIde schreibt Notizen in <b>Markdown</b>. Das sind ein paar einfache Zeichen im Text. Die Datei bleibt dadurch lesbar, auch in jedem anderen Programm.')
+    s += p('backsAIde speichert Notizen im Format <b>Markdown</b>. Das sind ein paar einfache Zeichen im Text. Die Datei bleibt dadurch lesbar, auch in jedem anderen Programm.')
     s += ul(
         k('# Überschrift') + ' große Überschrift, ' + k('## Unterüberschrift') + ' kleinere',
         k('**fett**') + ' für <b>fett</b>, ' + k('*kursiv*') + ' für <i>kursiv</i>',
@@ -105,14 +107,14 @@ def kap_schreiben(pf):
         'Benennst du eine Notiz um, passt backsAIde alle Links in anderen Notizen von selbst an.',
     )
     s += h2('Eigenschaften')
-    s += p('Ganz oben in einer Notiz können <b>Eigenschaften</b> stehen, zum Beispiel ein Datum, ein Status oder Tags. Sie erscheinen als kleine Tabelle über dem Text. Über die drei Punkte (⋯) der Notiz wählst du „Eigenschaft hinzufügen“, gibst einen Namen ein und dann den Wert. Mit dem × entfernst du eine Eigenschaft wieder.')
+    s += p('Ganz oben in einer Notiz können <b>Eigenschaften</b> stehen, zum Beispiel ein Datum, ein Status oder Tags. Sie erscheinen als kleine Tabelle über dem Text; am Handy ist sie zugeklappt, ein Tipp auf „Eigenschaften“ öffnet sie. Über die drei Punkte (⋯) der Notiz wählst du „Eigenschaft hinzufügen“, gibst einen Namen ein und dann den Wert. Mit dem × entfernst du eine Eigenschaft wieder.')
     s += bild('v8-eigenschaften', 'Eigenschaften einer Notiz.', 80)
     s += p('Im Quelltext stehen die Eigenschaften zwischen zwei Zeilen mit ' + k('---') + '. Das ist dasselbe Format wie bei Obsidian. Eigenschaften brauchst du später für Abfragen und Ansichten (Kapitel „Finden und Überblick“).')
     s += h2('Vorlagen')
     s += p('Schreibst du oft ähnliche Notizen (Besprechung, Rezept, Rechnung), lohnt sich eine Vorlage.')
     s += schritte(
         'Lege einen Ordner an, zum Beispiel ' + k('Vorlagen') + ', und schreibe darin eine Notiz als Muster.',
-        'Unter Menü, Einstellungen, Reiter „Vorlagen und Tagesnotizen“ trägst du diesen Ordner als <b>Vorlagenordner</b> ein.',
+        'Unter Menü, Einstellungen, Reiter „Vorlagen“ trägst du diesen Ordner als <b>Vorlagenordner</b> ein.',
         'In den Befehlen (' + k('Strg+P') + ') wählst du „Vorlagen: Vorlage einfügen“ oder „Vorlagen: Neue Notiz aus Vorlage“.',
     )
     s += p('In einer Vorlage kannst du Platzhalter verwenden: ' + k('{{title}}') + ' wird zum Namen der Notiz, ' + k('{{date}}') + ' zum heutigen Datum, ' + k('{{time}}') + ' zur Uhrzeit.')
@@ -121,20 +123,20 @@ def kap_schreiben(pf):
     s += ul(
         'Eine Datei darf bis zu 50 MB groß sein.',
         'Fotos können den Ort enthalten, an dem sie aufgenommen wurden. backsAIde verändert die Bilder nicht. Willst du das nicht, entferne die Ortsangabe vorher am Handy oder PC.',
-        'In der Android-App lädst du Bilder über „Teilen“ hoch (Kapitel „Handy-App“), dafür braucht das Handy Verbindung zum Server.',
+        'In der Android-App lädst du Bilder über „Teilen“ hoch (Kapitel „Handy-App“), dafür braucht das Handy eine Verbindung zum Server.',
     )
     s += h2('Ordner')
-    s += p('Einen neuen Ordner legst du oben im Dateibaum mit <b>▤</b> („Neuer Ordner“) an. Ein Ordner bleibt, sobald die erste Notiz darin liegt. Ein leerer Ordner ohne Notiz verschwindet wieder.')
+    s += p('Einen neuen Ordner legst du oben im Dateibaum mit dem <b>Ordner-Symbol</b> („Neuer Ordner“) an. Ein Ordner bleibt, sobald die erste Notiz darin liegt. Ein leerer Ordner ohne Notiz verschwindet wieder.')
     s += h3('Notiz verschieben')
-    s += p('Ziehe eine Notiz im Dateibaum mit der Maus auf einen anderen Ordner. Oder wähle die Notiz und drücke ' + k('F2') + ', beziehungsweise in der Notiz ⋯, „Umbenennen oder verschieben“. Mit Schrägstrich gibst du den neuen Ordner an, zum Beispiel ' + k('Archiv/Einkauf') + '. Links in anderen Notizen werden angepasst.')
+    s += p('Ziehe eine Notiz im Dateibaum mit der Maus auf einen anderen Ordner. Oder wähle die Notiz und drücke ' + k('F2') + ' (in der Notiz geht es auch über ⋯, „Umbenennen oder verschieben“). Mit Schrägstrich gibst du den neuen Ordner an, zum Beispiel ' + k('Archiv/Einkauf') + '. backsAIde passt Links in anderen Notizen von selbst an.')
     s += h3('Ganzen Ordner umbenennen oder verschieben')
     s += schritte(
         'Klicke im Dateibaum auf den Ordner.',
-        'Drücke ' + k('F2') + ' oder klicke oben im Dateibaum auf den Stift <b>✎</b> („Ordner umbenennen oder verschieben“).',
+        'Drücke ' + k('F2') + ' oder klicke oben im Dateibaum auf den <b>Stift</b> („Ordner umbenennen oder verschieben“).',
         'Gib den neuen Namen ein. Mit Schrägstrich verschiebst du den Ordner in einen anderen, zum Beispiel ' + k('Archiv/2026') + '. Dann „Umbenennen“.',
     )
     s += '<div class="nebeneinander">' + bild('v8-dateibaum', 'Dateibaum mit gewähltem Ordner und Stift-Knopf.', 40) + bild('v8-ordner-umbenennen', 'Der Dialog „Ordner umbenennen oder verschieben“.', 56) + '</div>'
-    s += p('Alle Notizen im Ordner gehen mit, und auch die <b>Rechte</b> des Ordners (wer ihn sehen oder ändern darf) wandern mit. Rechte, die du am neuen Ort selbst nicht vergeben dürftest, werden dort begrenzt. Eine einzelne verschobene Notiz bekommt die Rechte ihres neuen Ordners. Ordner umbenennen braucht eine Verbindung zum Server. Bist du gerade offline, mach es, sobald die Verbindung wieder da ist.')
+    s += p('Alle Notizen im Ordner gehen mit, und auch die <b>Rechte</b> des Ordners (wer ihn sehen oder ändern darf) wandern mit. Rechte, die du am neuen Ort selbst nicht vergeben dürftest, werden dort begrenzt. Eine einzelne verschobene Notiz bekommt die Rechte ihres neuen Ordners. Zum Umbenennen eines Ordners brauchst du eine Verbindung zum Server. Bist du gerade offline, erledige es, sobald die Verbindung wieder da ist.')
     s += h2('Versionen: frühere Stände zurückholen')
     s += p('backsAIde merkt sich frühere Fassungen jeder Notiz. Hast du aus Versehen etwas gelöscht oder überschrieben:')
     s += schritte(
@@ -162,36 +164,36 @@ def kap_finden(pf):
         k('"genau so"') + ' in Anführungszeichen sucht genau diese Wortfolge',
         'Der Knopf <b>Aa</b> beachtet Groß- und Kleinschreibung. Mit „Unscharf suchen“ findest du auch Wörter mit Tippfehlern.',
     )
-    s += p('Wer sich auskennt, kann mit Schrägstrichen nach einem Muster suchen (regulärer Ausdruck), zum Beispiel ' + k('/[0-9]{5}/') + ' für fünfstellige Zahlen wie Postleitzahlen. Diese Suche läuft auf dem Server und braucht deshalb eine Verbindung; offline geht die normale Suche weiter. „Suche erklären“ zeigt dir, wie backsAIde deine Eingabe verstanden hat. Eine Suche, die du oft brauchst, speicherst du mit ☆ als Lesezeichen.')
+    s += p('Wer sich auskennt, kann mit Schrägstrichen nach einem Muster suchen (regulärer Ausdruck), zum Beispiel ' + k('/[0-9]{5}/') + ' für fünfstellige Zahlen wie Postleitzahlen. Diese Suche läuft auf dem Server und braucht deshalb eine Verbindung; offline funktioniert die normale Suche weiterhin. „Suche erklären“ zeigt dir, wie backsAIde deine Eingabe verstanden hat. Eine Suche, die du oft brauchst, speicherst du mit ☆ als Lesezeichen.')
     s += h2('Tags')
-    s += p('Der Reiter <b>„Tags“</b> links zeigt alle Schlagwörter mit der Zahl der Notizen. Ein Klick sucht alle Notizen mit diesem Tag. Tags dürfen Unterstufen haben, zum Beispiel ' + k('#haus/garten') + '. Ein Tag lässt sich dort auch umbenennen; backsAIde ändert ihn dann in allen Notizen, in denen du schreiben darfst.')
+    s += p('Der Reiter <b>„Tags“</b> links zeigt alle Schlagwörter mit der Zahl der Notizen. Ein Klick sucht alle Notizen mit diesem Tag. Tags können Unterebenen haben, zum Beispiel ' + k('#haus/garten') + '. Ein Tag lässt sich dort auch umbenennen; backsAIde ändert ihn dann in allen Notizen, in denen du schreiben darfst.')
     s += h2('Lesezeichen und Zuletzt geöffnet')
     s += ul(
         '<b>Lesezeichen:</b> Über ⋯ in der Notiz oder den Befehl „Lesezeichen setzen“ merkst du dir eine Notiz. Auch Suchen und Überschriften lassen sich merken. Im Reiter „Lesezeichen“ ordnest du sie in Gruppen.',
         '<b>Zuletzt:</b> Dieser Reiter zeigt die Notizen, die du zuletzt offen hattest.',
     )
     s += h2('Graph: deine Notizen als Netz')
-    s += p('Der <b>Graph</b> zeigt jede Notiz als Punkt und jeden Link als Linie. So siehst du, was zusammengehört und welche Notizen allein stehen. Du öffnest ihn mit dem Symbol ◎ in der Werkzeugleiste oder über Menü, Vernetzung.')
+    s += p('Der <b>Graph</b> zeigt jede Notiz als Punkt und jeden Link als Linie. So siehst du, was zusammengehört und welche Notizen allein stehen. Du öffnest ihn mit dem Symbol „Graph öffnen“ in der Werkzeugleiste oder über Menü, Vernetzung.')
     s += bild('v8-graph', 'Der Graph: Notizen als Punkte, Links als Linien.')
     s += ul(
         'Ein Klick auf einen Punkt öffnet die Notiz. Mit dem Mausrad zoomst du.',
         'Über das Zahnrad („Graph-Einstellungen“) filterst du, zum Beispiel nur bestimmte Ordner oder Tags, blendest Tags, Anhänge oder Notizen ohne Links ein und aus und färbst Gruppen ein.',
-        'Der <b>lokale Graph</b> (Symbol ◉, oder in der Notiz ⋯, „Verknüpfte Ansicht: Lokaler Graph“) zeigt nur die offene Notiz und ihre Nachbarn. Er folgt dir, wenn du eine andere Notiz öffnest. Mit „Tiefe“ legst du fest, wie viele Schritte weit er reicht.',
+        'Der <b>lokale Graph</b> (Symbol „Lokalen Graph öffnen“, oder in der Notiz ⋯, „Verknüpfte Ansicht: Lokaler Graph“) zeigt nur die offene Notiz und ihre Nachbarn. Er folgt dir, wenn du eine andere Notiz öffnest. Mit „Tiefe“ legst du fest, wie viele Schritte weit er reicht.',
     )
     s += h2('Kalender und Tagesnotiz')
     s += p('Eine <b>Tagesnotiz</b> ist eine Notiz pro Tag, mit dem Datum als Namen. Sie eignet sich für ein Tagebuch, Telefonnotizen oder eine Liste für heute.')
     s += ul(
-        'Das Symbol ▦ in der Werkzeugleiste öffnet die Tagesnotiz von heute. Gibt es sie noch nicht, legt backsAIde sie an.',
+        'Das Symbol „Tagesnotiz von heute öffnen“ in der Werkzeugleiste öffnet die Tagesnotiz von heute. Gibt es sie noch nicht, legt backsAIde sie an.',
         'Rechts im Reiter <b>„Kalender“</b> siehst du den Monat. Tage mit einer Notiz sind markiert. Ein Klick auf einen Tag öffnet dessen Notiz.',
-        'Unter Menü, Einstellungen, Reiter „Vorlagen und Tagesnotizen“ legst du Ordner, Datumsformat und eine Vorlage für Tagesnotizen fest. Dort schaltest du auch Wochennotizen ein, dann führt ein Klick auf die Kalenderwoche zur Wochennotiz.',
+        'Unter Menü, Einstellungen, Reiter „Vorlagen“ legst du Ordner, Datumsformat und eine Vorlage für Tagesnotizen fest. Dort schaltest du auch Wochennotizen ein, dann führt ein Klick auf die Kalenderwoche zur Wochennotiz.',
     )
     s += bild('v8-kalender', 'Der Kalender rechts mit Tagesnotizen.', 50)
-    s += p('Für schnelle Gedanken gibt es <b>„Schnell erfassen“</b> (Symbol ✎): Text eintippen, und backsAIde hängt ihn unten an die Tagesnotiz von heute an.')
+    s += p('Für schnelle Gedanken gibt es <b>„Schnell erfassen“</b> (Stift in der Werkzeugleiste): Text eintippen, und backsAIde hängt ihn unten an die Tagesnotiz von heute an.')
     s += h2('Abfragen und Ansichten')
     s += p('Eine <b>Abfrage</b> sammelt Notizen automatisch an einer Stelle. Schreibe dafür in eine Notiz einen Block wie diesen:')
     s += code('```query\ntag:#rezept\n```')
     s += p('In der Leseansicht steht an dieser Stelle dann die aktuelle Liste aller Notizen mit dem Tag „rezept“. Kommt ein neues Rezept dazu, erscheint es von selbst. In der Abfrage gilt dieselbe Schreibweise wie in der Suche.')
-    s += p('Eine <b>Ansicht</b> geht weiter: Sie zeigt Notizen als Tabelle, mit ihren Eigenschaften als Spalten, zum Beispiel alle Bücher mit Autor, Jahr und Bewertung. Über die Befehle (' + k('Strg+P') + ') wählst du „Neue Ansicht erstellen“. Es entsteht eine Datei mit der Endung ' + k('.ansicht') + '. Spalten, Filter und Sortierung legst du über „Quelltext bearbeiten“ fest. Neben der Tabelle gibt es auch eine Liste und ein Kanban-Brett mit Spalten.')
+    s += p('Eine <b>Ansicht</b> geht noch weiter: Sie zeigt Notizen als Tabelle, mit ihren Eigenschaften als Spalten, zum Beispiel alle Bücher mit Autor, Jahr und Bewertung. Über die Befehle (' + k('Strg+P') + ') wählst du „Neue Ansicht erstellen“. Es entsteht eine Datei mit der Endung ' + k('.ansicht') + '. Spalten, Filter und Sortierung legst du über „Quelltext bearbeiten“ fest. Neben der Tabelle gibt es auch eine Liste und ein Kanban-Board.')
     s += bild('v8-abfrage', 'Eine Ansicht als Tabelle über mehrere Notizen.')
     s += p('Kommst du von Obsidian: Base-Dateien (' + k('.base') + ') zeigt backsAIde an. Mit „In Ansicht umwandeln“ machst du daraus eine Ansicht, die du in backsAIde weiter bearbeitest.')
     s += h2('Pinnwand')
@@ -230,14 +232,14 @@ def kap_import_export(pf):
     s += h2('Exportieren')
     s += p('Was du exportierst, ist <b>nicht verschlüsselt</b>. Exportiert wird immer nur, was du lesen darfst.')
     s += h3('Eine Notiz')
-    s += p('In der Notiz auf ⋯, <b>„Exportieren …“</b>. Zur Wahl stehen Markdown (' + k('.md') + '), reiner Text (' + k('.txt') + '), Webseite (' + k('.html') + '), PDF und Word (' + k('.docx') + '). Für PDF öffnet sich der Druckdialog, dort wählst du „Als PDF speichern“.')
+    s += p('Klicke in der Notiz auf ⋯, <b>„Exportieren …“</b>. Zur Wahl stehen Markdown (' + k('.md') + '), reiner Text (' + k('.txt') + '), Webseite (' + k('.html') + '), PDF und Word (' + k('.docx') + '). Für PDF öffnet sich der Druckdialog, dort wählst du „Als PDF speichern“.')
     s += h3('Eine Pinnwand oder Ansicht')
     s += ul(
         '<b>Pinnwand:</b> Knopf „Exportieren“ (⇩) der Pinnwand: Bild (PNG), Vektorbild (SVG), PDF, Obsidian-Canvas (' + k('.canvas') + ') oder Markdown-Gliederung.',
         '<b>Ansicht:</b> Knopf „Exportieren“ über der Tabelle: CSV, Excel (' + k('.xlsx') + '), Markdown-Tabelle, JSON, HTML-Tabelle, PDF oder Obsidian-Base (' + k('.base') + '). Exportiert werden die Zeilen, die du gerade siehst (höchstens 5.000).',
     )
     s += h3('Ein Ordner')
-    s += p('Wähle den Ordner im Dateibaum und klicke oben auf <b>⇩</b> („Ordner exportieren“). Ohne gewählten Ordner exportierst du so den ganzen Tresor. Schneller geht es mit Umschalt und rechter Maustaste auf den Ordner.')
+    s += p('Wähle den Ordner im Dateibaum und klicke oben auf das <b>Download-Symbol</b> („Ordner exportieren“). Ohne gewählten Ordner exportierst du so den ganzen Tresor. Schneller geht es mit einem Rechtsklick auf den Ordner bei gedrückter Umschalttaste.')
     s += h2('Umzug in ein anderes Programm')
     s += p('Für den ganzen Tresor: Menü, Einstellungen, Reiter „Tresor“, Abschnitt <b>„Umzug in anderes Programm“</b>. Wähle das Ziel und klicke auf „Paket erstellen“.')
     s += bild('v8-export', 'Umzug in ein anderes Programm.', 80)
@@ -266,21 +268,21 @@ def kap_handy(pf):
     s += h2('Das Handy verbinden (mit QR-Code)')
     s += schritte(
         'Am PC im Browser: Menü, Schlüssel, Reiter <b>„Gerät verbinden“</b>, dann auf <b>„Android-Handy“</b> klicken.',
-        'Ist die Zwei-Faktor-Anmeldung an (auf neuen Servern immer), fragt backsAIde jetzt nach einem <b>frischen Code aus deiner Authenticator-App</b>. Ein Notfall-Code gilt hier nicht. Das schützt dich, falls jemand kurz an deinen angemeldeten PC kommt.',
+        'Ist die Zwei-Faktor-Anmeldung eingeschaltet (auf neuen Servern immer), fragt backsAIde jetzt nach einem <b>frischen Code aus deiner Authenticator-App</b>. Ein Notfall-Code gilt hier nicht. Das schützt dich, falls jemand kurz an deinen angemeldeten PC kommt.',
         'Es erscheint ein QR-Code. Er gilt 10 Minuten und nur einmal.',
         'Scanne ihn mit der Kamera des Handys und öffne den Link. Die backsAIde-App öffnet sich.',
         'Tippe in der App auf „Anmelden“. Das Handy bekommt dabei seinen eigenen Schlüssel.',
     )
     s += bild('v8-koppeln-code', 'Neues Gerät verbinden: Zuerst fragt backsAIde nach dem Code aus der Authenticator-App.', 80)
-    s += achtung('Bis er eingelöst ist, ist der QR-Code ein Zugang zu deinen Notizen. Zeige ihn niemandem und lass ihn nicht fotografieren.')
-    s += p('<b>Ohne Kamera:</b> Wähle am PC statt „Android-Handy“ den Knopf „Anderes Gerät (Code)“. Du bekommst einen Koppelcode wie ' + k('ABCD-EFGH') + '. In der App trägst du die Serveradresse ein (ohne ' + k('/download') + '), tippst auf „Weitere Möglichkeiten“, „Mit Koppelcode“ und gibst den Code ein.')
+    s += achtung('Solange der QR-Code nicht eingelöst ist, öffnet er jedem den Zugang zu deinen Notizen. Zeige ihn niemandem und lass ihn nicht fotografieren.')
+    s += p('<b>Ohne Kamera:</b> Wähle am PC statt „Android-Handy“ den Knopf „Anderes Gerät (Code)“. Du bekommst einen Koppelcode wie ' + k('ABCD-EFGH') + '. In der App trägst du unter „Mit dem PC verbinden“ die Serveradresse (ohne ' + k('/download') + ') und den Koppelcode ein und tippst auf „Koppeln“.')
     s += p('Klappt die Verbindung nicht, prüfe zuerst die Adresse: Sie muss im Browser des Handys die Anmeldeseite von backsAIde zeigen. Dann einen neuen QR-Code erzeugen, denn der alte ist nach 10 Minuten abgelaufen.')
     s += h2('So arbeitest du in der App')
-    s += p('Die App sieht aus wie backsAIde im Browser, nur schmaler. Die Seitenleisten öffnen sich als Schublade vom Rand: ☰ für Dateien, Suche und Tags, ⧉ für Links, Gliederung und Kalender.')
+    s += p('Die App sieht aus wie backsAIde im Browser, nur schmaler. Die Seitenleisten gleiten als Schublade vom Rand herein: das Ordner-Symbol links in der Reiterleiste für Dateien, Suche und Tags, das Symbol ganz rechts („Rechte Seitenleiste“) für Links, Gliederung und Kalender.')
     s += bild('v8-handy-start', 'backsAIde auf dem Handy.', 35, True)
     s += ul(
         '<b>Offline:</b> Ohne Internet schreibst du einfach weiter. Neue und geänderte Notizen merkt sich die App und schickt sie zum Server, sobald wieder Verbindung besteht. Einige Dinge brauchen den Server: Ordner umbenennen, die Suche mit regulären Ausdrücken und das Hochladen von Bildern. Die erledigst du, wenn du wieder online bist.',
-        '<b>Abgleich im Hintergrund:</b> Die App gleicht etwa alle 30 Sekunden ab. Die Benachrichtigung „Notizen werden im Hintergrund abgeglichen“ ist gewollt. Bremst dein Handy die App, erlaube ihr in den Android-Einstellungen unter Apps, backsAIde, Akku „Nicht eingeschränkt“.',
+        '<b>Abgleich im Hintergrund:</b> Die App gleicht etwa alle 30 Sekunden ab. Die Benachrichtigung „Abgleich aktiv“ ist gewollt. Bremst dein Handy die App, erlaube ihr in den Android-Einstellungen unter Apps, backsAIde, Akku „Nicht eingeschränkt“.',
         '<b>Teilen:</b> Text oder Bilder aus einer anderen App (zum Beispiel ein Foto aus der Galerie) schickst du über „Teilen“ an backsAIde. Ein Fenster fragt, in welche Notiz es kommt. Bilder werden als Anhang gespeichert.',
         '<b>Diktieren:</b> Tippe in die Notiz und nutze das Mikrofon der Tastatur.',
     )
@@ -299,7 +301,7 @@ def kap_handy(pf):
 
 
 def kap_aussehen(pf):
-    s = p('Wie backsAIde aussieht, stellst du selbst ein. Die Wahl liegt auf dem Server und gilt deshalb auf jedem Gerät, an dem du dich anmeldest.')
+    s = p('Wie backsAIde aussieht, stellst du selbst ein. Deine Einstellungen liegen auf dem Server und gelten deshalb auf jedem Gerät, an dem du dich anmeldest.')
     s += h2('Aussehen einstellen')
     s += p('Öffne Menü, Einstellungen (oder ' + k('Strg+,') + '), Reiter <b>„Aussehen“</b>.')
     s += bild('v8-einstellungen', 'Die Einstellungen, Reiter „Aussehen“.', 80)
@@ -307,16 +309,16 @@ def kap_aussehen(pf):
         '<b>Helligkeit:</b> Hell, Dunkel oder Automatisch (folgt deinem Gerät).',
         '<b>Akzentfarbe:</b> die Farbe von Knöpfen und Links. Ab Werk Violett wie im Logo, außerdem Grün, Türkis, Blau und Schiefer. Mit „Eigene Farbe“ wählst du jede Farbe. backsAIde zeigt dir dann den Kontrast an und passt die Farbe so an, dass Text lesbar bleibt.',
         '<b>Schrift der Notizen:</b> Mit Serifen, Serifenlos oder Schreibmaschine.',
-        '<b>Schriftgröße</b> der Notizen und der Oberfläche, jeweils mit einem Schieberegler. Bei kleiner Schrift oder schlechten Augen lohnt sich das zuerst.',
+        '<b>Schriftgröße</b> der Notizen und der Oberfläche, jeweils mit einem Schieberegler. Wenn du schlecht siehst, fang am besten hier an.',
         '<b>Abstände</b> (Luftig oder Kompakt) und <b>Rundung der Ecken</b>.',
         '<b>Sprache der Oberfläche:</b> Deutsch oder English. Weitere Sprachen kann ein Admin auf dem Server installieren.',
     )
     s += p('Gefällt dir etwas nicht mehr, bringt „Auf Standardwerte zurücksetzen“ alles in den Ausgangszustand.')
     s += p('Im Reiter <b>„Tresor“</b> stehen Einstellungen, die nur für dich und nur in diesem Tresor gelten: mit welcher Ansicht sich Notizen öffnen, der Ordner für neue Notizen, eine schmale Spalte für bessere Lesbarkeit, die Rechtschreibprüfung des Browsers und ob die Eigenschaften über dem Text stehen.')
     s += h2('Logo und Farbe')
-    s += p('Das Logo zeigt eine Büste mit Fingerabdruck und den Schriftzug „backsAIde · your private Second Brain“. Es steht oben in der Mitte, auf Anmeldung und Einrichtung und unter „Über backsAIde und Export“. Ein Klick darauf bringt dich zurück zu den Notizen. Die Akzentfarbe ist ab Werk Violett, passend zum Logo. Wer lieber Blau mag, wählt es bei „Akzentfarbe“.')
+    s += p('Das Logo zeigt eine Büste mit Fingerabdruck und den Schriftzug „backsAIde · your private Second Brain“. Oben links neben „Menü“ steht es klein (Symbol und Name), groß auf den Seiten für Anmeldung und Einrichtung und unter „Über backsAIde und Export“. Ein Klick darauf bringt dich zurück zu den Notizen. Die Akzentfarbe ist ab Werk Violett, passend zum Logo. Wer lieber Blau mag, wählt es bei „Akzentfarbe“.')
     s += h2('Diktieren')
-    s += p('backsAIde nimmt Diktat an wie eine Tastatur. Klicke in die Notiz und sprich los:')
+    s += p('Diktierter Text kommt in backsAIde genauso an wie getippter. Klicke in die Notiz und sprich los:')
     s += ul(
         '<b>Windows:</b> ' + k('Win+H') + ' oder ein Diktierprogramm wie Wispr Flow.',
         '<b>Mac:</b> die Diktierfunktion von macOS (Systemeinstellungen, Tastatur, Diktat).',
@@ -324,7 +326,7 @@ def kap_aussehen(pf):
     )
     s += p('backsAIde selbst hört nicht mit und schickt keine Aufnahme weg. Was mit deiner Stimme passiert, regelt das Diktierprogramm deines Geräts. Lies bei Bedarf dessen Datenschutzhinweise.')
     s += h2('Vorlesen')
-    s += p('backsAIde liest dir Notizen vor. Klicke in der Werkzeugleiste links auf <b>♪</b> oder wähle in den Befehlen den Eintrag „Vorlesen (Auswahl oder ganze Notiz)“. Hast du Text markiert, liest backsAIde nur diesen, sonst die ganze Notiz. Formatierungszeichen, Eigenschaften, Link-Adressen und Code lässt es dabei weg. Ein zweiter Klick auf ♪ oder „Vorlesen stoppen“ hört auf. Ein eigenes Tastenkürzel legst du unter Einstellungen, Reiter „Tastenkürzel“ fest.')
+    s += p('backsAIde liest dir Notizen vor. Klicke in der Werkzeugleiste links auf den <b>Lautsprecher</b> („Vorlesen“) oder wähle in den Befehlen den Eintrag „Vorlesen (Auswahl oder ganze Notiz)“. Hast du Text markiert, liest backsAIde nur diesen, sonst die ganze Notiz. Formatierungszeichen, Eigenschaften, Link-Adressen und Code lässt es dabei weg. Ein zweiter Klick auf den Lautsprecher oder „Vorlesen stoppen“ beendet das Vorlesen. Ein eigenes Tastenkürzel legst du unter Einstellungen, Reiter „Tastenkürzel“ fest.')
     s += p('backsAIde nutzt nur Stimmen, die auf deinem Gerät installiert sind. Online-Stimmen nimmt es bewusst nicht, weil der Text dafür an Google oder Microsoft ginge. Meldet backsAIde, dass keine deutsche Stimme da ist:')
     s += ul(
         '<b>Windows:</b> Einstellungen, Zeit und Sprache, Sprache und Region, Deutsch, „Sprachoptionen“, dort die Sprachausgabe hinzufügen. Danach gibt es Stimmen wie Hedda, Katja oder Stefan.',

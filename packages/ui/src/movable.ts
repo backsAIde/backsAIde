@@ -8,7 +8,7 @@ import { useEffect } from 'preact/hooks';
  * session only (in memory: no content, nothing in browser storage). On narrow screens (phones) nothing changes.
  */
 
-interface Placement { x: number; y: number; w: number | null; h: number | null }
+export interface Placement { x: number; y: number; w: number | null; h: number | null; vw?: number; vh?: number }
 
 const placements = new Map<string, Placement>();
 const NARROW = '(max-width: 640px)';
@@ -59,20 +59,33 @@ function onBar(el: HTMLElement, t: EventTarget | null): boolean {
  * Wires the box in `ref` up. `key` names the kind of dialog (its remembered place); `active` is false while the box
  * is not rendered.
  */
+/**
+ * Does a kept place still fit into a window of this size? A place the person chose (even partly off the edge) stays as
+ * long as the window is not smaller than when it was kept; a smaller window takes it only when the box fits whole.
+ */
+export function placementFits(p: Placement, vw: number, vh: number, boxWidth = 0): boolean {
+  if (p.vw === undefined || (vw >= p.vw && vh >= (p.vh ?? 0))) return true;
+  const w = p.w ?? boxWidth;
+  return p.x >= 0 && p.y >= 0 && p.x + w <= vw && p.y < vh;
+}
+
 export function useMovable(ref: RefObject<HTMLElement | null>, key: string, active = true): void {
   useEffect(() => {
     const el = ref.current;
     if (!active || !el) return;
     el.classList.add('movable');
     const saved = placements.get(key);
-    if (saved && !narrowScreen()) {
+    // 9.0.0 (design audit P1.7): a kept place that no longer fits the window (made smaller since) is dropped; the box
+    // opens in its normal place again instead of being pushed against the edge.
+    if (saved && !placementFits(saved, window.innerWidth, window.innerHeight, el.offsetWidth)) placements.delete(key);
+    else if (saved && !narrowScreen()) {
       if (saved.w !== null) el.style.width = `${saved.w}px`;
       if (saved.h !== null) el.style.height = `${saved.h}px`;
       setPos(el, saved.x, saved.y);
     }
     const remember = (): void => {
       if (!el.classList.contains('placed')) return;
-      placements.set(key, { x: px(el.style.left) ?? 0, y: px(el.style.top) ?? 0, w: px(el.style.width), h: px(el.style.height) });
+      placements.set(key, { x: px(el.style.left) ?? 0, y: px(el.style.top) ?? 0, w: px(el.style.width), h: px(el.style.height), vw: window.innerWidth, vh: window.innerHeight });
     };
 
     let drag: { id: number; dx: number; dy: number; on: Element } | null = null;

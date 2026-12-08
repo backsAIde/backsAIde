@@ -19,7 +19,8 @@ test('cockpit chips carry an index, not the name; text is escaped', () => {
   assert.equal(chipIndex('a1', 'c'), null);
   assert.equal(chipIndex('c1x', 'c'), null);
   assert.match(chipsHtml('a', ['helfer']), /data-action="agent"/);
-  assert.match(chipsHtml('s', []), /keine eigenen Skills/);
+  // 9.0.0 (design audit P1.4): an empty list draws nothing; the counts of the Kommandozentrale say 0.
+  assert.equal(chipsHtml('s', []), '');
 });
 
 test('cockpit tabs and widgets: escaped titles, state marks, one widget per tab', () => {
@@ -40,7 +41,7 @@ test('cockpit tabs and widgets: escaped titles, state marks, one widget per tab'
 
 test('cockpit terminal options stay in range; the note reference cannot break out of its quotes', () => {
   assert.deepEqual(JSON.parse(termOptions({ schrift: 99, farben: 'Hell' })).fontSize, 28);
-  assert.equal(JSON.parse(termOptions({ schrift: 'x', farben: '__proto__' })).theme.background, '#121113');
+  assert.equal(JSON.parse(termOptions({ schrift: 'x', farben: '__proto__' })).theme.background, '#111014');
   assert.equal(noteRef('Projekte/"Plan"\nneu.md'), 'die backsAIde-Notiz "Projekte/Planneu.md" ');
   assert.match(errorText('Error: low_memory'), /zu wenig freien Speicher/);
   assert.match(errorText('terminal_helper_missing'), /install-agenten-cockpit/);
@@ -58,7 +59,9 @@ test('cockpit keys: every button has a unique id and something to send; commands
   }
   for (const c of v.CMDS) assert.match(c.send, /^\/[a-z]+( [^\r]*)?\r$/, c.id);
   for (const g of v.CMD_GROUPS) assert.ok(v.CMDS.some((c) => c.group === g), g);
-  assert.equal(v.cmdLabel('kUsage'), 'Verbrauch');
+  // 9.0.0 (design audit P1.3): the group Konto is gone; a command still logs its label.
+  assert.equal(v.cmdLabel('kUsage'), null);
+  assert.equal(v.cmdLabel('kModel'), 'Modell');
   assert.equal(v.cmdLabel('kUp'), null);
   assert.equal(v.KEYS.kMode, '\x1b[Z');
   for (const a of ['rename', 'folder', 'ask-ok', 'ask-cancel', 'brief-make', 'brief-go', 'brief-load', 'skills-install']) assert.ok(v.COCKPIT_HTML.includes(`data-action="${a}"`), a);

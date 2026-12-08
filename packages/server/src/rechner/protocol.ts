@@ -14,6 +14,9 @@ import { randomBytes } from 'node:crypto';
  */
 
 export const RECHNER_PATH = '/v3/ext/rechner';
+
+/** 8.7.0: the pairing puts this in front of the computer's name in its device key's label (the hub takes it off). */
+export const RECHNER_LABEL_PREFIX = 'Rechner ';
 export const RECHNER_PROTOCOL = 1;
 /** Largest frame: an image of 10 MiB as base64 plus a little. */
 export const RECHNER_MAX_FRAME = 15 * 1024 * 1024;
@@ -266,7 +269,8 @@ export type FromAgent =
   | { t: 'file'; req: string; path?: string; error?: string }
   | { t: 'logs'; req: string; files: { uuid: string; size: number; mtime: number }[] }
   | { t: 'log'; req: string; text?: string; error?: string }
-  | { t: 'projects'; req: string; names: string[] };
+  /** 8.6.0: `cmds` says whether Claude may run commands on that computer (older agents do not send it). */
+  | { t: 'projects'; req: string; names: string[]; cmds?: 'blocked' | 'allowed' };
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -315,7 +319,7 @@ export function parseFromAgent(text: string): FromAgent | null {
       return { t: 'log', req: m.req, error: str(m.error, 40) ? m.error : 'failed' };
     case 'projects':
       if (!str(m.req, 16) || !REQ_ID.test(m.req) || !Array.isArray(m.names) || m.names.length > 500) return null;
-      return { t: 'projects', req: m.req, names: (m.names as unknown[]).filter(projectNameOk).slice(0, 500) };
+      return { t: 'projects', req: m.req, names: (m.names as unknown[]).filter(projectNameOk).slice(0, 500), ...(m.cmds === 'blocked' || m.cmds === 'allowed' ? { cmds: m.cmds } : {}) };
     default:
       return null;
   }

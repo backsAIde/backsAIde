@@ -1,4 +1,4 @@
-import { MCP_SERVER_LIMIT, MODULES, PRESETS, cleanSwitches, mcpNameOk, mcpTokenOk, mcpUrlOk, presetSwitches, type PresetId } from '@backsaide/core';
+import { MCP_SERVER_LIMIT, MODULES, PRESETS, RATING_CHOICES, cleanSwitches, mcpNameOk, mcpTokenOk, mcpUrlOk, presetSwitches, type PresetId, type RatingChoice } from '@backsaide/core';
 import type { ServerResponse } from 'node:http';
 import { CLOSE } from '../../collab/room.js';
 import { MAX_SYNC_BYTES, MAX_SYNC_FRAMES } from '../../collab/service.js';
@@ -9,7 +9,7 @@ import { requestContext } from '../../reqctx.js';
 import type { StoredNote } from '../../storage/notes.js';
 import type { ClaudeAccess, RuleRole, ServerRole, VaultRole } from '../../users/directory.js';
 import { MAX_UPLOAD_BYTES, runWebImport } from '../../webimport.js';
-import { type Call, type Route } from './router.js';
+import { freshCode, type Call, type Route } from './router.js';
 import { HttpError, baseRev, isObj, json, readBytes, readObject, str } from './util.js';
 import { legacyLicense } from './legacy-license.js';
 import { MAX_USERS, MemberLimitError } from '../../app/users.js';
@@ -18,6 +18,7 @@ import { CHAT_MAX_CHARS, ChatError } from '../../app/chat.js';
 import { VaultError } from '../../vault/vault.js';
 import { isKontrollwort } from '../../ausweis.js';
 import { wakeInfo } from '../../wake.js';
+import { parseHint } from '../../hinweise.js';
 import { vorgaengeAllowed, vorgaengeListeText, vorgangText } from '../mcp/tools.js';
 import { myTasks, taskOverview } from '../../app/assignments.js';
 import { clientAddress } from '../../netinfo.js';
@@ -60,6 +61,11 @@ const noteFull = (n: StoredNote): Record<string, unknown> => ({ ...noteMeta(n), 
 async function newsLangOf(c: Call): Promise<'de' | 'en'> {
   const q = c.url.searchParams.get('lang');
   return newsLang(q ?? (await c.service.users.getSettings(c.auth.userId)).language ?? 'de');
+}
+
+/** 8.6.0 (review hardening): the screen-lock routes only for the app's native side (header X-BSA-Native: 1). */
+function nativeOnly(c: Call): void {
+  if (c.req.headers['x-bsa-native'] !== '1') throw new HttpError(403, 'finger_unavailable');
 }
 
 /** The vault of the route, if the caller sees it at all. */
@@ -215,6 +221,81 @@ export function v3Routes(): Route[] {
       run: async (c) => {
         await c.service.users.markNewsSeen(c.auth.userId);
         json(c.res, 200, { ok: true, current: c.service.users.news.current });
+      },
+    },
+    // 8.8.0: the rating prompt. The page asks once at start; the choice is kept with the person (all devices). Claude keys
+    // neither see nor set it.
+    {
+      method: 'GET', path: '/v3/me/bewertung', noClaude: true,
+      run: (c) => json(c.res, 200, { due: c.service.users.ratingDue(c.auth.userId) }),
+    },
+    {
+      method: 'POST', path: '/v3/me/bewertung', noClaude: true,
+      run: async (c) => {
+        const b = await readObject(c.req);
+        if (!RATING_CHOICES.includes(b.wahl as RatingChoice)) throw new HttpError(400, 'bad_request', { field: 'wahl' });
+        await c.service.users.setRating(c.auth.userId, b.wahl as RatingChoice);
+        json(c.res, 200, { due: false });
+      },
+    },
+    // 9.0.0 (design audit F1): hints the person dismissed ("Später"), kept with the person on the server (all devices),
+    // with a fingerprint of the content: a changed content shows the hint again. Claude keys neither see nor set them.
+    {
+      method: 'GET', path: '/v3/me/hinweise', noClaude: true,
+      run: async (c) => json(c.res, 200, { seen: await c.service.users.hintsSeen(c.auth.userId) }),
+    },
+    {
+      method: 'POST', path: '/v3/me/hinweise', noClaude: true,
+      run: async (c) => {
+        const r = parseHint(await readObject(c.req));
+        if ('field' in r) throw new HttpError(400, 'bad_request', { field: r.field });
+        if ((await c.service.users.dismissHint(c.auth.userId, r)) === 'too_many') throw new HttpError(429, 'too_many');
+        json(c.res, 200, { seen: await c.service.users.hintsSeen(c.auth.userId) });
+      },
+    },
+    // 8.6.0: the phone's screen lock instead of the authenticator code for Claude on the person's computer (finger.ts).
+    // Only the app's own device (bearer key, device secret); the app's page cannot reach these paths (Net.java), only its
+    // native side. Enrolling needs one fresh authenticator code, checked after the device is known to qualify.
+    // Review 8.6.0 (hardening): they also need the header X-BSA-Native: 1, which only the app's native side sends
+    // (Net.requestOwn); a request the page makes through the app never carries it. Not an identity: a second fence.
+    {
+      method: 'GET', path: '/v3/me/finger', noClaude: true,
+      run: async (c) => {
+        nativeOnly(c);
+        json(c.res, 200, await c.service.fingerStatus(c.session, c.auth.kind, requestContext(c.req).device));
+      },
+    },
+    {
+      method: 'POST', path: '/v3/me/finger', noClaude: true,
+      run: async (c) => {
+        nativeOnly(c);
+        const b = await readObject(c.req);
+        const device = requestContext(c.req).device;
+        if (!(await c.service.fingerStatus(c.session, c.auth.kind, device)).available) throw new HttpError(403, 'finger_unavailable');
+        await freshCode(c, b);
+        const r = await c.service.fingerEnrol(c.session, c.auth.kind, device, b.publicKey);
+        if (r === 'bad_key') throw new HttpError(400, 'bad_key');
+        if (r !== 'ok') throw new HttpError(403, 'finger_unavailable');
+        json(c.res, 200, { enrolled: true });
+      },
+    },
+    {
+      method: 'DELETE', path: '/v3/me/finger', noClaude: true,
+      run: async (c) => {
+        nativeOnly(c);
+        if (!(await c.service.fingerRemove(c.session, c.auth.kind, requestContext(c.req).device))) throw new HttpError(403, 'finger_unavailable');
+        json(c.res, 200, { enrolled: false });
+      },
+    },
+    {
+      method: 'POST', path: '/v3/me/finger/challenge', noClaude: true,
+      run: async (c) => {
+        nativeOnly(c);
+        const b = await readObject(c.req);
+        if (b.purpose !== 'rechner') throw new HttpError(400, 'bad_request');
+        const challenge = await c.service.fingerChallenge(c.session, c.auth.kind, requestContext(c.req).device, 'rechner');
+        if (challenge === null) throw new HttpError(403, 'finger_unavailable');
+        json(c.res, 200, { challenge });
       },
     },
     // 8.5.0: how the person's own devices (the app) can wake this server from standby. Not for Claude keys.
@@ -552,6 +633,16 @@ export function v3Routes(): Route[] {
         const b = await readObject(c.req);
         await c.service.users.renameDevice(d, str(b, 'name', 60));
         json(c.res, 200, { ok: true });
+      },
+    },
+    {
+      // 8.6.0 (security review): the person removes the screen-lock way of one of their own devices (browser device
+      // list). No code: it only takes a way away, the device falls back to the authenticator code.
+      method: 'DELETE', path: /^\/v3\/devices\/([0-9a-f]{16})\/finger$/, noClaude: true,
+      run: async (c) => {
+        const id = c.params[0] ?? '';
+        if (c.service.users.device(id)?.userId !== c.auth.userId) throw new HttpError(404, 'not_found');
+        json(c.res, 200, { removed: await c.service.fingerRemoveByKey(c.auth.userId, id) });
       },
     },
     {

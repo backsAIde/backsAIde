@@ -38,8 +38,10 @@ test('an admin creates a user; the new person pairs in the browser and has to se
   await login(page, s.ownerToken, s.ownerCodes[1] ?? '');
   await page.getByRole('button', { name: 'Menü', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Verwaltung' }).click();
-  // 7.0: licence and source code (AGPL-3.0 § 13) in the administration, the member limit (default 10) in the backend.
-  await expect(page.getByRole('link', { name: /^https:\/\/github\.com\/backsAIde\/backsAIde\/tree\/v\d+\.\d+\.\d+$/ })).toBeVisible();
+  // 9.0 (audit P2.9): licence and source code (AGPL-3.0 § 13) stay under "Über" and in the footer; the administration
+  // no longer repeats the Software block. The member limit (default 10) is in the backend.
+  await expect(page.getByRole('heading', { name: 'Verwaltung', level: 2 })).toBeVisible();
+  await expect(page.locator('.page').getByRole('link', { name: /^https:\/\/github\.com\/backsAIde\/backsAIde\/tree\/v\d+\.\d+\.\d+$/ })).toHaveCount(0);
   // 7.4: the administration opens on the overview; people are one tab further.
   await page.getByRole('tab', { name: 'Benutzer' }).click();
   await expect(page.getByLabel(/Höchstzahl der Personen/)).toHaveValue('10');

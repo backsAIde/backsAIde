@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 9.0.0 "Papier mit Lila", day. Same values as Palette.java (PaletteTest compares them). -->
+    <color name="bsa_surface">#F7F5EC</color>
+    <color name="bsa_accent">#5746AF</color>
+    <!-- Android 8.0 cannot draw dark navigation symbols: the bar stays dark there (values-v27 makes it light). -->
+    <color name="bsa_nav">#111014</color>
+    <bool name="bsa_light_bars">true</bool>
+    <color name="backsaide_bg">#0B0818</color>
+</resources>

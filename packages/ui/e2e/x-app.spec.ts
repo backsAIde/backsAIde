@@ -18,6 +18,8 @@ let ownerSid = '';
 /** The app's own key (one key is one device). */
 let appToken = '';
 let owner: Client;
+/** Mia, made by the 6.4 rescue test; removed again at the end (member limit of the shared server). */
+let miaId = '';
 const fake = new FakeNative();
 
 test.beforeAll(async () => {
@@ -28,6 +30,10 @@ test.beforeAll(async () => {
   must(await owner.call('PUT', `/v3/vaults/${vault}/notes`, { path: NOTE, content: 'Start', baseRev: null }), 'note');
   ownerSid = /bsa_session=([^;]+)/.exec(owner.cookie)?.[1] ?? '';
   appToken = must(await owner.call<{ token: string }>('POST', '/v2/tokens', { label: 'Handy' }), 'app key').token;
+});
+
+test.afterAll(async () => {
+  if (miaId) must(await owner.call('DELETE', `/v3/users/${miaId}`), 'remove mia');
 });
 
 const editorText = (p: Page): Promise<string> =>
@@ -80,6 +86,8 @@ test('the app signs in through its native side (key, then a code) and edits live
   const s = state();
   const app = await openApp(browser);
   await app.page.getByLabel('Serveradresse').fill(s.base);
+  // 9.0.0 (app audit P2.3): pairing with the PC comes first; the access key is the second way, folded away.
+  await app.page.getByText('Mit Zugangsschlüssel anmelden').click();
   await app.page.getByLabel('Zugangsschlüssel').fill(appToken);
   await app.page.getByRole('button', { name: 'Öffnen' }).click();
   await expect(app.page.getByLabel('Code aus der Authenticator-App')).toBeVisible();
@@ -253,7 +261,7 @@ test('6.4 offline in the app: create, edit, rename and delete, across a restart;
   await expect.poll(() => banners(page)).toContainEqual(expect.stringContaining('offline angelegt'));
   await expect(page.locator('.statusbar')).toContainText('Offline angelegt, wird übertragen');
   await typeAtEnd(page, 'erster Satz');
-  await expect(page.locator('.notebar .state')).toHaveText('Offline gespeichert', { timeout: 5000 });
+  await expect(page.locator('.notebar .state')).toHaveText('Auf dem Handy gespeichert', { timeout: 5000 });
   await noteMenu(page, 'Umbenennen oder verschieben');
   await page.locator('#prompt-input').fill('Neu umbenannt');
   await page.getByRole('button', { name: 'Umbenennen' }).click();
@@ -308,7 +316,7 @@ test('6.4 conflicts after offline steps: a taken name gets a copy, a changed not
   await expect(page.getByRole('treeitem', { name: 'Geaendert', exact: true })).toHaveCount(0);
   await newNote(page, 'Doppelt');
   await typeAtEnd(page, 'vom Handy offline');
-  await expect(page.locator('.notebar .state')).toHaveText('Offline gespeichert', { timeout: 5000 });
+  await expect(page.locator('.notebar .state')).toHaveText('Auf dem Handy gespeichert', { timeout: 5000 });
   await renameInTree(page, 'Quelle', 'Ziel');
   // Meanwhile in the browser: the same new name, the deleted note changed, the rename target made.
   must(await owner.call('PUT', `/v3/vaults/${vault}/notes`, { path: 'Doppelt.md', content: 'vom Browser', baseRev: null }), 'note');
@@ -342,6 +350,7 @@ test('6.4 rights lost for offline creates: rescued into the personal vault (vaul
   const gone = must(await owner.call<{ vault: { id: string } }>('POST', '/v3/vaults', { name: 'Projekt' }), 'vault').vault.id;
   const lower = must(await owner.call<{ vault: { id: string } }>('POST', '/v3/vaults', { name: 'Projekt Zwei' }), 'vault').vault.id;
   const made = must(await owner.call<{ id: string; pairing: { code: string } }>('POST', '/v3/users', { name: 'Mia Mobil', role: 'member' }), 'user');
+  miaId = made.id;
   for (const v of [gone, lower]) must(await owner.call('PUT', `/v3/vaults/${v}/members/${made.id}`, { role: 'editor' }), 'member');
   const paired = must(await new Client(s.base, null, '').call<{ token: string }>('POST', '/v2/pair', { code: made.pairing.code, label: 'Mia Handy' }), 'pair');
   const dev = 'e2e5'.repeat(8);
@@ -368,11 +377,11 @@ test('6.4 rights lost for offline creates: rescued into the personal vault (vaul
   await pickVault(page, lower);
   await newNote(page, 'Leseplan');
   await typeAtEnd(page, 'Text im Lese-Tresor');
-  await expect(page.locator('.notebar .state')).toHaveText('Offline gespeichert', { timeout: 5000 });
+  await expect(page.locator('.notebar .state')).toHaveText('Auf dem Handy gespeichert', { timeout: 5000 });
   await pickVault(page, gone);
   await newNote(page, 'Geheimplan');
   await typeAtEnd(page, 'Text im verschwundenen Tresor');
-  await expect(page.locator('.notebar .state')).toHaveText('Offline gespeichert', { timeout: 5000 });
+  await expect(page.locator('.notebar .state')).toHaveText('Auf dem Handy gespeichert', { timeout: 5000 });
   // Meanwhile: Mia leaves "Projekt" and may only read in "Projekt Zwei".
   must(await owner.call('PUT', `/v3/vaults/${gone}/members/${made.id}`, { role: null }), 'leave');
   must(await owner.call('PUT', `/v3/vaults/${lower}/members/${made.id}`, { role: 'reader' }), 'reader');

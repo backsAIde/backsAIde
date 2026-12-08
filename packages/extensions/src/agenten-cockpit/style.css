@@ -1,140 +1,178 @@
 html, body { margin: 0; height: 100%; }
 /* 7.1 (Pi test): hidden wins over a display rule (the question row is a flex row and stayed visible). */
 [hidden] { display: none !important; }
-/* 7.4: the colours of the app (violet-tinted greys, the logo violet as accent); the brown of 7.1 is gone. */
-/* 7.4.2: the terminal sits on the page colour like the rest of the app (was its own violet). */
-:root { --bg: #fdfcfd; --text: #211f26; --muted: #65636d; --line: #dbd8e0; --line-strong: #c8c4cf; --accent: #6e56cf; --soft: rgba(110, 86, 207, 0.1); --ok: #1d8756; --term: #121113; --focus: #7d66d9; }
+/* 9.0.0 (design audit P2.4, P3.8): the cockpit draws with the app's own tokens. The page hands them to the frame as
+   --bsa-* (packages/ui/src/ext/theme-tokens.ts) and again whenever the theme or the accent changes, so there is no copy
+   of a colour here and dark follows the app live. Only the terminal box keeps its own dark (it matches the terminal's
+   colour scheme "Dunkel", a setting of its own). */
+:root {
+  --bg: var(--bsa-bg); --surface: var(--bsa-surface); --surface-2: var(--bsa-surface-2); --raised: var(--bsa-raised);
+  --text: var(--bsa-text); --muted: var(--bsa-muted); --line: var(--bsa-line); --line-strong: var(--bsa-line-strong);
+  --accent: var(--bsa-accent); --accent-hover: var(--bsa-accent-hover); --on-accent: var(--bsa-on-accent);
+  --accent-soft: var(--bsa-accent-soft); --accent-text: var(--bsa-accent-text); --focus: var(--bsa-focus);
+  --danger: var(--bsa-danger); --danger-soft: var(--bsa-danger-soft); --danger-text: var(--bsa-danger-text);
+  --warn: var(--bsa-warn); --ok: var(--bsa-ok); --ok-soft: var(--bsa-ok-soft); --radius: var(--bsa-radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --term: #111014;
+  color-scheme: light;
+}
 /* 7.4.2 (UI review): native fields and scroll bars follow the theme; a hidden text for screen readers. */
-:root { color-scheme: light; }
 html[data-theme='dark'] { color-scheme: dark; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-html[data-theme='dark'] { --bg: #121113; --text: #eeeef0; --muted: #b5b2bc; --line: #3c393f; --line-strong: #49474e; --accent: #a594f9; --soft: rgba(165, 148, 249, 0.14); --ok: #5fcf9b; }
+::selection { background: var(--bsa-selection); }
 body { font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); overflow: auto; }
 /* 7.1 (Pi test): columns of minmax(0, 1fr), not auto, so xterm's fixed-width screen cannot hold the grid open and the
    terminal shrinks with a narrower window. */
-main.cockpit { padding: 8px 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-button { font: inherit; font-size: 0.93em; min-height: 28px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-button:hover { border-color: var(--line-strong); background: var(--soft); }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button[disabled] { opacity: 0.5; cursor: default; }
-button.small { font-size: 0.85em; padding: 2px 8px; }
-/*
- * 7.4.2, the buttons of the app.
- * From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/plastic-quail-42
- * MIT License, Copyright (c) https://uiverse.io/satyamchaudharydev/great-seahorse-44, Yaya12085 (Yaya Mohamed)
- * Adapted: backsAIde violet and indigo, compact, smaller shadow.
- */
-:root { --btn-grad: linear-gradient(15deg, #5746af, #6e56cf, #5b5bd6, #3e63dd, #3358d4, #3e63dd, #5b5bd6, #6e56cf, #5746af) no-repeat #5b4cc8; }
-button {
-  border: none; border-radius: 999px; padding: 3px 12px; font-weight: 600; color: #ffffff;
-  background: var(--btn-grad); background-size: 300%; background-position: left center;
-  text-shadow: 1px 1px 2px rgb(30 20 80 / 45%); box-shadow: 0 7px 6px -6px rgb(0 0 0 / 35%); transition: background 0.3s ease;
-}
-button:hover { border: none; background: var(--btn-grad); background-size: 320%; background-position: right center; }
-button.small { padding: 2px 9px; }
-@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+main.cockpit { padding: var(--space-2) 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 
-/* Tab bar: scrolls sideways when there are many sessions. */
+/* 9.0.0 (design audit P2.1, P2.2): the buttons of the app, three levels. Quiet is the default (frame, no fill); only
+   "+ Claude" is .primary; no gradients, no text shadows; labels never wrap. */
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-size: 0.93em; font-weight: 600; line-height: 1.2; min-height: 28px; padding: 0 10px; margin: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  white-space: nowrap; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+button:hover { background: var(--surface-2); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+/* Disabled: flat grey, no frame colour, no hover; it must not invite a click. */
+button:disabled, button:disabled:hover { background: var(--surface-2); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+button.small { font-size: 0.85em; min-height: 26px; padding: 0 8px; }
+/* Small symbol buttons (Eigenes Fenster, Höhe, Einklappen): Lucide (ISC, see LIZENZEN.md) as CSS masks, because the
+   frame cleaner keeps no svg. The name comes from aria-label or a hidden text, the explanation from title. */
+button.icon { min-width: 28px; padding: 0 6px; }
+.ci { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--ci) center / contain no-repeat; mask: var(--ci) center / contain no-repeat; }
+.ci.i-window { --ci: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E"); }
+.ci.i-height { --ci: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20'/%3E%3Cpath d='m8 18 4 4 4-4'/%3E%3Cpath d='m8 6 4-4 4 4'/%3E%3C/svg%3E"); }
+.ci.i-up { --ci: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E"); }
+.ci.i-down { --ci: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.ci.i-more { --ci: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='19' cy='12' r='1'/%3E%3Ccircle cx='5' cy='12' r='1'/%3E%3C/svg%3E"); }
+
+/* Head row: the word mark, the tabs (they scroll sideways when there are many), the usage and the buttons. */
 .top { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; min-width: 0; flex: 1 1 260px; }
-.tab { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; flex: 0 0 auto; }
-.tab.on { background: var(--soft); border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); font-weight: 600; }
-.tab button { border: 0; border-radius: 6px; padding: 3px 8px; background: none; color: inherit; text-shadow: none; box-shadow: none; }
-.tab button:hover { background: none; }
+.brand { font-weight: 700; white-space: nowrap; }
+/* The coloured "AI" of the brand name (owner's rule), as in the app's header. */
+.brand .ai { color: var(--accent); }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; min-width: 0; flex: 1 1 260px; align-items: center; }
+.tab { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); flex: 0 0 auto; }
+.tab.on { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); font-weight: 600; }
+.tab button { border: 0; border-radius: var(--radius); padding: 0 8px; background: none; color: inherit; }
+.tab button:hover { background: var(--accent-soft); }
 .tab.on .tabbtn { color: var(--text); }
+.tab:hover { border-color: var(--line-strong); }
 .tabbtn::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--muted); }
 .tabbtn.live::before { background: var(--ok); }
 .tabbtn.wait::before { background: var(--accent); }
-.tab .x { opacity: 0.6; padding: 4px 7px; }
-.tab .x:hover { opacity: 1; }
-.adds { display: flex; gap: 6px; }
+.tab .x, .tab .tmore { color: var(--muted); padding: 0 7px; }
+.tab .x:hover, .tab .tmore:hover { color: var(--text); }
+.usage { color: var(--muted); font-size: 0.88em; white-space: nowrap; }
+.adds { display: flex; gap: 6px; align-items: center; }
+/* The tab menu (actions of the active tab) and the question row under the head. */
+.tabmenu { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.tabmenu .lbl { flex: 0 0 auto; }
 
-/* Quick keys above the terminal. */
+/* Steering keys above the terminal: quiet, and disabled while no session runs (design audit P2.1). */
 .keys { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.keys button { font-size: 0.88em; padding: 3px 9px; }
-.state { opacity: 0.75; margin-left: auto; font-size: 0.88em; }
-.hint { margin: 0; font-size: 0.88em; opacity: 0.85; min-height: 1.2em; }
+.keys button { font-size: 0.88em; padding: 0 9px; }
+.keys button.stop { margin-left: 8px; color: var(--danger-text); border-color: var(--danger-text); background: var(--danger-soft); font-weight: 600; }
+.keys button.stop:disabled { color: inherit; border-color: inherit; background: none; font-weight: inherit; }
+.state { margin-left: auto; font-size: 0.88em; }
+.hint { margin: 0; font-size: 0.88em; min-height: 1.2em; }
 
 .terms { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* 7.1 (Pi test): the terminal fills the visible view below the controls, so Claude's input line and status stay in
-   sight; the quick start below is reached by scrolling. Bounded, so a frame sized by its content cannot grow on. */
-.term { height: clamp(220px, calc(100vh - 150px), 1400px); background: var(--term); border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-sizing: border-box; min-width: 0; overflow: hidden; }
+   sight; the rest below is reached by scrolling. Bounded, so a frame sized by its content cannot grow on. */
+.term { height: clamp(220px, calc(100vh - 150px), 1400px); background: var(--term); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px; box-sizing: border-box; min-width: 0; overflow: hidden; }
 @media (max-width: 700px) { .term { height: clamp(200px, calc(100vh - 210px), 1400px); } .state { margin-left: 0; width: 100%; } }
 
-/* Quick start: own commands, skills and agents. */
-.launch { display: grid; gap: 4px; }
-.row { display: flex; gap: 8px; align-items: baseline; }
-.lbl { flex: 0 0 64px; font-size: 0.85em; opacity: 0.7; }
+/* Rows of chips with a label in front (command groups, own commands and agents, the skill matrix). */
+.row { display: flex; gap: var(--space-2); align-items: baseline; }
+.lbl { flex: 0 0 72px; font-size: 0.85em; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.chip { font-size: 0.85em; padding: 2px 8px; border-radius: 999px; }
+.chip { font-size: 0.85em; min-height: 26px; padding: 0 9px; border-radius: 999px; }
 
 /* 7.1: command groups under the terminal, the question row, the briefing and the log. */
-.cmds, .brief, .log { display: grid; gap: 4px; }
-.cmds .chips button { font-size: 0.85em; padding: 2px 9px; }
-.ask { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.cmds, .brief, .log { display: grid; gap: 6px; }
+.cmds .chips button { font-size: 0.85em; min-height: 26px; padding: 0 9px; }
+.ask { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ask label { font-size: 0.88em; }
-.ask input { font: inherit; flex: 1 1 200px; min-width: 0; max-width: 360px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: inherit; }
-.brieftext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font-size: 0.9em; padding: 6px 8px; border-radius: 8px; background: var(--soft); }
+.ask input { font: inherit; flex: 1 1 200px; min-width: 0; max-width: 360px; padding: 3px 6px; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); color: inherit; }
+.brieftext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font-size: 0.9em; padding: 6px 8px; border-radius: var(--radius-lg); background: var(--surface-2); }
 .loglist { margin: 0; padding-left: 18px; font-size: 0.85em; }
-@media (max-width: 700px) { .lbl { flex-basis: 52px; } .keys button { padding: 5px 10px; } }
+@media (max-width: 700px) { .lbl { flex-basis: 56px; } .keys button { padding: 0 10px; min-height: 34px; } }
 
-.plan summary, .cmds summary, .brief summary, .log summary { cursor: pointer; opacity: 0.85; }
-.muted { opacity: 0.7; }
+.plan summary, .cmds summary, .brief summary, .log summary { cursor: pointer; }
 .field { display: grid; gap: 2px; margin: 6px 0; max-width: 520px; }
-textarea, input[type='number'] { font: inherit; }
+textarea, input[type='number'] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 3px 6px; }
+input[type='checkbox'] { accent-color: var(--accent); }
+::placeholder { color: var(--muted); opacity: 1; }
 
-/* 7.4.2 (UI review), small points: muted text by colour, not by fading (fading fell under 4.5:1); session tabs answer
-   the mouse; the terminal height follows the visible height on phones (dvh, with vh as fallback); no double-tap zoom. */
-.state, .hint, .lbl, .muted { opacity: 1; color: var(--muted); }
-.tab .x { opacity: 1; color: var(--muted); }
-.tab .x:hover { color: var(--text); }
-.tab:hover { border-color: var(--line-strong); }
-.tab button:hover { background: var(--soft); }
-button { touch-action: manipulation; }
+/* 7.4.2 (UI review): muted text by colour, not by fading (fading fell under 4.5:1); the terminal height follows the
+   visible height on phones (dvh, with vh as fallback). */
+.state, .hint, .lbl, .muted { color: var(--muted); }
 @supports (height: 100dvh) {
   .term { height: clamp(220px, calc(100dvh - 150px), 1400px); }
   @media (max-width: 700px) { .term { height: clamp(200px, calc(100dvh - 210px), 1400px); } }
 }
 /* 7.4.4 (UI review): scrolling inside the terminal does not move the page behind it, and no double-tap zoom there (pan
-   and pinch stay, so xterm's own touch scrolling works); no grey flash on tapped buttons; the question field shows its
-   keyboard focus like the buttons do. The gradient hover above stays: it has no transition under reduced motion. */
+   and pinch stay, so xterm's own touch scrolling works); the fields show their keyboard focus like the buttons do. */
 .term { overscroll-behavior: contain; touch-action: manipulation; }
-button { -webkit-tap-highlight-color: transparent; }
-.ask input:focus-visible, .field input:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+.ask input:focus-visible, .field input:focus-visible, .field textarea:focus-visible, .newproj input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--accent); }
 
 /* 7.6.0: Kommandozentrale (overview above the terminals). */
-.zentrale { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 10px; }
+.zentrale { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px 10px 10px; background: var(--surface); }
 .zentrale > summary { font-weight: 700; cursor: pointer; }
 .zhead { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 4px 0 8px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-.tile { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
-.tile .n { font-size: 1.6em; font-weight: 700; color: var(--accent); line-height: 1.1; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-2); }
+.tile { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px 10px; display: flex; flex-direction: column; background: var(--bg); }
+.tile .n { font-size: 1.6em; font-weight: 700; color: var(--accent-text); line-height: 1.1; }
 .tile .l { color: var(--muted); font-size: 0.9em; }
-.zgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
-.zbox { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+.zgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.zbox { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 6px 10px; margin-top: var(--space-2); background: var(--bg); display: grid; gap: 6px; align-content: start; }
 .zgrid .zbox { margin-top: 0; }
-.zbox h3 { font-size: 0.95em; margin: 2px 0 6px; }
+.zbox h3 { font-size: 0.95em; margin: 2px 0 0; }
+.zbox p { margin: 0; }
 progress.bar { width: 100%; height: 10px; accent-color: var(--accent); }
 ul.tasks { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
-button.task { width: 100%; text-align: left; font-weight: 500; background: transparent; color: var(--text); border: 1px solid var(--line); text-shadow: none; box-shadow: none; border-radius: 6px; }
-button.task:hover { background: var(--soft); border: 1px solid var(--line-strong); }
+button.task { width: 100%; justify-content: flex-start; text-align: left; font-weight: 500; white-space: normal; border-color: var(--line); }
 button.task.done { color: var(--muted); text-decoration: line-through; }
-.chip.on { outline: 2px solid var(--accent); outline-offset: 1px; }
-.zentrale details.more { margin-top: 6px; }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 .zentrale details.more > summary { cursor: pointer; color: var(--muted); }
+/* 9.0.0 (design audit P1.4): the buttons of the former quick start, now in the Skills box. */
+.zbox .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 /* 7.6.0: the new-project row. */
-.newproj { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-.newproj input { flex: 1 1 160px; min-width: 0; font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+.newproj { display: flex; gap: 6px; flex-wrap: wrap; }
+.newproj input { flex: 1 1 160px; min-width: 0; font: inherit; padding: 3px 8px; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); color: inherit; }
 
 /* 7.7.0: the chat drawer. Its height comes from a marker element (#dsz) the worker draws; Ganz keeps the 7.1 height. */
 .dsz { display: none; }
-.drawer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.drawer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .cockpit:has(.dsz .s0) .term { height: 260px; }
 .cockpit:has(.dsz .s1) .term { height: 420px; }
 .cockpit:has(.dsz .s2) .term { height: 600px; }
 /* The overview scrolls in itself when it is long, so the chats below stay in reach. */
 .zentrale[open] { max-height: 520px; overflow: auto; }
-/* 7.7.0: a limit at 80 % or more stands out. */
-progress.bar.hoch { accent-color: #d1495b; }
+/* 7.7.0: a limit at 80 % or more stands out, in the app's danger colour (9.0.0, was a colour of its own). */
+progress.bar.hoch { accent-color: var(--danger); }
 
 
+
+/* 8.8.0 (phone test 06.12.): on a touch screen the terminal fills the visible pane (--bsa-vh, sent by the page; the
+   frame grows with its content, so 100vh inside it says nothing), whatever height step is chosen. The steering keys
+   sit right under it in one row that scrolls sideways, so they stay next to the input line; the hint follows below.
+   9.0.0 (app audit P1.7): also on any narrow screen (a phone with a mouse, DeX, a stylus), not only by pointer type;
+   "Eigenes Fenster" and "Höhe" make no sense there and go (reduction filter of the app audit). */
+@media (pointer: coarse), (max-width: 700px) {
+  .drawer { display: flex; flex-direction: column; }
+  .drawer > .terms { order: -1; }
+  .keys { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .keys > * { flex: 0 0 auto; }
+  .keys .state { width: auto; margin-left: 0; white-space: nowrap; }
+  #drawer-size, #popout, .brand { display: none; }
+  .term,
+  .cockpit:has(.dsz :is(.s0, .s1, .s2)) .term { height: max(240px, calc(var(--bsa-vh, 100vh) - 64px)); }
+}

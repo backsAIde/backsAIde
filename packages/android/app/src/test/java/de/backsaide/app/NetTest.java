@@ -22,6 +22,7 @@ public class NetTest {
     @Test
     public void deviceSecretIsSentKeptAndStrippedFromTheBody() throws Exception {
         List<String> seen = new ArrayList<>();
+        List<String> nativeSeen = new ArrayList<>();
         // A minimal HTTP server (the JDK's com.sun.net.httpserver is not on the Android test classpath).
         ServerSocket s = new ServerSocket(0);
         Thread t = new Thread(() -> {
@@ -37,6 +38,7 @@ public class NetTest {
                     }
                     if (h.containsKey("content-length")) len = Integer.parseInt(h.get("content-length"));
                     for (int i = 0; i < len; i++) in.read();
+                    nativeSeen.add(first.split(" ")[1] + " " + h.get("x-bsa-native"));
                     seen.add(first.split(" ")[1] + " " + h.get("authorization") + " " + h.get("x-device") + " " + h.get("x-device-secret"));
                     byte[] body = "{\"ok\":true,\"deviceSecret\":\"geheimes-geraete-geheimnis\"}".getBytes(StandardCharsets.UTF_8);
                     OutputStream o = c.getOutputStream();
@@ -65,6 +67,11 @@ public class NetTest {
             assertEquals(400, net.request("GET", "/mcp", null).code);
             assertEquals(400, net.request("TRACE", "/v3/me", null).code);
             assertEquals("refused paths never reach the server", 2, seen.size());
+            // Review 8.6.0 (hardening): only the native side's own requests carry X-BSA-Native; page requests never.
+            assertEquals("/v2/settings null", nativeSeen.get(0));
+            assertEquals("/v3/me null", nativeSeen.get(1));
+            assertEquals(200, net.requestOwn("GET", "/v3/me/finger", null).code);
+            assertEquals("/v3/me/finger 1", nativeSeen.get(2));
         } finally {
             s.close();
         }
@@ -77,5 +84,17 @@ public class NetTest {
         assertEquals("kaputt deviceSecret", Net.withoutSecret("kaputt deviceSecret"));
         assertEquals("{}", Net.withoutSecret("{kaputt deviceSecret"));
         assertEquals("", Net.withoutSecret(""));
+    }
+
+    /** Security review 8.6.0 (H1): "." and empty segments are folded away by the server, so the page filter refuses them. */
+    @Test
+    public void dotAndEmptySegmentsAreRefused() {
+        for (String p : new String[]{"/v2/./tokens", "/v2/./mfa/verify", "/v2/./pair", "/v2/./pairings", "/v3/me/./finger", "/v3//me/finger", "/v2//tokens", "/v2/.", "/v2/./health"}) {
+            assertFalse(p, Net.pathAllowed(p));
+            assertFalse(p, Net.allowed("POST", p));
+        }
+        assertTrue(Net.pathAllowed("/v2/health"));
+        assertTrue(Net.pathAllowed("/v2/notes/a.md"));
+        assertTrue(Net.pathAllowed("/v3/vaults/0123456789abcdef/notes?path=a/./b"));
     }
 }

@@ -1,35 +1,110 @@
-import { h, render } from 'preact';
+import { h, render, type ComponentChild } from 'preact';
 import { api, ApiError } from '../api.js';
-import { Prompt, withFreshCode, type AskPrompt } from '../common.js';
+import { Dialog, Prompt, withFreshCode, type AskPrompt } from '../common.js';
 import { t } from '../i18n.js';
-import { inApp } from '../native.js';
+import { inApp, nativeFinger } from '../native.js';
 
 /**
  * 8.2 (security review 8.2, D3): Claude Code on the person's own computer needs a fresh code of the authenticator app
  * for every session (when two-factor sign-in is on). Asked in the page's own dialog, never by the extension frame; the
  * same steps as every other fresh code (`withFreshCode`), with a hint that says why.
  */
-function askCode(o: AskPrompt): Promise<string | null> {
+const codeHint = (): string => t('Claude startet auf deinem eigenen Rechner und kann dort arbeiten. Deshalb fragt backsAIde vor jeder Sitzung dort nach einem frischen Code.');
+
+/** Shows a dialog of the page until it calls `done`, then takes it away again. */
+function showDialog<T>(build: (done: (v: T | null) => void) => ComponentChild): Promise<T | null> {
   const host = document.createElement('div');
   document.body.appendChild(host);
   return new Promise((resolve) => {
-    const done = (v: string | null): void => {
+    const done = (v: T | null): void => {
       render(null, host);
       host.remove();
       resolve(v);
     };
-    render(
-      h(Prompt, {
-        label: o.label,
-        initial: '',
-        hint: t('Claude startet auf deinem eigenen Rechner und kann dort arbeiten. Deshalb fragt backsAIde vor jeder Sitzung dort nach einem frischen Code.'),
-        okText: t('Starten'),
-        onOk: (v: string) => done(v),
-        onClose: () => done(null),
-      }),
-      host,
-    );
+    render(build(done), host);
   });
+}
+
+function askCode(o: AskPrompt): Promise<string | null> {
+  return showDialog<string>((done) =>
+    h(Prompt, {
+      label: o.label,
+      initial: '',
+      hint: codeHint(),
+      okText: t('Starten'),
+      onOk: (v: string) => done(v),
+      onClose: () => done(null),
+    }),
+  );
+}
+
+/** 8.6.0: the code dialog of the app, with the offer to confirm with the phone's screen lock from now on. */
+function askCodeInApp(offerFinger: boolean): Promise<{ code: string; enrol: boolean } | null> {
+  const label = t('Code aus der Authenticator-App');
+  let code: HTMLInputElement | null = null;
+  let enrol: HTMLInputElement | null = null;
+  return showDialog<{ code: string; enrol: boolean }>((done) =>
+    h(Dialog, { label, onClose: () => done(null), children:
+      h('form', { onSubmit: (e: Event) => { e.preventDefault(); done({ code: (code?.value ?? '').trim(), enrol: enrol?.checked === true }); } },
+        h('label', { for: 'finger-code' }, h('strong', null, label)),
+        h('input', { id: 'finger-code', type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', ref: (el: HTMLInputElement | null) => { code = el; el?.focus(); } }),
+        h('p', { class: 'tiny muted' }, codeHint()),
+        offerFinger
+          ? h('label', { class: 'row' },
+              h('input', { type: 'checkbox', checked: true, ref: (el: HTMLInputElement | null) => { enrol = el; } }),
+              h('span', null, t('Ab jetzt in dieser App mit Finger bestätigen (oder Gesicht, PIN der Displaysperre) statt mit Code. Dafür reicht dieser eine Code.')))
+          : null,
+        h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, t('Starten')), h('button', { type: 'button', onClick: () => done(null) }, t('Abbrechen'))),
+      ) }),
+  );
+}
+
+type StartBody = Record<string, unknown>;
+
+/**
+ * 8.6.0: a session on the person's computer in the Android app. With the screen-lock key set up, the phone's prompt
+ * (finger, face or PIN) signs a fresh challenge of the server instead of a code; cancelled or refused, the code dialog
+ * follows as before. Without the key, the code dialog offers to set it up with the very code typed there (the code is
+ * then spent on the set-up, and the start goes on with the finger). Null: the person cancelled.
+ */
+export async function startInApp(post: (extra: StartBody) => Promise<{ id: string }>): Promise<{ id: string } | null> {
+  // The phone removed a key the screen lock can no longer unlock (FingerOps.proof answers 410 and forgets it).
+  let invalidated = false;
+  const withFinger = async (): Promise<{ id: string } | null> => {
+    const p = await nativeFinger.proof('rechner');
+    if (p.status === 410) invalidated = true;
+    if (p.status !== 200) return null;
+    try {
+      return await post({ finger: { challenge: p.challenge, signature: p.signature } });
+    } catch (x) {
+      if (x instanceof ApiError && x.code === 'finger_invalid') return null;
+      throw x;
+    }
+  };
+  let info = await nativeFinger.info().catch(() => null);
+  if (info?.ready) {
+    const r = await withFinger();
+    if (r) return r;
+    // Not asked again: only a key the phone removed changes what to offer (set it up again with this one code).
+    if (invalidated) info = { ...info, ready: false };
+  }
+  const offer = info !== null && info.supported && info.available && !info.ready;
+  const ans = await askCodeInApp(offer);
+  if (ans === null) return null;
+  if (ans.enrol && offer) {
+    const e = await nativeFinger.enrol(ans.code);
+    if (e.status === 200) {
+      const r = await withFinger();
+      if (r) return r;
+      // The code went into the set-up: the next try asks for a new one.
+      const again = await askCode({ label: t('Code aus der Authenticator-App'), initial: '' });
+      return again === null ? null : post({ code: again.trim() });
+    }
+    // The server refused the code (wrong, used, too many tries): the same answer as for a start with it.
+    if (e.error === 'code_invalid' || e.error === 'code_required' || e.error === 'too_many_attempts') throw new ApiError(e.status, e.error, {});
+    // Otherwise the phone could not make the key (no screen lock): the code was not used, it starts the session.
+  }
+  return post({ code: ans.code });
 }
 
 /**
@@ -51,6 +126,9 @@ export interface TermInfo {
   attached: boolean;
   /** 8.4.0: a chat session (whole stream-json lines) instead of a terminal. */
   chat?: boolean;
+  /** 8.7.0: on a computer: its name, and the computers before it in the person's order that did not answer. */
+  machine?: string;
+  skipped?: string[];
 }
 
 /** Why a link ended: the program ended (with its code), another window took it, or the server refused/lost it. */
@@ -120,8 +198,15 @@ export class TermLink {
       ...(o.chat ? { chat: true } : {}),
       ...(o.chat && o.resume ? { resume: o.resume } : {}),
     };
-    // 8.2: a session on the person's computer asks for a fresh authenticator code (see askCode).
-    const r = await withFreshCode(askCode, (code) => api<{ id: string }>('POST', `/v3/vaults/${vaultId}/ext/${extId}/terminal`, code === undefined ? body : { ...body, code }));
+    // 8.2: a session on the person's computer asks for a fresh authenticator code (see askCode); 8.6.0: in the app the
+    // phone's screen lock may stand in for it (startInApp).
+    const post = (extra: StartBody): Promise<{ id: string }> => api<{ id: string }>('POST', `/v3/vaults/${vaultId}/ext/${extId}/terminal`, { ...body, ...extra });
+    const r = inApp()
+      ? await post({}).catch((x: unknown) => {
+          if (x instanceof ApiError && x.code === 'code_required') return startInApp(post);
+          throw x;
+        })
+      : await withFreshCode(askCode, (code) => post(code === undefined ? {} : { code }));
     if (r === null) throw new ApiError(403, 'code_required', {});
     return TermLink.start(r.id, onData, onEnd, o.program);
   }
@@ -129,6 +214,11 @@ export class TermLink {
   /** 7.6.0: the person's project folders where Claude runs for them now. */
   static async projects(vaultId: string, extId: string): Promise<{ place: string; names: string[] }> {
     return api<{ place: string; names: string[] }>('GET', `/v3/vaults/${vaultId}/ext/${extId}/projects`);
+  }
+
+  /** 8.7.0: the computer new sessions of the person try first (null: the order of pairing). */
+  static async machine(vaultId: string, extId: string, id: string | null): Promise<void> {
+    await api('PUT', `/v3/vaults/${vaultId}/ext/${extId}/machine`, { id });
   }
 
   /** The person's running sessions of this extension (only those this browser may attach). */

@@ -1,0 +1,15 @@
+/* 8.7.0: the terminal widget on touch devices: the screen above, the input line (touch-input.ts) below. */
+.bsa-touch { display: flex; flex-direction: column; gap: 6px; }
+/* 9.0.0 (phone test 08.12.): never taller than the pane below its own top (--bsa-term-top, set by frame-terminal.ts),
+   keeping room for the key row under it, so the input line stays on the screen. max-height wins over any height the
+   extension sets. */
+.bsa-touch { max-height: max(240px, calc(var(--bsa-vh, 100vh) - var(--bsa-term-top, 0px) - 72px)); }
+.bsa-touch > .bsa-term-screen { flex: 1 1 auto; min-height: 0; min-width: 0; }
+.bsa-touch-bar { flex: 0 0 auto; }
+.bsa-touch-row { display: flex; gap: 6px; }
+/* 16px keeps mobile browsers from zooming into the field. */
+.bsa-touch-field { flex: 1 1 auto; min-width: 0; font: 16px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #55505a; border-radius: 6px; background: #1d1b1f; color: #eeeaf0; }
+.bsa-touch-field:focus { outline: 2px solid #8a7bd8; outline-offset: 0; }
+.bsa-touch-send { font: 600 14px/1 system-ui, sans-serif; border: 1px solid #55505a; border-radius: 6px; background: #2a272d; color: #eeeaf0; cursor: pointer; touch-action: manipulation; }
+.bsa-touch-send { padding: 0 14px; min-height: 40px; background: #5b4bb7; border-color: #5b4bb7; color: #fff; }
+.bsa-touch-send:active { filter: brightness(1.3); }

@@ -28,7 +28,17 @@ export type ToFrame =
   | { type: 'code'; code: string }
   | { type: 'request'; id: number; kind: RequestKind; name: string; payload: unknown }
   | { type: 'reply'; id: number; ok: boolean; value: unknown }
-  | { type: 'event'; name: string; payload: unknown };
+  | { type: 'event'; name: string; payload: unknown }
+  /**
+   * 8.8.0: the height in CSS pixels of the part of the page the frame is shown in (the visible pane, smaller when a phone
+   * keyboard is open). The runtime only sets it as the CSS variable --bsa-vh; never relayed to the worker.
+   */
+  | { type: 'viewport'; px: number }
+  /**
+   * 9.0.0: the theme the page shows now and its design tokens (checked names and values, see theme-tokens.ts). The
+   * runtime sets html[data-theme] and the --bsa-* properties; never relayed to the worker.
+   */
+  | { type: 'theme'; theme: 'light' | 'dark'; tokens: Record<string, string> };
 
 /** Frame → page. */
 export type FromFrame =
@@ -87,7 +97,7 @@ export interface UiEvent {
   rows?: number;
 }
 
-export type ToWorker = Exclude<ToFrame, { type: 'code' }> | UiEvent;
+export type ToWorker = Exclude<ToFrame, { type: 'code' } | { type: 'viewport' } | { type: 'theme' }> | UiEvent;
 
 /** Styles a decoration may ask for; the page maps them to its own classes (an extension brings no CSS into the page). */
 export const DECORATION_STYLES = ['highlight', 'muted', 'strong', 'underline', 'error', 'ok', 'due', 'overdue'] as const;

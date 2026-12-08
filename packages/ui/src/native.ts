@@ -90,6 +90,8 @@ export interface NativeStatus {
   lockPossible?: boolean;
   /** The key was refused: the background sync stopped (6.4, review 6.3b L1). */
   revoked?: boolean;
+  /** 9.0.0: the phone is in night mode ("Automatisch" follows it, theme.ts). */
+  night?: boolean;
 }
 
 /** The encrypted store of the app (Android Keystore key): opaque entries and lists, never browser storage. */
@@ -134,6 +136,35 @@ export const UNSENT = 470;
 
 /** Notes the page itself deleted in this run: their document is never written again (native-link.ts). */
 export const deletedNotes = new Set<string>();
+
+/**
+ * 8.6.0: the phone's screen lock instead of the authenticator code when Claude starts on the person's computer. Only the
+ * native side holds the key (Android Keystore) and talks to the server about it; the page learns whether it can be used
+ * and gets a signed server challenge to send along with the start. `ready`: phone, key and server all agree.
+ */
+export interface FingerInfo {
+  supported: boolean;
+  available: boolean;
+  ready: boolean;
+}
+
+export const nativeFinger = {
+  async info(): Promise<FingerInfo> {
+    const r = await nativeCall('fingerInfo');
+    const b = (k: string): boolean => r[k] === true;
+    return { supported: b('supported'), available: b('available'), ready: b('ready') };
+  },
+  /** Makes the key and registers it with one fresh authenticator code. */
+  async enrol(code: string): Promise<{ status: number; error: string }> {
+    const r = await nativeCall('fingerEnrol', { code });
+    return { status: num(r.status, 599), error: text(r.error) };
+  },
+  /** Shows the system prompt and signs a fresh challenge of the server. */
+  async proof(purpose: 'rechner'): Promise<{ status: number; error: string; challenge: string; signature: string }> {
+    const r = await nativeCall('fingerProof', { purpose });
+    return { status: num(r.status, 599), error: text(r.error), challenge: text(r.challenge), signature: text(r.signature) };
+  },
+};
 
 export const native = {
   async login(server: string, token: string, code: string, discard = false): Promise<number> {

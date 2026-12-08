@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { SORT_LABELS, fuzzy, marked, parse, searchLocal, searchRemote, type SearchOutcome } from './search.js';
 import { outline } from './derived.js';
 import { useWorkspace, type Workspace } from './state.js';
+import type { Command } from './commands.js';
 import { t as tr } from '../i18n.js';
 
 /** The right sidebar: links of the open note (backlinks and outgoing), its outline, and the tags of the vault. */
@@ -86,7 +87,7 @@ export function TagsPane({ ws, onRename, canRename }: { ws: Workspace; onRename?
  * server; match case, sort order, a fuzzy mode in the spirit of Omnisearch, the parsed search explained, and the
  * matching lines with the matches highlighted (Preact text nodes, never HTML).
  */
-export function SearchPane({ ws, query, onQuery, onBookmark }: { ws: Workspace; query: string; onQuery(q: string): void; onBookmark?(q: string): void }) {
+export function SearchPane({ ws, query, onQuery, onBookmark, functions = [], onFunction }: { ws: Workspace; query: string; onQuery(q: string): void; onBookmark?(q: string): void; functions?: Command[]; onFunction?(id: string): void }) {
   useWorkspace(ws);
   const [sort, setSort] = useState<SortOrder>('name-asc');
   const [matchCase, setMatchCase] = useState(false);
@@ -125,6 +126,18 @@ export function SearchPane({ ws, query, onQuery, onBookmark }: { ws: Workspace; 
           {SORT_LABELS.map(([v, label]) => <option key={v} value={v}>{tr(label)}</option>)}
         </select>
       </div>
+      {/* 8.6.0: one search for everything: functions and single settings that fit the words, above the notes. */}
+      {functions.length > 0 && onFunction && (
+        <section class="search-functions" aria-label={tr('Funktionen')}>
+          <h4 class="tiny muted">{tr('Funktionen')}</h4>
+          <ul class="plain">
+            {functions.map((c) => (
+              <li key={c.id}><button class="link" data-function={c.id} onClick={() => onFunction(c.id)}>{c.name}</button>{c.where && <span class="tiny muted"> · {c.where}</span>}</li>
+            ))}
+          </ul>
+          <h4 class="tiny muted">{tr('Notizen')}</h4>
+        </section>
+      )}
       {parsed && <p class="tiny muted explain">{'error' in parsed ? parsed.error : tr('Verstanden als: {q}', { q: explainQuery(parsed.root) })}</p>}
       {q && out?.kind === 'error' && !fuzzyMode && <p class="tiny warn" role="alert">{out.message}</p>}
       {q && local?.kind === 'remote' && !out && <p class="tiny muted" role="status">{tr('Suche auf dem Server …')}</p>}
