@@ -3,6 +3,27 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.1",
+    "date": "2026-12-09",
+    "kind": [
+      "security"
+    ],
+    "de": [
+      "Sicherheit: Eine präparierte Notiz mit sehr langen Zeilen (z. B. eine Überschrift mit zehntausenden Leerzeichen) konnte den Server minutenlang lahmlegen, auch nach jedem Neustart. 34 solcher Suchmuster in Server, Abfragen und Import arbeiten jetzt in linearer Zeit; Tests sichern das ab.",
+      "Browser: Lief die Anmeldung wegen Untätigkeit ab, konnte sich die Anmeldeseite in einer Endlosschleife neu laden. Der Server löscht jetzt das abgelaufene Sitzungs-Cookie, die Seite bleibt stehen.",
+      "Härtung: Live-Verbindungen (WebSocket) prüfen Pfade so streng wie normale Anfragen. Der Mail-Abruf erkennt auch auf reinen IPv6-Servern (NAT64), ob eine Adresse ins eigene Netz zeigt. Fehler beim Speichern gemeinsam bearbeiteter Notizen werden protokolliert und das Speichern wird wiederholt.",
+      "Installer für Linux und Mac: Node.js kommt nur noch über HTTPS und wird gegen eine fest eingetragene Prüfsumme geprüft. Nach einem Domainwechsel holt der Installer ein neues Zertifikat statt das alte weiterzunutzen.",
+      "Kleinigkeiten: Listen mit Umlauten und Kleinbuchstaben sind richtig sortiert (Startseiten-Auswahl, Wiederherstellen, Pinnwand). Die englische Oberfläche schreibt „1 recipient“."
+    ],
+    "en": [
+      "Security: a crafted note with very long lines (for example a heading with tens of thousands of spaces) could keep the server busy for minutes, for all users and again after every restart. 34 such patterns in the server, queries and import now run in linear time; tests guard the speed.",
+      "Browser: when a session expired for inactivity, the sign-in page could reload in an endless loop. The server now clears the expired session cookie and the page stays put.",
+      "Hardening: live connections (WebSocket) check paths as strictly as normal requests. Mail fetching also recognises addresses pointing into your own network on IPv6-only servers (NAT64). Failures while saving notes edited together are logged and saving is retried.",
+      "Installers for Linux and Mac: Node.js is only fetched over HTTPS and checked against a fixed checksum. After a domain change the installer gets a new certificate instead of keeping the old one.",
+      "Small things: lists with umlauts and lower-case names are sorted correctly (start page choice, restore, pinboard). The English interface says “1 recipient”."
+    ]
+  },
+  {
     "version": "9.1.0",
     "date": "2026-12-08",
     "kind": [

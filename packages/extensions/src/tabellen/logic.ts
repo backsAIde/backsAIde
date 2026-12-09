@@ -44,7 +44,8 @@ export function splitRow(line: string): string[] {
   return cells;
 }
 
-const DELIM = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+// 9.1.1: optional pipes as groups with their blanks, so the tail is unambiguous (ReDoS, S8786).
+const DELIM = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
 
 function alignOf(cell: string): Align {
   const l = cell.startsWith(':');

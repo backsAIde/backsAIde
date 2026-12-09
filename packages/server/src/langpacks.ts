@@ -65,7 +65,7 @@ const ENTITY = /&(#\d+|#x[0-9a-f]+|[a-z]{2,10});/i;
 /** Control characters (C0 except tab and line feed, DEL, C1). */
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
 /** Bidi embeddings, overrides and isolates, and invisible characters that hide or reorder text. */
-const BIDI = /[‪-‮⁦-⁩​⁠﻿؜]/;
+const BIDI = /[\u202a-\u202e\u2066-\u2069\u200b\u2060\ufeff\u061c]/;
 /*
  * Links of any form: a scheme, `www.`, an e-mail address, an IPv4 or IPv6 address or a domain name, also with letters
  * beyond Latin (IDN) or as punycode. Security review 7.4.5: every quantifier is bounded and every pattern starts only

@@ -22,7 +22,8 @@ export interface Task {
   recurrence?: string;
 }
 
-const LINE = /^(\s*)([-*+]|\d+[.)])\s+\[(.)\]\s+(.*)$/u;
+// 9.1.1: (?!\s) after the blank runs, so they are never given back on a line with U+2028 (ReDoS, S8786).
+const LINE = /^(\s*)([-*+]|\d+[.)])\s+\[(.)\]\s+(?!\s)(.*)$/u;
 const SIGN = /(📅|🛫|⏳|✅|🔁)️?/gu;
 
 export function parseTask(line: string): Task | null {
@@ -189,10 +190,10 @@ export function parseQuery(src: string, now = todayOf()): TaskQuery {
     else if ((m = /^fällig bis (\d{4}-\d{2}-\d{2})$/.exec(l))) {
       const d = m[1] ?? '';
       q.filters.push((t) => !!t.due && t.due <= d);
-    } else if ((m = /^pfad:\s*(.+)$/.exec(l))) {
+    } else if ((m = /^pfad:\s*(?!\s)(.+)$/.exec(l))) {
       const p = m[1] ?? '';
       q.filters.push((t) => t.path.toLowerCase().includes(p));
-    } else if ((m = /^enthält:\s*(.+)$/.exec(l))) {
+    } else if ((m = /^enthält:\s*(?!\s)(.+)$/.exec(l))) {
       const p = m[1] ?? '';
       q.filters.push((t) => t.text.toLowerCase().includes(p));
     } else if ((m = /^sortieren:\s*(fälligkeit|pfad)$/.exec(l))) q.sort = m[1] === 'pfad' ? 'path' : 'due';

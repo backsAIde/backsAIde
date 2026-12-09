@@ -8,6 +8,21 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.1.1</b> (09.12.2026): security update, please install</summary>
+
+- **Fixed: freezing the server with a crafted note (ReDoS).** Very long, specially built lines could block the server
+  for everyone, again after every restart. 34 patterns in the server, queries and import now run in linear time, 14 in
+  the browser and extensions too. Found while going through all 531 findings of SonarQube Cloud.
+- **Hardening:** WebSocket paths are checked like normal requests, the mail guard recognises NAT64 addresses, the
+  Linux and Mac installers check Node.js against a fixed checksum and download over HTTPS only.
+- **Fixed:** the sign-in page reloading in a loop after a session expired, failed saves of shared notes are retried,
+  a new certificate after a domain change, sorting with umlauts.
+- **Updating from 9.1.0:** install the server over the old one, notes stay unchanged. Bring the Android app to 9.1.1.
+  Details in `docs/versionen/9.1.1.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.1.0</b> (09.12.2026): text from a photo, trial server by invitation, cockpit input like Claude</summary>
 
 - **Text from a photo** (runs with Claude Code, off by default): take a photo or pick a picture; Claude Code on your

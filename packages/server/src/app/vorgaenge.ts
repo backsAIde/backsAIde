@@ -127,7 +127,8 @@ export function parseMeldung(b: Record<string, unknown>): VorgangMeldung {
  * "## Werkzeug:", "User:", "Assistant:", "Tool:") opens a new entry; text before the first speaker belongs to Claude.
  */
 export function verlaufZuEintraegen(md: string, now = new Date().toISOString()): VorgangEintrag[] {
-  const SPEAKER = /^\s*(?:#{1,6}\s*|>\s*|[-*]\s+)?(?:\*\*|__)?(du|ich|user|nutzer|mensch|claude|assistant|assistent|ki|werkzeug|tool)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s?(.*)$/i;
+  // 9.1.1: `(?!\s)` after `:\s*` so the blank run is never given back (quadratic with a U+2028 in the line, ReDoS).
+  const SPEAKER = /^\s*(?:#{1,6}\s*|>\s*|[-*]\s+)?(?:\*\*|__)?(du|ich|user|nutzer|mensch|claude|assistant|assistent|ki|werkzeug|tool)(?:\*\*|__)?\s*:\s*(?!\s)(?:\*\*|__)?\s?(.*)$/i;
   const who = (w: string): VorgangWer => {
     const l = w.toLowerCase();
     if (l === 'werkzeug' || l === 'tool') return 'werkzeug';

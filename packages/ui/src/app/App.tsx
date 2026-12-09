@@ -381,7 +381,9 @@ export function App() {
 
   // Browser only: the idle sign-out (7.2: idle.tsx, 10 minutes (8.4.1), 30 with a connected Claude Code terminal, warning first).
   useEffect(() => {
-    onSessionIdle(() => endSession({ minutes: null, terminals: TermLink.anyOpen() }));
+    // 9.1.1: only while the work area is open. Before (start, sign-in page) there is nothing to clear, and a reload from
+    // there met the same answer again: the page reloaded itself in a loop.
+    onSessionIdle(phase === 'app' ? () => endSession({ minutes: null, terminals: TermLink.anyOpen() }) : null);
     onSessionLost(phase === 'app' && !native ? () => endSession(false) : null);
     return () => onSessionIdle(null);
   }, [phase]);

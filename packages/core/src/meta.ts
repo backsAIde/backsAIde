@@ -156,7 +156,9 @@ function footRefHits(s: string): Hit[] {
 export const linkScanners = { wikiHits, mdLinkHits, footRefHits };
 const TAG = /(^|[\s(,;])#([\p{L}\p{N}\p{M}_\-/]+)/gu;
 const TASK = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s?(.*)$/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+// 9.1.1: the text may neither start nor end with a blank, so the lazy text no longer rescans a long blank run at every
+// step (ReDoS, Sonar S8786: "# a" + many blanks + "b" took hours). Same headings; an empty text is `undefined`, not ''.
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*?)(?<![ \t]))?(?:[ \t]+#+)?[ \t]*$/;
 const BLOCK_ID = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/;
 const FOOT_DEF = /^\[\^([^\]\s]+)\]:/;
 const BSA = /bsa:([0-9a-f]{64})/g;
@@ -329,7 +331,8 @@ export function extractMeta(text: string): NoteMeta {
       for (const m of scan.matchAll(TAG)) {
         const at = m.index + (m[1]?.length ?? 0);
         if (wikiSpans.some(([a, z]) => at >= a && at < z)) continue;
-        const tag = (m[2] ?? '').replace(/\/+$/, '');
+        // 9.1.1: the lookbehind tries the trailing slash run only from its start (was quadratic on "#a" + many "/").
+        const tag = (m[2] ?? '').replace(/(?<!\/)\/+$/, '');
         if (validTag(tag)) meta.tags.push({ tag, line: n, source: 'text' });
       }
     }
@@ -373,7 +376,8 @@ export function renameTag(text: string, from: string, to: string): { text: strin
     const seen = new Set<string>();
     for (let n = 1; n < fm.lines - 1; n++) {
       const line = lines[n] ?? '';
-      const key = /^([^\s#:][^:]*?|"[^"]*"|'[^']*'):(?:[ \t]+(.*))?\r?$/.exec(line);
+      // 9.1.1: `(?![ \t])` keeps the blank run from being given back to `(.*)` (quadratic when a U+2028 ends `.*`).
+      const key = /^([^\s#:][^:]*?|"[^"]*"|'[^']*'):(?:[ \t]+(?![ \t])(.*))?\r?$/.exec(line);
       if (key) {
         const name = (key[1] ?? '').replace(/^["']|["']$/g, '').toLowerCase();
         inTags = name === 'tags' || name === 'tag';
@@ -392,7 +396,10 @@ export function renameTag(text: string, from: string, to: string): { text: strin
         continue;
       }
       if (!inTags) continue;
-      const item = /^(\s*-\s+)(["']?)(#?)([^"'\r]+?)\2(\s*\r?)$/.exec(line);
+      // 9.1.1: the item may not start with a blank and an unquoted item may not end with one, so the blank runs are
+      // split only one way (was quadratic, ReDoS). Same items for normal lines. Deliberate difference: a blank-only
+      // item (`-  `) is no item any more; before, a second one counted as a duplicate tag and was deleted by a rename.
+      const item = /^(\s*-\s+)(?!\s)(["']?)(#?)([^"'\r]+?)(?:(?=["'])\2|(?<!\s)\2)(\s*\r?)$/.exec(line);
       if (!item) continue;
       const next = map(item[4] ?? '');
       const tag = (next ?? item[4] ?? '').toLowerCase();
@@ -426,7 +433,7 @@ export function renameTag(text: string, from: string, to: string): { text: strin
     for (const m of line.slice(skip).matchAll(TAG)) {
       const at = skip + m.index + (m[1]?.length ?? 0);
       if (wikiSpans.some(([a, z]) => at >= a && at < z)) continue;
-      const tag = (m[2] ?? '').replace(/\/+$/, '');
+      const tag = (m[2] ?? '').replace(/(?<!\/)\/+$/, ''); // 9.1.1: lookbehind against quadratic backtracking
       if (!validTag(tag)) continue;
       const next = map(tag);
       if (next === null) continue;

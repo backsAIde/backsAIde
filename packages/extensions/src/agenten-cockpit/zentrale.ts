@@ -243,7 +243,7 @@ export interface TaskLine {
 export function parseTasks(text: string): TaskLine[] {
   const out: TaskLine[] = [];
   text.split('\n').forEach((l, line) => {
-    const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l);
+    const m = /^\s*[-*+]\s+\[([ xX])\]\s+(?!\s)(.*)$/.exec(l); // 9.1.1: (?!\s) keeps the blank run from being given back (ReDoS, S8786)
     if (m) out.push({ line, done: m[1] !== ' ', text: (m[2] ?? '').trim() });
   });
   return out;

@@ -50,6 +50,10 @@ const failText = (e: unknown): string => (e instanceof ApiError && typeof e.body
 const addrText = (l: Addr[]): string => l.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(', ');
 const splitAddrs = (s: string): string[] => s.split(/[,;\s]+/).map((x) => x.replace(/^.*<|>$/g, '').trim()).filter(Boolean);
 const enc = encodeURIComponent;
+/** 9.1.1: "(1 recipient)" / "(3 recipients)"; German has one form, English needs two keys. Exported for the tests. */
+export const recipientsText = (n: number): string => (n === 1 ? t('1 Empfänger') : t('{n} Empfänger', { n }));
+/** 9.1.1: the random part of a new mailbox id from the crypto RNG (also outside secure contexts, unlike randomUUID); 8 hex chars, so local part (max 16) + suffix stays within the server's [a-z0-9]{1,24}. Exported for the tests. */
+export const newMailboxId = (address: string): string => (address.split('@')[0] ?? 'mail').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; onNote(path: string): void }) {
   const [accounts, setAccounts] = useState<MailAccountView[] | null>(null);
@@ -155,7 +159,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
   const sentText = (r: { mails?: number; links?: boolean }): string => (r.mails && r.mails > 1 ? t('Gesendet, auf {n} Mails aufgeteilt.', { n: r.mails }) : r.links ? t('Gesendet, mit Download-Link.') : t('Gesendet.'));
   const send = async (d: Draft): Promise<void> => {
     const n = splitAddrs(d.to).length + splitAddrs(d.cc).length + splitAddrs(d.bcc).length;
-    if (!(await ask({ text: `${t('Diese Mail jetzt senden?')} (${n} ${n === 1 ? t('Empfänger') : t('Empfänger')})`, okText: t('Senden') }))) return;
+    if (!(await ask({ text: `${t('Diese Mail jetzt senden?')} (${recipientsText(n)})`, okText: t('Senden') }))) return;
     setBusy(true);
     try {
       const r = await postWithLinks(`/v3/me/mail/${acc}/send`, { ...body(d), confirm: true });
@@ -201,7 +205,7 @@ export function MailView({ vaultId, say, onNote }: { vaultId: string; say: Say; 
   const sendPending = async (p: MailPending): Promise<void> => {
     const n = p.to.length + p.cc.length + p.bcc.length;
     const from = accounts.find((a) => a.id === p.account)?.address ?? p.account;
-    if (!(await ask({ text: `${t('Diese von Claude vorbereitete Mail jetzt senden?')} ${t('Von')}: ${from} · ${n} ${t('Empfänger')}`, okText: t('Senden') }))) return;
+    if (!(await ask({ text: `${t('Diese von Claude vorbereitete Mail jetzt senden?')} ${t('Von')}: ${from} · ${recipientsText(n)}`, okText: t('Senden') }))) return;
     setBusy(true);
     try {
       const r = await postWithLinks(`/v3/me/mail/pending/${p.id}/send`, { confirm: true });
@@ -458,7 +462,7 @@ export function MailAccounts({ accounts, say, onChanged, onDone }: { accounts: M
   };
   const save = async (): Promise<void> => {
     if (!form) return;
-    const id = form.id || (form.address.split('@')[0] ?? 'mail').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) + Math.random().toString(36).slice(2, 6);
+    const id = form.id || newMailboxId(form.address);
     setBusy(true);
     try {
       await api('PUT', `/v3/me/mail/accounts/${id}`, { label: form.label, address: form.address, sender: form.sender, user: form.user, password: form.password, imap: { host: form.imapHost.trim(), port: Number(form.imapPort), security: form.imapSec }, smtp: { host: form.smtpHost.trim(), port: Number(form.smtpPort), security: form.smtpSec } });

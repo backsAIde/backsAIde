@@ -190,13 +190,36 @@ function ownAddress(ip: string, list: () => ReturnType<typeof networkInterfaces>
 }
 export { ownAddress as ownAddressForTest };
 
+/** 9.1.1: the eight 16-bit groups of a valid IPv6 address (a dotted IPv4 tail counts as two groups, a zone id is ignored). */
+function ipv6Groups(ip: string): number[] {
+  let s = ip.toLowerCase().replace(/%.*$/, '');
+  const dotted = /:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(1).map(Number) as [number, number, number, number];
+    s = `${s.slice(0, dotted.index)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head = '', tail] = s.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? null : tail ? tail.split(':') : [];
+  const all = t === null ? h : [...h, ...new Array<string>(8 - h.length - t.length).fill('0'), ...t];
+  return all.map((g) => Number.parseInt(g, 16));
+}
+
 export function privateAddress(ip: string): boolean {
   const v = isIP(ip);
   if (v === 0) return true;
-  // An IPv4 address written as IPv6 (::ffff:10.0.0.1, also NAT64 64:ff9b::) is checked as that IPv4 address.
-  const mapped = /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  if (mapped) return privateAddress(mapped[1] ?? '');
-  if (v === 6 && /^(?:::ffff:|64:ff9b::)/i.test(ip)) return true;
+  if (v === 6) {
+    // An IPv4 address inside IPv6 is checked as that IPv4 address: ::ffff:0:0/96 (mapped), ::ffff:0:0:0/96 (translated)
+    // and the NAT64 prefix 64:ff9b::/96. 9.1.1: read from the address bits, so the hex form a DNS64 server answers
+    // (64:ff9b::5db8:d822 = 93.184.216.34) works too, not only the dotted one.
+    const g = ipv6Groups(ip);
+    const zero = (from: number, to: number): boolean => g.slice(from, to).every((x) => x === 0);
+    const embedded = (zero(0, 5) && g[5] === 0xffff) || (zero(0, 4) && g[4] === 0xffff && g[5] === 0) || (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6));
+    if (embedded) return privateAddress(`${(g[6] ?? 0) >> 8}.${(g[6] ?? 0) & 255}.${(g[7] ?? 0) >> 8}.${(g[7] ?? 0) & 255}`);
+    // Anything else below ::ffff or in 64:ff9b::/32 is no address of a mail provider: refused, as before.
+    const first = g.findIndex((x) => x !== 0);
+    if ((first >= 0 && g[first] === 0xffff) || (g[0] === 0x64 && g[1] === 0xff9b)) return true;
+  }
   return PRIVATE.check(ip, v === 4 ? 'ipv4' : 'ipv6');
 }
 
@@ -715,7 +738,7 @@ export function mailError(e: unknown, side: 'imap' | 'smtp' = 'imap'): MailError
   if (x?.authenticationFailed || x?.code === 'EAUTH' || x?.serverResponseCode === 'AUTHENTICATIONFAILED' || /auth|login|credential|password/i.test(msg) && /fail|invalid|denied|incorrect/i.test(msg)) {
     return new MailError('auth', `${where}: Anmeldung abgelehnt. Bitte Benutzername und Passwort prüfen (AOL: App-Passwort; GMX und WEB.DE: IMAP-Zugriff in den Einstellungen erlauben).`);
   }
-  if (/certificate|self.signed|tls|ssl|handshake/i.test(msg) || /^ERR_TLS|CERT/.test(x?.code ?? '')) return new MailError('tls', `${where}: Die verschlüsselte Verbindung kam nicht zustande (Port und Verschlüsselung prüfen).`);
+  if (/certificate|self.signed|tls|ssl|handshake/i.test(msg) || /(^ERR_TLS)|CERT/.test(x?.code ?? '')) return new MailError('tls', `${where}: Die verschlüsselte Verbindung kam nicht zustande (Port und Verschlüsselung prüfen).`);
   if (['ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ECONNECTION', 'ESOCKET', 'NoConnection'].includes(x?.code ?? '') || /timeout|timed out/i.test(msg)) {
     return new MailError('unreachable', `${where}: Der Server antwortet nicht (Adresse und Port prüfen).`);
   }

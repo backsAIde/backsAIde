@@ -1,6 +1,7 @@
 import { createSocket } from 'node:dgram';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { networkInterfaces } from 'node:os';
 import { interfaces } from './selftls.js';
 
@@ -158,7 +159,9 @@ export function parseWakeProbe(out: string): boolean | null {
 export function probeWakeWindows(platform: NodeJS.Platform = process.platform): Promise<boolean | null> {
   if (platform !== 'win32') return Promise.resolve(null);
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WAKE_PROBE_PS], { timeout: 20_000, windowsHide: true }, (err, out) => {
+    // 9.1.1: absolute path (like rechner/agent.ts); a bare name makes Windows look in the working folder first.
+    const ps = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', WAKE_PROBE_PS], { timeout: 20_000, windowsHide: true }, (err, out) => {
       resolve(err ? null : parseWakeProbe(String(out)));
     });
   });

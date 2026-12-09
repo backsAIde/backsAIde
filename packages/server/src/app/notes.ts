@@ -57,7 +57,7 @@ export class NoteService {
 
   /** May the person read (anything in) this folder? Work area folder bookmarks (review 6.5c, R65C-13). */
   folderReadable(p: Principal, vaultId: string, folder: string): boolean {
-    const f = folder.replace(/^\/+|\/+$/g, '');
+    const f = folder.replace(/^\/+|(?<!\/)\/+$/g, ''); // 9.1.1: lookbehind, was quadratic (ReDoS)
     return f === '' || this.vaults.can(p, vaultId, `${f}/x.md`, 'read');
   }
 
@@ -268,8 +268,9 @@ export class NoteService {
     let text: string;
     if (at === 'start') {
       const fm = parseFrontMatter(dst.content);
-      text = `${dst.content.slice(0, fm.bodyStart)}${body.replace(/\s*$/, '')}\n\n${dst.content.slice(fm.bodyStart)}`;
-    } else text = `${dst.content.replace(/\s*$/, '')}\n\n${body}`;
+      // 9.1.1: trimEnd() instead of `/\s*$/` (same result; the regex was quadratic on a long inner blank run, ReDoS).
+      text = `${dst.content.slice(0, fm.bodyStart)}${body.trimEnd()}\n\n${dst.content.slice(fm.bodyStart)}`;
+    } else text = `${dst.content.trimEnd()}\n\n${body}`;
     const sources = index.backlinks(src.id, () => true);
     const w = await this.write(p, vaultId, dst.path, text, dst.rev, 'reject');
     if (!w.ok) return { ok: false, reason: 'conflict' };
@@ -398,7 +399,7 @@ export class NoteService {
       if (at === 'start') {
         const fm = parseFrontMatter(dst.content);
         next = `${dst.content.slice(0, fm.bodyStart)}${text}\n\n${dst.content.slice(fm.bodyStart)}`;
-      } else next = `${dst.content.replace(/\s*$/, '')}\n\n${text}`;
+      } else next = `${dst.content.trimEnd()}\n\n${text}`; // 9.1.1: trimEnd(), `/\s*$/` was quadratic (ReDoS)
       const w = await this.write(p, vaultId, dst.path, next, dst.rev, 'merge');
       return w.ok ? { ok: true, note: w.note } : { ok: false, reason: 'conflict' };
     }

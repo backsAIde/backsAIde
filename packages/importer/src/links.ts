@@ -77,10 +77,15 @@ function rewriteLine(line: string, from: string, ctx: LinkContext, changes: Set<
 }
 
 function rewriteText(text: string, from: string, ctx: LinkContext, changes: Set<string>, warnings: string[]): string {
-  let s = text.replace(/(!?)\[\[([^\]\n]+?)\]\]/g, (m, bang: string, inner: string) => {
+  // 9.1.1: no "[" inside the target (Obsidian names cannot hold one); with it every "[[" re-scanned the line (ReDoS).
+  let s = text.replace(/(!?)\[\[([^[\]\n]+?)\]\]/g, (m, bang: string, inner: string) => {
     const [rawTarget = '', ...rest] = inner.split('|');
     const alias = rest.join('|').trim();
-    const target = rawTarget.replace(/[#^].*$/, '').trim();
+    // 9.1.1: cut at the first "#"/"^" without a regex (/[#^].*$/ was quadratic). Differs from the old regex only when
+    // the target holds a line separator (U+2028/U+2029/\r), where the old one cut at a later "#"; `lost` below always
+    // used the first one, so this makes both agree.
+    const cut = rawTarget.search(/[#^]/);
+    const target = (cut < 0 ? rawTarget : rawTarget.slice(0, cut)).trim();
     const lost = /[#^]/.test(rawTarget) ? rawTarget.slice(rawTarget.search(/[#^]/)) : '';
     if (target === '') return m;
     const ext = extOf(target);
@@ -104,10 +109,11 @@ function rewriteText(text: string, from: string, ctx: LinkContext, changes: Set<
     }
     return m;
   });
-  s = s.replace(/(!?)\[([^\]\n]*)\]\((<[^>\n]+>|[^)\n]+)\)/g, (m, bang: string, label: string, rawDest: string) => {
+  // 9.1.1: no "[" inside the label, so a line of "[" is not re-scanned from every bracket (ReDoS).
+  s = s.replace(/(!?)\[([^[\]\n]*)\]\((<[^>\n]+>|[^)\n]+)\)/g, (m, bang: string, label: string, rawDest: string) => {
     let dest = rawDest.trim();
     if (dest.startsWith('<')) dest = dest.slice(1, dest.indexOf('>'));
-    else dest = dest.replace(/\s+("[^"]*"|'[^']*')\s*$/, '');
+    else dest = dest.replace(/(?<!\s)\s+("[^"]*"|'[^']*')\s*$/, ''); // 9.1.1: lookbehind, match only from a run start
     if (dest === '' || SCHEME.test(dest) || dest.startsWith('#')) return m;
     // The anchor is cut from the written form first: an encoded "#" (%23) belongs to the file name.
     const hashAt = dest.search(/[#?]/);

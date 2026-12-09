@@ -10,6 +10,22 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.1.1</b> (09.12.2026): actualización de seguridad, instálala</summary>
+
+- **Corregido: bloquear el servidor con una nota manipulada (ReDoS).** Líneas muy largas, construidas a propósito,
+  podían bloquear el servidor para todos, también tras cada reinicio. 34 patrones en el servidor, las consultas y la
+  importación funcionan ahora en tiempo lineal, 14 en el navegador y las extensiones también. Encontrado al revisar
+  los 531 hallazgos de SonarQube Cloud.
+- **Refuerzo:** las rutas WebSocket se comprueban como las peticiones normales, la protección del correo reconoce
+  direcciones NAT64, los instaladores de Linux y Mac comprueban Node.js con una suma fija y solo descargan por HTTPS.
+- **Corregido:** la página de inicio de sesión que se recargaba en bucle tras caducar una sesión, los fallos al
+  guardar notas compartidas se reintentan, certificado nuevo tras cambiar de dominio, orden con diéresis.
+- **Actualizar desde 9.1.0:** instala el servidor encima, las notas no cambian. Lleva la app Android a 9.1.1.
+  Detalles en `docs/versionen/9.1.1.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.1.0</b> (09.12.2026): texto desde una foto, servidor de prueba por invitación, entrada de la cabina como en Claude</summary>
 
 - **Texto desde una foto** (funciona con Claude Code, desactivado de fábrica): haz una foto o elige una imagen; Claude

@@ -71,7 +71,7 @@ export async function runRpc(deps: RpcDeps, actor: Actor, method: string, rawArg
     switch (method) {
       case 'notes.list': {
         if (!perms.readsAny()) throw new ExtError('denied', 'needs notes:read');
-        const folder = typeof args.folder === 'string' ? args.folder.replace(/^\/+|\/+$/g, '') : '';
+        const folder = typeof args.folder === 'string' ? args.folder.replace(/^\/+|(?<!\/)\/+$/g, '') : ''; // 9.1.1: lookbehind (ReDoS)
         return notes
           .list(p, v)
           .filter((n) => !n.deleted && perms.canRead(n.path) && (folder === '' || n.path === folder || n.path.startsWith(`${folder}/`)))

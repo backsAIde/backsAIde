@@ -256,5 +256,5 @@ function linkContent(note: string, content: string, mode: 'append' | 'prepend', 
     const body = note.slice(fm.bodyStart);
     return `${note.slice(0, fm.bodyStart)}${content}${body ? `\n\n${body}` : '\n'}`;
   }
-  return note.trim() === '' ? `${content}\n` : `${note.replace(/\s*$/, '')}\n\n${content}\n`;
+  return note.trim() === '' ? `${content}\n` : `${note.trimEnd()}\n\n${content}\n`; // 9.1.1: trimEnd, not /\s*$/ (ReDoS, S8786)
 }

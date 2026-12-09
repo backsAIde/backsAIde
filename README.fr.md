@@ -10,6 +10,24 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.1.1</b> (09.12.2026) : mise à jour de sécurité, à installer</summary>
+
+- **Corrigé : bloquer le serveur avec une note piégée (ReDoS).** Des lignes très longues, construites exprès,
+  pouvaient bloquer le serveur pour tout le monde, même après chaque redémarrage. 34 motifs dans le serveur, les
+  requêtes et l'import tournent désormais en temps linéaire, 14 dans le navigateur et les extensions aussi. Trouvé en
+  passant en revue les 531 constats de SonarQube Cloud.
+- **Renforcement :** les chemins WebSocket sont vérifiés comme les requêtes normales, la protection du courriel
+  reconnaît les adresses NAT64, les installeurs Linux et Mac vérifient Node.js avec une somme fixe et ne téléchargent
+  qu'en HTTPS.
+- **Corrigé :** la page de connexion qui se rechargeait en boucle après l'expiration d'une session, les échecs
+  d'enregistrement des notes partagées sont réessayés, nouveau certificat après un changement de domaine, tri avec
+  trémas.
+- **Mise à jour depuis 9.1.0 :** installer le serveur par-dessus, les notes restent inchangées. Passer l'app Android
+  en 9.1.1. Détails dans `docs/versionen/9.1.1.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>9.1.0</b> (09.12.2026) : texte depuis une photo, serveur d'essai sur invitation, saisie du cockpit comme dans Claude</summary>
 
 - **Texte depuis une photo** (fonctionne avec Claude Code, désactivé par défaut) : prendre une photo ou choisir une

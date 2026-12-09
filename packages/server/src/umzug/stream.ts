@@ -65,7 +65,10 @@ export function claimExport(userId: string): (() => void) | null {
 /** A folder path from the query: relative, `/`-separated, no `.` or `..` parts; '' for the whole vault. */
 export function exportFolder(raw: string | null): string {
   if (raw === null) return '';
-  const s = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  // 9.1.1: length first, before any regex, and a lookbehind (a long `/` run was quadratic, ReDoS). Only a value padded
+  // with slashes beyond 1024 characters is refused now that used to be trimmed.
+  if (raw.length > 1024) throw new ExportError(400, 'bad_folder');
+  const s = raw.replace(/\\/g, '/').replace(/^\/+|(?<!\/)\/+$/g, '');
   if (s === '') return '';
   if (s.length > 1024 || /[\u0000-\u001f]/.test(s) || s.split('/').some((p) => p === '' || p === '.' || p === '..')) throw new ExportError(400, 'bad_folder');
   return s;

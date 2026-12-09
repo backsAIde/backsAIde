@@ -27,7 +27,7 @@ export function RecoveryDialog({ ws, start, canWrite, say, onClose }: { ws: Work
     setShown(null);
     if (note) void ws.source.versions(note).then(setList).catch(() => setList([]));
   }, [path]);
-  const matches = useMemo(() => [...ws.notes.keys()].filter((p) => p.toLowerCase().includes(q.toLowerCase())).sort().slice(0, 30), [q, ws.notes.size]);
+  const matches = useMemo(() => [...ws.notes.keys()].filter((p) => p.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.localeCompare(b, 'de')).slice(0, 30), [q, ws.notes.size]);
   const diff = shown && note && changes ? diffLines(shown.text, note.content) : null;
   return (
     <Dialog label={t('Dateiwiederherstellung')} onClose={onClose} wide>
@@ -113,7 +113,7 @@ export function HomepageDialog({ ws, home, workspaces, onChange, onClose }: { ws
         <option value="random">{t('Zufällige Notiz')}</option>
         <option value="workspace">{t('Arbeitsbereich')}</option>
       </select></label>
-      {kind === 'note' && <label>{t('Notiz')} <select value={note} onChange={(e) => setNote(e.currentTarget.value)}>{[...ws.notes.keys()].sort().slice(0, 2000).map((p) => <option key={p} value={p}>{p}</option>)}</select></label>}
+      {kind === 'note' && <label>{t('Notiz')} <select value={note} onChange={(e) => setNote(e.currentTarget.value)}>{[...ws.notes.keys()].sort((a, b) => a.localeCompare(b, 'de')).slice(0, 2000).map((p) => <option key={p} value={p}>{p}</option>)}</select></label>}
       {kind === 'workspace' && <label>{t('Arbeitsbereich')} <select value={ws2} onChange={(e) => setWs2(e.currentTarget.value)}>{workspaces.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
       {kind !== 'none' && kind !== 'workspace' && (
         <label>{t('Offene Tabs')} <select value={keep} onChange={(e) => setKeep(e.currentTarget.value as Homepage['keep'])}>

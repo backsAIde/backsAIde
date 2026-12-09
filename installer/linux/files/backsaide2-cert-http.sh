@@ -13,7 +13,9 @@ log() { logger -t backsaide2-cert -- "$*"; echo "$*"; }
 [ -x "$ACME" ] || { log "acme.sh missing"; exit 1; }
 mkdir -p "$TLS" "$ACME_HOME"
 chmod 755 "$TLS"
-if [ -s "$TLS/fullchain.pem" ] && openssl x509 -checkend $((30 * 86400)) -noout -in "$TLS/fullchain.pem" >/dev/null 2>&1; then
+# 9.1.1: and only while it is the certificate of the configured domain (after a domain change, a new one is due).
+if [ -s "$TLS/fullchain.pem" ] && openssl x509 -checkend $((30 * 86400)) -noout -in "$TLS/fullchain.pem" >/dev/null 2>&1 \
+  && openssl x509 -checkhost "$DOMAIN" -noout -in "$TLS/fullchain.pem" 2>/dev/null | grep -q 'does match'; then
   exit 0
 fi
 have_cert() { [ -s "$ACME_HOME/${DOMAIN}_ecc/fullchain.cer" ]; }

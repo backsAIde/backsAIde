@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path';
-import { signingPlan } from './apk-signing.mjs';
+import { checkReleaseCerts, signingPlan } from './apk-signing.mjs';
 import { editionOf } from './edition.mjs';
 import { legalFileFor } from './public-edition.mjs';
 
@@ -127,8 +127,17 @@ run(exe(bt, 'zipalign'), ['-p', '-f', '4', join(work, 'base.apk'), join(work, 'a
 mkdirSync('dist', { recursive: true });
 if (plan.password !== undefined) process.env.BSA_KS_PASS = plan.password; // handed over by environment, so it never shows up in a process list
 run(join(bt, 'apksigner.bat'), ['sign', ...plan.args, '--out', out, join(work, 'aligned.apk')]);
-run(join(bt, 'apksigner.bat'), ['verify', '--print-certs', out]);
+const verified = String(run(join(bt, 'apksigner.bat'), ['verify', '--print-certs', out], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }));
+process.stdout.write(verified);
 if (!plan.dev) {
+  // 9.1.1 (code review): only an APK signed with the real release certificate is copied (BSA_APK_COPY), not
+  // first copied and then refused by embed-apk.mjs. A wrongly signed one does not stay under the release name either.
+  const check = checkReleaseCerts([...verified.matchAll(/certificate SHA-256 digest: ([0-9a-f]{64})/g)].map((m) => m[1]));
+  if (!check.ok) {
+    rmSync(out, { force: true });
+    console.error(check.message);
+    process.exit(1);
+  }
   if (plan.copyTo) copyFileSync(out, plan.copyTo);
   console.log(`APK ready: ${out}${plan.copyTo ? ` (copy: ${plan.copyTo})` : ''}`);
 } else {

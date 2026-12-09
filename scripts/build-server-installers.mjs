@@ -43,6 +43,27 @@ const pin = (file) => {
   }
   writeFileSync(file, t);
 };
+// 9.1.1 (code review): when a server has no Node.js 22.13+, install.sh loads Node from nodejs.org. The version and
+// its SHA-256 per architecture are pinned here (taken from the GPG-signed SHASUMS256.txt of that release), not only taken
+// from the same server as the file. Node 22 (not 24 as in the Rechner package): the Mac installer supports macOS 12.
+const NODE = 'v22.24.0';
+const NODE_SHA256 = {
+  LINUX_X64: 'd97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2',
+  LINUX_ARM64: '2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152',
+  DARWIN_X64: 'c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741',
+  DARWIN_ARM64: '3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b',
+};
+const pinNode = (file, os) => {
+  let t = readFileSync(file, 'utf8');
+  const set = (name, value) => {
+    const from = `\n${name}=""\n`;
+    if (!t.includes(from)) throw new Error(`${file}: ${name} not found`);
+    t = t.replace(from, `\n${name}="${value}"\n`);
+  };
+  set('NODE_VERSION', NODE);
+  for (const arch of ['X64', 'ARM64']) set(`NODE_SHA256_${os}_${arch}`, NODE_SHA256[`${os}_${arch}`]);
+  writeFileSync(file, t);
+};
 // Offline program: before a release exists its download address is empty, so the packages carry the signed program when
 // it can be had: dist/manifest.json already signs dist/backsaide-server.cjs for this version, or BSA_RELEASE_KEY names the
 // private release key (never in the repository) and it is signed here. Without both (open-source builds) the packages are
@@ -119,6 +140,7 @@ const fresh = (name) => {
   const work = fresh(name);
   cpSync('installer/linux/install.sh', join(work, 'install.sh'));
   pin(join(work, 'install.sh'));
+  pinNode(join(work, 'install.sh'), 'LINUX');
   // 7.5.1: the way back (keeps the notes unless asked).
   cpSync('installer/linux/uninstall.sh', join(work, 'uninstall.sh'));
   cpSync('installer/linux/files/backsaide2-cert-http.sh', join(work, 'files/backsaide2-cert-http.sh'));
@@ -148,6 +170,7 @@ const fresh = (name) => {
   const work = fresh(name);
   cpSync('installer/mac/install.sh', join(work, 'install.sh'));
   pin(join(work, 'install.sh'));
+  pinNode(join(work, 'install.sh'), 'DARWIN');
   // 8.2.2: the way back on a Mac too.
   cpSync('installer/mac/uninstall.sh', join(work, 'uninstall.sh'));
   cpSync('installer/shared/proxy-guide.sh', join(work, 'files/proxy-guide.sh'));

@@ -96,7 +96,16 @@ done
 found=""
 case "$busy" in *nginx*) found=nginx ;; *httpd*) found=httpd ;; *caddy*) found=caddy ;; *traefik*) found=traefik ;; esac
 # A backsAIde from an earlier run is no web server of the owner.
-case "$busy" in *node*) [ -f "$PLIST" ] && busy="" ;; esac
+# 9.1.1: drop only the ports where node is the sole listener; a foreign web server on the other port stays reported.
+if [ -f "$PLIST" ]; then
+  keep=""
+  old_ifs="$IFS"; IFS=';'
+  for e in $busy; do
+    case "$e" in *"Port "[0-9]*": node ") ;; *[!\ ]*) keep="$keep$e;" ;; esac
+  done
+  IFS="$old_ifs"
+  busy="$keep"
+fi
 if [ "$HOME_ONLY" = 1 ]; then
   :
 elif [ -n "$busy" ]; then
@@ -136,6 +145,10 @@ step "3. Node.js"
 # Only a Node.js of its own, owned by root: a Homebrew or user Node could be replaced by a normal user (and then run as
 # the service) and breaks with every Homebrew upgrade.
 # 7.5.0: the server needs Node.js 22.13 or newer (its built-in SQLite, node:sqlite); an older own Node is replaced.
+# 9.1.1: set by scripts/build-server-installers.mjs when packing (fixed Node version and SHA-256 per architecture).
+NODE_VERSION=""
+NODE_SHA256_DARWIN_X64=""
+NODE_SHA256_DARWIN_ARM64=""
 node_ok() { "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)' >/dev/null 2>&1; }
 NODE=""
 c=/usr/local/backsaide-node/bin/node
@@ -145,11 +158,20 @@ if [ -z "$NODE" ]; then
   case "$(uname -m)" in arm64) arch=arm64 ;; x86_64) arch=x64 ;; *) die "Unbekannter Prozessor: $(uname -m)" ;; esac
   say "Ich installiere ein eigenes Node.js 22 (LTS) von nodejs.org nach /usr/local/backsaide-node (nur für backsAIde)."
   nd="$(mktemp -d)"
-  curl -fsSL --max-time 60 -o "$nd/SHASUMS256.txt" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt || die "Liste von nodejs.org nicht ladbar."
-  file="$(grep -oE "node-v22\.[0-9]+\.[0-9]+-darwin-${arch}\.tar\.gz" "$nd/SHASUMS256.txt" | head -1)"
-  [ -n "$file" ] || die "Kein passendes Node.js-Paket gefunden."
-  curl -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/latest-v22.x/$file" || die "Node.js nicht ladbar."
-  (cd "$nd" && grep " $file\$" SHASUMS256.txt | shasum -a 256 -c -s -) || die "Prüfsumme von Node.js stimmt nicht."
+  if [ -n "$NODE_VERSION" ]; then
+    # 9.1.1: the package pins the version and its SHA-256, so the hash does not come from the same server as the file.
+    case "$arch" in x64) sum="$NODE_SHA256_DARWIN_X64" ;; *) sum="$NODE_SHA256_DARWIN_ARM64" ;; esac
+    file="node-${NODE_VERSION}-darwin-${arch}.tar.gz"
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/$NODE_VERSION/$file" || die "Node.js nicht ladbar."
+    (cd "$nd" && echo "$sum  $file" | shasum -a 256 -c -s -) || die "Prüfsumme von Node.js stimmt nicht."
+  else
+    # Source tree only (not packed): the newest Node 22, checked against the SHA256 list of nodejs.org.
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 60 -o "$nd/SHASUMS256.txt" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt || die "Liste von nodejs.org nicht ladbar."
+    file="$(grep -oE "node-v22\.[0-9]+\.[0-9]+-darwin-${arch}\.tar\.gz" "$nd/SHASUMS256.txt" | head -1)"
+    [ -n "$file" ] || die "Kein passendes Node.js-Paket gefunden."
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/latest-v22.x/$file" || die "Node.js nicht ladbar."
+    (cd "$nd" && grep " $file\$" SHASUMS256.txt | shasum -a 256 -c -s -) || die "Prüfsumme von Node.js stimmt nicht."
+  fi
   rm -rf /usr/local/backsaide-node && mkdir -p /usr/local/backsaide-node && tar -xzf "$nd/$file" -C /usr/local/backsaide-node --strip-components=1
   chown -R root:wheel /usr/local/backsaide-node && chmod -R go-w /usr/local/backsaide-node
   rm -rf "$nd"

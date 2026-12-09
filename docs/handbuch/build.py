@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Baut die vier Handbücher (PI, LX, MAC, MS) als PDF mit Inhaltsverzeichnis, Seitenzahlen und Copyright.
-   python docs/handbuch/build.py <Ausgabeordner> [de|en]
-Zwei Durchläufe: erst drucken, dann mit PyMuPDF die Seiten der Kapitel finden und ins Inhaltsverzeichnis schreiben."""
+   python docs/handbuch/build.py <Ausgabeordner> [de|en] [nas] [--plattform PI,MS] [--kapitel 0,2,5] [--liste]
+Zwei Durchläufe: erst drucken, dann mit PyMuPDF die Seiten der Kapitel finden und ins Inhaltsverzeichnis schreiben.
+--plattform: only these platforms (PI LX MAC MS, with nas: NASP NASD). --kapitel: only these chapters, numbered as in
+the full table of contents (0 = the unnumbered first chapter); the file then gets the suffix "-Auswahl".
+--liste: print the chapters of every platform with their numbers and stop."""
 import json
 import os
 import shutil
@@ -12,6 +15,30 @@ import pymupdf
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+
+
+def _flag(name, wert=True):
+    if name not in sys.argv:
+        return None
+    i = sys.argv.index(name)
+    if not wert:
+        del sys.argv[i]
+        return True
+    if i + 1 >= len(sys.argv):
+        raise SystemExit(f'{name} braucht einen Wert')
+    v = sys.argv[i + 1]
+    del sys.argv[i:i + 2]
+    return [x.strip() for x in v.split(',') if x.strip()]
+
+
+NUR_PF = _flag('--plattform')
+NUR_KAP = _flag('--kapitel')
+LISTE = _flag('--liste', wert=False)
+if NUR_KAP is not None:
+    try:
+        NUR_KAP = sorted({int(x) for x in NUR_KAP})
+    except ValueError:
+        raise SystemExit('--kapitel erwartet Nummern, z. B. 0,2,5 (siehe --liste)')
 SPRACHE = sys.argv[2] if len(sys.argv) > 2 else 'de'
 NAS = len(sys.argv) > 3 and sys.argv[3] == 'nas'
 if NAS:
@@ -91,9 +118,20 @@ FOOT = ('<div style="font-family:Segoe UI,Arial,sans-serif;font-size:7.5pt;color
         '<span>{copy} · backsAIde {ver} · {hb} {titel}</span><span>{seite} <span class="pageNumber"></span> {von} <span class="totalPages"></span></span></div>')
 
 
+def auswahl(pf):
+    """The chapters of one platform, cut down to --kapitel when given."""
+    kaps = I.kapitel(pf)
+    if NUR_KAP is None:
+        return kaps
+    falsch = [n for n in NUR_KAP if n >= len(kaps)]
+    if falsch:
+        raise SystemExit(f'{pf}: Kapitel {falsch} gibt es nicht (0 bis {len(kaps) - 1}, siehe --liste)')
+    return [kaps[n] for n in NUR_KAP]
+
+
 def html(pf, seiten):
     P = I.PLATTFORMEN[pf]
-    kaps = I.kapitel(pf)
+    kaps = auswahl(pf)
     teile = [f'<!doctype html><html lang="{T["html"]}"><head><meta charset="utf-8"><title>backsAIde {I.VERSION} {T["hb"]} {P["titel"]}</title><style>{CSS}</style></head><body>']
     teile.append(f'''<section class="titel"><div><img class="logo" src="{LOGO}" alt="Logo"><div class="ver">{T["ver"]} {I.VERSION} · {T["paket"]} {P["paket"]}</div>
       <div class="art">{T["hb"]}: {P["titel"]}</div><div class="unter">{P["unter"]}. {T["kurz"]}</div><div class="frei">{T["frei"]}</div></div>
@@ -124,6 +162,15 @@ def ai_farbig(doc):
         elif tiefe == 0 and 'backsAIde' in s:
             teile[i] = s.replace('backsAIde', 'backs<span style="color:#3b6fd8">AI</span>de')
     return ''.join(teile)
+
+
+def bilder_pruefen(doc, pf):
+    """Stops the build when a chapter points to a picture that is not in bilder/ (Chromium would print an empty
+    frame without any error)."""
+    import re
+    fehlen = sorted({b for b in re.findall(r'<img src="(bilder/[^"]+)"', doc) if not os.path.exists(os.path.join(HIER, b))})
+    if fehlen:
+        raise SystemExit(f'{pf} ({SPRACHE}): Bilder fehlen, erst mit tools/shots.mjs aufnehmen:\n  ' + '\n  '.join(fehlen))
 
 
 def drucken(html_datei, pdf_datei, titel):
@@ -157,14 +204,29 @@ def kapitelseiten(pdf_datei, kaps):
     return seiten, n
 
 
-for pf in (['NASP', 'NASD'] if NAS else ['PI', 'LX', 'MAC', 'MS']):
+ALLE = ['NASP', 'NASD'] if NAS else ['PI', 'LX', 'MAC', 'MS']
+if NUR_PF is not None:
+    NUR_PF = [x.upper() for x in NUR_PF]
+    falsch = [x for x in NUR_PF if x not in ALLE]
+    if falsch:
+        raise SystemExit(f'Plattform {falsch} gibt es hier nicht, möglich: {",".join(ALLE)}' + ('' if NAS else ' (NAS mit Argument nas)'))
+    ALLE = [x for x in ALLE if x in NUR_PF]
+if LISTE:
+    for pf in ALLE:
+        print(f'{pf} – {I.PLATTFORMEN[pf]["titel"]}:')
+        for n, (t, _) in enumerate(I.kapitel(pf)):
+            print(f'  {n:2d}  {t}')
+    raise SystemExit(0)
+
+for pf in ALLE:
     titel = I.PLATTFORMEN[pf]['titel']
-    name = f'backsAIde-{I.VERSION}-{ {"PI": "PI", "LX": "Lx", "MAC": "Mac", "MS": "MS", "NASP": "NAS-Proxy", "NASD": "NAS-Direkt"}[pf] }-{T["datei"]}'
+    name = f'backsAIde-{I.VERSION}-{ {"PI": "PI", "LX": "Lx", "MAC": "Mac", "MS": "MS", "NASP": "NAS-Proxy", "NASD": "NAS-Direkt"}[pf] }-{T["datei"]}' + ('-Auswahl' if NUR_KAP is not None else '')
     tmp = os.path.join(HIER, f'_{pf}_{SPRACHE}.html')
     pdf = os.path.join(AUS, name + '.pdf')
     seiten = {}
     for durchlauf in (1, 2):
         text, kaps = html(pf, seiten)
+        bilder_pruefen(text, pf)
         with open(tmp, 'w', encoding='utf-8') as f:
             f.write(text)
         drucken(tmp, pdf, titel)

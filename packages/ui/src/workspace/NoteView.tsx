@@ -133,7 +133,7 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
   }, [ws]);
   const notesView = ws.view;
   useEffect(() => {
-    if (editor.current && /^\s*(`{3,}|~{3,})\s*query\s*$/m.test(editor.current.text())) editor.current.refreshPreview();
+    if (editor.current && /^[^\S\n]*(`{3,}|~{3,})[^\S\n]*query[^\S\n]*$/m.test(editor.current.text())) editor.current.refreshPreview();
   }, [notesView]);
   // Live (6.2): the session of this note, its status, whether it synced once, and a counter that rebuilds the editor
   // when the server holds a different document.

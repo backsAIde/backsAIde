@@ -778,7 +778,7 @@ export class Evaluator {
         return false;
       }
       case 'inFolder': {
-        const f = toText(a(0)).replace(/^\/+|\/+$/g, '');
+        const f = toText(a(0)).replace(/^\/+|(?<!\/)\/+$/g, ''); // 9.1.1: lookbehind, was quadratic per row (ReDoS)
         if (f === '') return true;
         return doc.path.startsWith(`${f}/`);
       }

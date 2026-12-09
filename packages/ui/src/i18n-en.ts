@@ -2193,6 +2193,8 @@ export const EN: Record<string, string> = {
   'Betreff': 'Subject',
   'Diese Mail jetzt senden?': 'Send this mail now?',
   'Empfänger': 'Recipients',
+  '1 Empfänger': '1 recipient',
+  '{n} Empfänger': '{n} recipients',
   'Gesendet.': 'Sent.',
   'Als Entwurf gespeichert.': 'Saved as a draft.',
   'Als Notiz abgelegt:': 'Filed as a note:',

@@ -64,7 +64,7 @@ export function composed(content: string, template: string | null, vars: { fromT
     if (name === 'content') return content;
     return formatDate(vars.date, f ?? 'YYYY-MM-DD');
   });
-  return hasContent ? fill : `${fill.replace(/\s*$/, '')}\n\n${content}`;
+  return hasContent ? fill : `${fill.trimEnd()}\n\n${content}`; // 9.1.1: trimEnd, not /\s*$/ (ReDoS, S8786)
 }
 
 /**
@@ -72,7 +72,7 @@ export function composed(content: string, template: string | null, vars: { fromT
  * linked from it. Text in code, comments and links does not count.
  */
 export function unlinkedMentions(path: string, text: string, others: readonly { path: string; aliases: string[] }[], linked: ReadonlySet<string>): { path: string; name: string; count: number }[] {
-  const body = text.slice(parseFrontMatter(text).bodyStart).replace(/```[\s\S]*?```|`[^`\n]*`|%%[\s\S]*?%%|!?\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)/g, ' ').toLowerCase();
+  const body = text.slice(parseFrontMatter(text).bodyStart).replace(/```[\s\S]*?```|`[^`\n]*`|%%[\s\S]*?%%|!?\[\[[^[\]]*\]\]|\[[^[\]]*\]\([^()]*\)/g, ' ').toLowerCase(); // 9.1.1: no "(" in the URL, else a run of `[a](` is quadratic (ReDoS)
   const out: { path: string; name: string; count: number }[] = [];
   for (const o of others) {
     if (o.path === path || linked.has(o.path)) continue;

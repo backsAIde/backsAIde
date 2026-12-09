@@ -124,6 +124,8 @@ export class Room {
   private batchTimer: NodeJS.Timeout | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
   private dirtySince = 0;
+  /** 9.1.1: when a failed save was last written to the log (at most once a minute per room). */
+  private lastFailLogAt = 0;
   private lastEditAt = 0;
   private lastVersionAt = 0;
   private burstVersion = false;
@@ -283,17 +285,39 @@ export class Room {
 
   private enqueue<T>(fn: () => Promise<T> | T): Promise<T> {
     const run = this.queue.then(fn, fn);
-    this.queue = run.catch((e: unknown) => {
-      if (process.env.BSA_DEBUG) console.error('collab room', e);
-    });
+    this.queue = run.catch((e: unknown) => this.saveFailed(e));
     return run;
+  }
+
+  /**
+   * 9.1.1 (code review): a failed step (store write, log write; e.g. disk full) was only shown with BSA_DEBUG and not
+   * tried again until the next edit. Now the admin sees it in the log (error code only, never note content), and the
+   * write-back is armed again; markDirty waits at least `flushMs` from here, so a broken disk is no busy loop.
+   */
+  private saveFailed(e: unknown): void {
+    const now = Date.now();
+    if (now - this.lastFailLogAt >= 60_000) {
+      this.lastFailLogAt = now;
+      const err = e as { code?: unknown; name?: unknown } | null;
+      console.error(`collab room ${this.noteId}: saving failed (${String(err?.code ?? err?.name ?? 'error')}), trying again`);
+    }
+    if (process.env.BSA_DEBUG) console.error('collab room', e);
+    this.dirtySince = now;
+    this.markDirty();
   }
 
   private async persistBatch(): Promise<void> {
     if (this.gone || this.pending.length === 0) return;
     const batch = Y.mergeUpdates(this.pending);
     this.pending = [];
-    const frames = await this.slot.appendBatch(this.noteId, Buffer.concat([FRAME_UPDATE, batch]));
+    let frames: number;
+    try {
+      frames = await this.slot.appendBatch(this.noteId, Buffer.concat([FRAME_UPDATE, batch]));
+    } catch (e) {
+      // 9.1.1: kept for the next try (a Yjs update applied twice changes nothing).
+      this.pending.unshift(batch);
+      throw e;
+    }
     this.stats.frames = frames;
     if (frames >= this.opts.compactAfter) await this.compactNow();
   }
@@ -664,7 +688,13 @@ export class Room {
       this.batchTimer = null;
       await this.enqueue(async () => {
         if (!this.gone) {
-          await this.flush();
+          // 9.1.1: a failed last write-back is logged, and the state still goes into the log, so nothing typed is lost:
+          // the next opening finds the log ahead of the store and writes it back.
+          try {
+            await this.flush();
+          } catch (e) {
+            this.saveFailed(e);
+          }
           // Many tombstones for little text (IND-4): the document starts over from its text, with a new epoch.
           if (this.rebuild || this.structs > 16 * Math.max(this.kind.size(this.doc), 4096)) await this.compactFresh();
           else await this.compactNow();

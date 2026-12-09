@@ -65,7 +65,8 @@ export function parseHtml(src: string): Node {
       i = e < 0 ? src.length : e + 1;
       continue;
     }
-    const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/.exec(src.slice(lt, lt + 8192));
+    // 9.1.1: the lookahead ends the name before the attribute part, which could otherwise re-split it (ReDoS).
+    const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)(?![a-zA-Z0-9:-])((?:"[^"]*"|'[^']*'|[^>"'])*)>/.exec(src.slice(lt, lt + 8192));
     if (!m) {
       text('<');
       i = lt + 1;
@@ -154,7 +155,7 @@ function inlineNode(n: Node, c: Ctx): string {
   const wrap = (m: string): string => {
     const t = inner();
     const lead = /^\s*/.exec(t)?.[0] ?? '';
-    const trail = /\s*$/.exec(t)?.[0] ?? '';
+    const trail = t.slice(t.trimEnd().length); // 9.1.1: same as /\s*$/ without its quadratic scan of inner blank runs
     const core = t.trim();
     return core === '' ? t : `${lead}${m}${core}${m}${trail}`;
   };
@@ -220,7 +221,8 @@ function blocks(nodes: (Node | string)[], c: Ctx, out: string[]): void {
   let run: (Node | string)[] = [];
   const flush = (): void => {
     // Only text runs are escaped at line start; the structural markers (#, -, >) are added later and stay real.
-    const t = lineStartEscape(inline(run, c).replace(/ +\n/g, '\n').replace(/ {2,}(?!\n)/g, ' ').trim());
+    // 9.1.1: the lookbehind starts each match only at the beginning of a blank run (ReDoS on long runs).
+    const t = lineStartEscape(inline(run, c).replace(/(?<! ) +\n/g, '\n').replace(/ {2,}(?!\n)/g, ' ').trim());
     if (t !== '') out.push(t);
     run = [];
   };
@@ -235,7 +237,8 @@ function blocks(nodes: (Node | string)[], c: Ctx, out: string[]): void {
 }
 
 function lineStartEscape(s: string): string {
-  return s.replace(/^(\s*)([#>+-]|\d+[.)])(?=\s)/gm, '$1\\$2');
+  // 9.1.1: the indent may not cross line ends; with \s* it re-scanned every following empty line (ReDoS).
+  return s.replace(/^([^\S\n\r\u2028\u2029]*)([#>+-]|\d+[.)])(?=\s)/gm, '$1\\$2');
 }
 
 function block(n: Node, c: Ctx, out: string[]): void {
@@ -254,7 +257,7 @@ function block(n: Node, c: Ctx, out: string[]): void {
       out.push('---');
       return;
     case 'pre': {
-      const t = textOf(n).replace(/^\n/, '').replace(/\s+$/, '');
+      const t = textOf(n).replace(/^\n/, '').trimEnd(); // 9.1.1: trimEnd instead of /\s+$/ (ReDoS)
       const fence = '`'.repeat(Math.max(3, ...Array.from(t.matchAll(/`+/g), (m) => m[0].length + 1)));
       out.push(`${fence}\n${t}\n${fence}`);
       return;
@@ -313,7 +316,8 @@ function cells(row: Node, c: Ctx): string[] {
     if (typeof cell === 'string' || (cell.tag !== 'td' && cell.tag !== 'th')) continue;
     const inner: string[] = [];
     blocks(cell.children, c, inner);
-    out.push(inner.join(' ').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim());
+    // 9.1.1: the lookbehind starts each match only at the beginning of a blank run (ReDoS on long runs).
+    out.push(inner.join(' ').replace(/(?<!\s)\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim());
   }
   return out;
 }

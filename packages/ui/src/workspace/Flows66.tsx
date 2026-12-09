@@ -494,7 +494,7 @@ export function useFlows(o: {
           /* answered without a file: left out */
         }
       }
-      if (links.length) body = `${body.replace(/\s*$/, '')}${body.trim() ? '\n\n' : ''}${links.join('\n')}`;
+      if (links.length) body = `${body.trimEnd()}${body.trim() ? '\n\n' : ''}${links.join('\n')}`;
     }
     // Shared text never becomes properties of a note (review 6.6, R66-3).
     body = noNewProperties('', body);

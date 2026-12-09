@@ -8,6 +8,41 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.1] – 09.12.2026
+
+Sicherheitsupdate nach einer vollständigen Durchsicht aller 531 Befunde von SonarQube Cloud (kostenfreie Prüfung des
+öffentlichen Quelltexts), jeder einzeln von Hand geprüft, Fehlalarme eingeschlossen. Details: `docs/versionen/9.1.1.md`.
+
+### Sicherheit
+- **Server einfrieren über eine präparierte Notiz (ReDoS):** 34 reguläre Ausdrücke in Kern, Server und Import brauchten
+  bei langen, gezielt gebauten Zeilen quadratische Zeit (Beispiel: Überschrift mit 50.000 Leerzeichen 21 s). Weil der
+  Server beim Start alle Notizen neu einliest, hing er auch nach jedem Neustart wieder. Alle 34 Stellen sind linear
+  umgeschrieben (Ergebnis bei normaler Eingabe gleich, per Zufallsvergleich alt gegen neu geprüft); Längenprüfungen
+  stehen jetzt vor dem Ausdruck. Neue Tests messen jeden schlimmsten Fall mit mindestens 50.000 Zeichen.
+- 14 gleichartige Ausdrücke im Browser und in den Erweiterungen ebenso umgeschrieben (dort hätte nur ein Tab oder eine
+  Erweiterung gehangen).
+- WebSocket-Verbindungen prüfen den Pfad wie normale Anfragen (`rawPathOk`).
+- Mail-Schutz gegen das eigene Netz: Adressen im NAT64-Bereich `64:ff9b::/96` und IPv4-in-IPv6 werden über die
+  eingebettete IPv4 geprüft; öffentliche Anbieter funktionieren damit auch auf reinen IPv6-Servern, die ausgeschriebene
+  Form ist nicht mehr durchlässig.
+- Installer Linux/Mac: Node.js v22.24.0 mit fest eingetragenem SHA-256 je Architektur, `curl` nur über HTTPS
+  (auch bei Weiterleitungen).
+- `wake.ts` ruft `powershell.exe` mit absolutem Pfad auf. Android-Manifest: `usesCleartextTraffic="false"`.
+  `build-apk.mjs` prüft das Signier-Zertifikat vor dem Kopieren. Unsichtbare Steuerzeichen in Filtern als `\u`-Escapes;
+  der Chat-Filter entfernt zusätzlich U+061C.
+
+### Behoben
+- Anmeldeseite lud sich in einer Schleife neu, wenn das Cookie einer wegen Untätigkeit beendeten Sitzung übrig war
+  (gemessen 221 Neuladungen in 12 s). Der Server löscht das Cookie mit der Antwort `session_idle`.
+- Gemeinsam bearbeitete Notizen: Ein fehlgeschlagenes Speichern (z. B. volle Platte) wurde nur mit `BSA_DEBUG`
+  gemeldet und erst beim nächsten Tippen wiederholt. Jetzt immer protokolliert (ohne Inhalt), automatisch wiederholt.
+- Zertifikat nach Domainwechsel: Das Zertifikatsskript prüft auch, ob das Zertifikat zur Domain passt.
+- Mac-Installer: Ein Node-Prozess auf einem Port ließ belegte Ports anderer Dienste übersehen.
+- Sortierung mit Umlauten und Kleinbuchstaben (Startseiten-Auswahl, Wiederherstellen, Pinnwand); bei langen Listen
+  fielen diese Einträge beim Kürzen heraus. Englisch „1 recipient“ statt „1 Recipients“. Postfach-Kennung aus dem
+  Zufallsgenerator des Browsers statt `Math.random`.
+- 30 nicht mehr benutzte alte Handbuch-Bilder entfernt.
+
 ## [9.1.0] – 09.12.2026
 
 Probe-Server zum Ausprobieren per Einladung, Text aus Foto, Wünsche aus dem Handytest vom 08.12.2026. Baut auf dem

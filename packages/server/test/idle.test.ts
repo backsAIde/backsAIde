@@ -48,6 +48,16 @@ test('the browser is signed out after the idle time; background requests do not 
   assert.equal((await get('/v2/notes')).status, 401);
 });
 
+test('9.1.1: the idle answer drops the cookie, so a kept cookie cannot make the sign-in page reload in a loop', async () => {
+  const { get } = await boot(1000);
+  wait(1500);
+  const r = await get('/v2/settings');
+  assert.equal(r.status, 401);
+  assert.equal(((await r.json()) as { error: string }).error, 'session_idle');
+  const gone = r.headers.getSetCookie();
+  assert.ok(gone.some((c) => /^bsa_session=;/.test(c) && /Max-Age=0/.test(c) && /HttpOnly/.test(c) && /Path=\//.test(c)), gone.join(' | '));
+});
+
 test('real work keeps the browser session alive', async () => {
   const { get } = await boot(600);
   for (let i = 0; i < 5; i++) {

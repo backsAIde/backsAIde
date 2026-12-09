@@ -55,7 +55,8 @@ export function convertLogseq(content: string, blocks: Map<string, LogseqBlock>,
   const props: string[] = [];
   let start = 0;
   while (start < lines.length && /^[A-Za-z0-9_-]+::\s*\S/.test(lines[start] ?? '')) {
-    const m = /^([A-Za-z0-9_-]+)::\s*(.*)$/.exec(lines[start] ?? '');
+    // 9.1.1: (?!\s) keeps the blank run from being given back to (.*) when the line holds a U+2028 (ReDoS).
+    const m = /^([A-Za-z0-9_-]+)::\s*(?!\s)(.*)$/.exec(lines[start] ?? '');
     if (m?.[1]) props.push(`${m[1]}: ${/[:#\[\]{},&*!|>'"%@`]/.test(m[2] ?? '') ? JSON.stringify(m[2] ?? '') : (m[2] ?? '')}`);
     start++;
   }

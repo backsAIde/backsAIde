@@ -68,7 +68,8 @@ export function cleanChatText(raw: unknown): string {
     .replace(/\r\n?/g, '\n')
     .normalize('NFC')
     // Control characters and the bidirectional overrides (a sender could turn text around, "Trojan Source").
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, '')
+    // 9.1.1: written as escapes so the line reads as it is; U+061C (Arabic letter mark) added, as in the other lists.
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/g, '')
     .replace(/\n{4,}/g, '\n\n\n')
     .trim();
   if (s === '') throw new ChatError('empty');

@@ -80,7 +80,8 @@ export class LinkResolver {
 
   /** All paths a target could mean, before choosing (used to find which links a new or removed file affects). */
   static nameKey(target: string): string {
-    return noteName(target.replace(/\\/g, '/').replace(/\/+$/, '')).toLowerCase();
+    // 9.1.1: lookbehind so the trailing slash run is tried only from its start (was quadratic on many `/`, ReDoS).
+    return noteName(target.replace(/\\/g, '/').replace(/(?<!\/)\/+$/, '')).toLowerCase();
   }
 
   resolve(target: string, sourcePath: string): string | null {

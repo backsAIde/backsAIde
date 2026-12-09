@@ -81,6 +81,14 @@ describe('checks', () => {
     for (const ip of ['212.227.17.170', '2a00:1450:4001::1']) assert.ok(!privateAddress(ip), ip);
   });
 
+  test('9.1.1: an IPv4 address inside IPv6 (NAT64, mapped, translated) is judged by that IPv4 address, also in hex form', () => {
+    // A DNS64 server answers in hex: 64:ff9b::5db8:d822 is 93.184.216.34 (public), 64:ff9b::a00:1 is 10.0.0.1.
+    for (const ip of ['64:ff9b::5db8:d822', '64:ff9b::93.184.216.34', '64:FF9B:0:0:0:0:5DB8:D822', '::ffff:5db8:d822', '::ffff:93.184.216.34', '::ffff:0:5db8:d822', '64:ff9b::d4e3:11aa']) assert.equal(privateAddress(ip), false, ip);
+    for (const ip of ['64:ff9b::a00:1', '64:ff9b::10.0.0.1', '64:ff9b:0:0:0:0:a00:1', '64:ff9b::7f00:1', '64:ff9b::c0a8:101', '::ffff:a00:1', '::ffff:0:a00:1', '::ffff:7f00:1', '0:0:0:0:0:ffff:c0a8:101', '64:ff9b::', '::ffff:0:0']) assert.equal(privateAddress(ip), true, ip);
+    // Other addresses under these prefixes stay refused.
+    for (const ip of ['::ffff:1:2:3', '64:ff9b:5::1', '64:ff9b:1::5db8:d822']) assert.equal(privateAddress(ip), true, ip);
+  });
+
   test('HTML of a mail: no scripts, no event attributes, no javascript links; inline pictures embedded, remote ones noticed', () => {
     const r = cleanMailHtml('<p onclick="x()">a</p><script>alert(1)</script><a href="javascript:alert(2)">l</a><img src="cid:bild1"><img src="https://t.example/p.gif"><iframe src="https://e.example"></iframe><form action="https://e.example"><input></form>', new Map([['bild1', 'data:image/png;base64,AAAA']]));
     assert.ok(!/onclick|<script|javascript:|<iframe|<form|<input/i.test(r.html), r.html);

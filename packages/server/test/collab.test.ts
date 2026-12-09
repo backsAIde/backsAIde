@@ -471,3 +471,34 @@ test('review 6.2 F7: a state erased for good is not written again by a write sti
   assert.deepEqual(await readdir(dir), [], 'nothing is written into a vault that is being deleted');
 });
 
+test('9.1.1: a failed write-back (disk error) is logged without note content and tried again without a new edit', async () => {
+  const b = await boot({ batchMs: 20, flushMs: 50, flushMaxMs: 200, sweepMs: 50, closeGraceMs: 100 });
+  const logged: string[] = [];
+  const origError = console.error;
+  console.error = (...a: unknown[]) => {
+    logged.push(a.map(String).join(' '));
+  };
+  try {
+    const own = b.service.vaults.personalOf(b.owner.userId)?.id ?? '';
+    const put = await b.call(b.owner, 'PUT', `/v3/vaults/${own}/notes`, { path: 'Platte.md', content: 'Anfang\n', baseRev: null });
+    const id = (put.body.note as { id: string }).id;
+    const A = new TestPeer(b, b.owner, own, id);
+    assert.equal(await A.connect(), 101);
+    // The next two store writes fail like a full disk.
+    const store = b.service.vaults.store(own) as unknown as { put: (...a: unknown[]) => Promise<unknown> };
+    const origPut = store.put.bind(store);
+    let failures = 2;
+    store.put = (...a: unknown[]) => (failures-- > 0 ? Promise.reject(Object.assign(new Error('no space left'), { code: 'ENOSPC' })) : origPut(...a));
+    A.text.insert(A.text.length, 'geheimer Inhalt');
+    // No further edit: the room tries again by itself until the text is in the store.
+    await until(() => storeText(b, own, id) === 'Anfang\ngeheimer Inhalt', 5000, 'written after the disk error');
+    assert.ok(failures < 0, 'the failing writes were tried');
+    const lines = logged.filter((l) => l.includes('collab room'));
+    assert.ok(lines.some((l) => l.includes('saving failed (ENOSPC)')), lines.join('\n'));
+    assert.ok(!lines.some((l) => l.includes('geheimer') || l.includes('Platte')), 'no note content or path in the log');
+    A.destroy();
+  } finally {
+    console.error = origError;
+    await b.close();
+  }
+});

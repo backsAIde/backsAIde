@@ -2,7 +2,7 @@ import type { ModuleId } from '@backsaide/core';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CryptoError } from '../../crypto/envelope.js';
 import { WEB_USER, deviceIdFor, webUserDevice } from '../../devices/registry.js';
-import { clientAddress, publicBase } from '../../netinfo.js';
+import { clientAddress, isSecure, publicBase } from '../../netinfo.js';
 import { requestContext, setAuth, setRequestContext, type AuthContext } from '../../reqctx.js';
 import type { Service, Session } from '../../service.js';
 import type { Principal } from '../../app/vaults.js';
@@ -244,7 +244,11 @@ export async function signIn(service: Service, req: IncomingMessage, res: { setH
     ...(typeof sentProof === 'string' ? { deviceProof: sentProof } : {}),
   });
   const web = service.webSession(cookie(req, 'bsa_session'), !backgroundRequest(req.method ?? 'GET', path));
-  if (web === 'idle' && !req.headers.authorization) throw new HttpError(401, 'session_idle');
+  // 9.1.1: the answer also drops the cookie. An idle session never comes back, and a browser that kept the cookie (page
+  // closed or asleep while the server timed out) otherwise got this answer on every request, the sign-in page included.
+  if (web === 'idle' && !req.headers.authorization) {
+    throw new HttpError(401, 'session_idle', {}, { 'set-cookie': `bsa_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${isSecure(req) ? '; Secure' : ''}` });
+  }
   if (web && web !== 'idle' && !req.headers.authorization) {
     // Browser: the device is bound to the cookie, never taken from a header the page could forge.
     if (path === '/mcp') throw new HttpError(401, 'unauthorized');

@@ -91,6 +91,14 @@ async function pass(lang, port) {
     const later = page.locator('.banner').getByRole('button', { name: L('Später'), exact: true });
     if (await later.isVisible().catch(() => false)) await later.click().catch(() => undefined);
     await sleep(opts.wait ?? 700);
+    // No picture of a half-loaded screen: wait until every loading mark is gone (up to 10 s), else the step fails and
+    // shows up in the list of failed pictures instead of landing in a handbook.
+    const busy = page.locator('[aria-busy="true"]:visible, .loading:visible, .pw-loading:visible, .spinner:visible, .skeleton:visible');
+    const until = Date.now() + 10000;
+    while ((await busy.count().catch(() => 0)) > 0) {
+      if (Date.now() > until) throw new Error(`${name}: screen still loading after 10 s`);
+      await sleep(250);
+    }
     const file = join(OUT, `${prefix}${name}.png`);
     // The test server's own address would show as 127.0.0.1:port; the pictures show the example address instead.
     await page.evaluate(() => {

@@ -39,8 +39,18 @@ export function readTar(data: Uint8Array, limits: TarLimits = DEFAULT_TAR_LIMITS
       continue;
     }
     if (type === 'x') {
-      const m = /\d+ path=([^\n]*)\n/.exec(new TextDecoder().decode(body));
-      if (m) longName = m[1] ?? null;
+      // 9.1.1: PAX records are "<len> key=value\n"; matching record by record (anchored) instead of an unanchored
+      // search over the whole body avoids quadratic backtracking on bodies like "111…" (ReDoS). The last piece has no
+      // closing newline and is skipped, as before.
+      const records = new TextDecoder().decode(body).split('\n');
+      records.pop();
+      for (const rec of records) {
+        const m = /^\d+ path=(.*)$/s.exec(rec);
+        if (m) {
+          longName = m[1] ?? null;
+          break;
+        }
+      }
       continue;
     }
     if (type === 'g') continue;

@@ -745,7 +745,10 @@ function cleanName(raw: string): string {
 
 /** A folder prefix as rules use it: no leading or trailing slash, no empty or dot parts. '' is the whole vault. */
 export function cleanFolder(raw: string): string | null {
-  const f = raw.normalize('NFC').trim().replace(/^\/+|\/+$/g, '');
+  // 9.1.1: the length check comes first and the trailing trim has a lookbehind (a long `/` run was quadratic, ReDoS).
+  // Only a raw value padded with blanks or slashes beyond 300 characters is refused now that used to be trimmed.
+  if (raw.length > 300) return null;
+  const f = raw.normalize('NFC').trim().replace(/^\/+|(?<!\/)\/+$/g, '');
   if (f === '') return '';
   if (f.length > 300 || /[\u0000\\]/.test(f) || f.split('/').some((s) => s === '' || s === '.' || s === '..')) return null;
   return f;

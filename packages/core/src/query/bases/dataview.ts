@@ -310,7 +310,7 @@ export function runDql(q: DqlQuery, host: BaseHost, budget: Budget = new Budget(
         return d.tags.some((t) => t.toLowerCase() === w || t.toLowerCase().startsWith(`${w}/`));
       }
       case 'folder': {
-        const p = s.path.replace(/^\/+|\/+$/g, '');
+        const p = s.path.replace(/^\/+|(?<!\/)\/+$/g, ''); // 9.1.1: lookbehind, was quadratic per note (ReDoS)
         if (p === '') return true;
         return d.path === p || d.path === `${p}.md` || d.path.startsWith(`${p}/`);
       }

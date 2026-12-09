@@ -26,7 +26,7 @@ function scalar(v: PropertyValue): string {
   const s = v.replace(/[\r\n]+/g, ' ');
   // Plain text that YAML would read as something else (true, 12, null, a date) or that holds YAML signs gets quotes.
   // Also "1e5", "1." and "+3" would read back as numbers (review 6.7, R67-5).
-  if (s !== '' && PLAIN.test(s) && !/^(true|false|yes|no|null|~)$/i.test(s) && !/^([-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|0x[0-9a-fA-F]+)$/.test(s) && !/: |\s#/.test(s)) return s;
+  if (s !== '' && PLAIN.test(s) && !/^(true|false|yes|no|null|~)$/i.test(s) && !/^([-+]?(\d+(?:\.\d*)?|\.\d+)([eE][-+]?\d+)?|0x[0-9a-fA-F]+)$/.test(s) && !/: |\s#/.test(s)) return s;
   return JSON.stringify(s);
 }
 

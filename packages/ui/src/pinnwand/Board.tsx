@@ -499,7 +499,7 @@ function BoardView(props: BoardProps & { engine: Engine; model: BoardModel; edit
     if (d.kind === 'note' || d.kind === 'media') setSel([addFile(v)]);
     else if (d.kind === 'background' && sel[0]) model.updateCard(sel[0], { hintergrund: v, hintergrundStil: 'fuellen' });
     else if (d.kind === 'folder') {
-      const inFolder = [...ws.notes.keys()].filter((p) => p.startsWith(`${v}/`) && !p.slice(v.length + 1).includes('/')).sort().slice(0, 100);
+      const inFolder = [...ws.notes.keys()].filter((p) => p.startsWith(`${v}/`) && !p.slice(v.length + 1).includes('/')).sort((a, b) => a.localeCompare(b, 'de')).slice(0, 100);
       const c = center();
       const per = Math.ceil(Math.sqrt(inFolder.length));
       const ids = inFolder.map((p, i) => addFile(p, { x: c.x + (i % per) * 440, y: c.y + Math.floor(i / per) * 440 }));
@@ -545,9 +545,9 @@ function BoardView(props: BoardProps & { engine: Engine; model: BoardModel; edit
   const cur = viewRef.current;
   const transform = `translate(${cur.x}px, ${cur.y}px) scale(${cur.z})`;
   const dataVersion = ws.changeVersion;
-  const noteItems = useMemo(() => [...ws.notes.keys()].filter((p) => p !== path).sort(), [ws.notesRevision]);
-  const mediaItems = useMemo(() => files.map((f) => f.name).sort(), [files]);
-  const folderItems = useMemo(() => [...new Set([...ws.notes.keys()].map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')).filter((x) => x !== ''))].sort(), [ws.notesRevision]);
+  const noteItems = useMemo(() => [...ws.notes.keys()].filter((p) => p !== path).sort((a, b) => a.localeCompare(b, 'de')), [ws.notesRevision]);
+  const mediaItems = useMemo(() => files.map((f) => f.name).sort((a, b) => a.localeCompare(b, 'de')), [files]);
+  const folderItems = useMemo(() => [...new Set([...ws.notes.keys()].map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')).filter((x) => x !== ''))].sort((a, b) => a.localeCompare(b, 'de')), [ws.notesRevision]);
 
   return (
     <div class={`pinnwand${props.embed ? ' pw-embedded' : ''}`} data-cards={cards.length} data-editable={editable ? '1' : '0'}>

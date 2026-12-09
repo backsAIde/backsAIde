@@ -72,7 +72,7 @@ export function taskAssignees(text: string): string[] {
     const at = m.index + (m[1]?.length ?? 0);
     // `@[` is the bracket form (handled above), never a bare name.
     if (src[at + 1] === '[') continue;
-    hits.push({ at, name: (m[2] ?? '').replace(/[.\-]+$/u, '') });
+    hits.push({ at, name: (m[2] ?? '').replace(/(?<![.\-])[.\-]+$/u, '') }); // 9.1.1: lookbehind, was quadratic (ReDoS)
   }
   hits.sort((a, b) => a.at - b.at);
   const seen = new Set<string>();

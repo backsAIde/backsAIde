@@ -43,6 +43,12 @@ export function createHttpServer(service: Service, extraHandler?: Handler, tls?:
   // Real-time collaboration (6.2): WebSocket upgrades of /v3/vaults/<v>/notes/<id>/collab; nothing else upgrades.
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => undefined);
+    // 9.1.1: the same raw path rule as for every other request (security review 8.6.0 H1), so the upgrade handlers
+    // never route a path the client did not name.
+    if (!rawPathOk(req.url ?? '/')) {
+      socket.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n', () => socket.destroy());
+      return;
+    }
     if (service.isLocked) {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
       return;

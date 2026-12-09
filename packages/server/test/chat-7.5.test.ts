@@ -203,6 +203,8 @@ test('7.5 chat: only the sender deletes a message; sender and time on every mess
 test('7.5 chat: length, empty, control characters, rate limit per person', async () => {
   assert.equal(cleanChatText('  a\r\nb‮c\u0007 '), 'a\nbc');
   assert.equal(cleanChatText('x\n\n\n\n\n\ny'), 'x\n\n\ny');
+  // 9.1.1: the Arabic letter mark (U+061C) is removed too, like the other bidirectional marks.
+  assert.equal(cleanChatText('a؜b‏c⁦d'), 'abcd');
   const b = await boot();
   try {
     const { v, editor, reader } = await team(b);

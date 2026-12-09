@@ -95,7 +95,7 @@ export function toggleTask(text: string, line: number, expected: string, done: b
   const tasksFormat = /[📅⏳🛫🔁➕⏫🔼🔽🔺⏬]/u.test(rest);
   if (done) {
     if (tasksFormat && !/✅\s*\d{4}-\d{2}-\d{2}/u.test(rest)) rest = `${rest.trimEnd()} ✅ ${formatDate(now, 'YYYY-MM-DD')}`;
-  } else rest = rest.replace(/\s*✅\s*\d{4}-\d{2}-\d{2}/u, '');
+  } else rest = rest.replace(/(?<!\s)\s*✅\s*\d{4}-\d{2}-\d{2}/u, ''); // 9.1.1: lookbehind, blanks + lone ✅ were quadratic
   lines[line] = `${m[1] ?? ''}${done ? 'x' : ' '}${rest}`;
   return lines.join(nl);
 }

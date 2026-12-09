@@ -8,6 +8,21 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.1.1</b> (09.12.2026): Sicherheitsupdate, bitte einspielen</summary>
+
+- **Server per präparierter Notiz einfrieren (ReDoS) behoben:** Sehr lange, gezielt gebaute Zeilen konnten den Server
+  für alle blockieren, auch nach jedem Neustart. 34 Suchmuster in Server, Abfragen und Import arbeiten jetzt linear,
+  14 im Browser und in Erweiterungen ebenso. Gefunden bei der Durchsicht aller 531 Befunde von SonarQube Cloud.
+- **Härtung:** WebSocket-Pfade geprüft wie normale Anfragen, Mail-Schutz erkennt NAT64-Adressen, Installer für Linux
+  und Mac prüfen Node.js gegen eine feste Prüfsumme und laden nur über HTTPS.
+- **Behoben:** Neulade-Schleife der Anmeldeseite nach Ablauf einer Sitzung, Speicherfehler gemeinsamer Notizen werden
+  wiederholt, neues Zertifikat nach Domainwechsel, Sortierung mit Umlauten.
+- **Update von 9.1.0:** Server drüberspielen, Notizen bleiben unverändert. Android-App auf 9.1.1 bringen. Details in
+  `docs/versionen/9.1.1.md`.
+
+</details>
+
+<details>
 <summary><b>9.1.0</b> (09.12.2026): Text aus Foto, Probe-Server per Einladung, Eingabe im Cockpit wie bei Claude</summary>
 
 - **Text aus Foto** (läuft mit Claude Code, ab Werk aus): Foto aufnehmen oder Bild wählen, Claude Code auf deinem

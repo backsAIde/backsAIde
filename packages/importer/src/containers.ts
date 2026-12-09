@@ -24,7 +24,8 @@ const utf8 = (d: Uint8Array): string => new TextDecoder('utf-8').decode(d).repla
 const md5 = (d: Uint8Array): string => createHash('md5').update(d).digest('hex');
 
 export const safeName = (s: string, fallback = 'Unbenannt'): string => {
-  const t = s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '');
+  // 9.1.1: lookbehind in the last replace, so the trailing run is tried only from its start (ReDoS on long titles).
+  const t = s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/(?<![. ])[. ]+$/, '');
   return (t === '' ? fallback : t).slice(0, 120).trim() || fallback;
 };
 
@@ -307,7 +308,7 @@ export function convertSimplenote(f: SourceFile, j: { activeNotes?: unknown; tra
       if (!n || typeof n.content !== 'string' || n.content.trim() === '') continue;
       const first = n.content.split('\n')[0]?.replace(/^#+\s*/, '') ?? '';
       const updated = isoMs(n.lastModified);
-      files.push({ path: names.take(dir, safeName(first), '.md'), data: te(`${frontMatter({ created: isoMs(n.creationDate), updated, tags: Array.isArray(n.tags) ? n.tags.map(String) : [] })}${n.content.replace(/\s+$/, '')}\n`), ...(updated ? { mtime: updated } : {}) });
+      files.push({ path: names.take(dir, safeName(first), '.md'), data: te(`${frontMatter({ created: isoMs(n.creationDate), updated, tags: Array.isArray(n.tags) ? n.tags.map(String) : [] })}${n.content.trimEnd()}\n`), ...(updated ? { mtime: updated } : {}) });
     }
   };
   const book = safeName(stripExt(baseOf(f.path)), 'Simplenote');
@@ -335,7 +336,7 @@ export function convertStandardNotes(f: SourceFile, j: { items?: unknown }): Exp
     }
     const title = typeof c?.title === 'string' ? c.title : '';
     const updated = isoMs(it.updated_at);
-    files.push({ path: names.take(book, safeName(title), '.md'), data: te(`${frontMatter({ created: isoMs(it.created_at), updated })}${typeof c?.text === 'string' ? c.text.replace(/\s+$/, '') : ''}\n`), ...(updated ? { mtime: updated } : {}) });
+    files.push({ path: names.take(book, safeName(title), '.md'), data: te(`${frontMatter({ created: isoMs(it.created_at), updated })}${typeof c?.text === 'string' ? c.text.trimEnd() : ''}\n`), ...(updated ? { mtime: updated } : {}) });
   }
   if (locked > 0) messages.push(`${locked} Notizen sind verschlüsselt, bitte den entschlüsselten Export wählen`);
   messages.push(`Standard-Notes-Export mit ${files.length} Notizen`);
@@ -411,7 +412,7 @@ export function convertJex(f: SourceFile): Expanded {
     notes++;
     const dir = `${book}${folderPath(it.parent) === '' ? '' : `/${folderPath(it.parent)}`}`;
     const path = names.take(dir, safeName(it.title), '.md');
-    const body = it.body.replace(/(!?)\[([^\]]*)\]\(:\/([0-9a-f]{32})\)/g, (m, bang: string, label: string, id: string) => {
+    const body = joplinLinks(it.body, (m, bang, label, id) => {
       const target = resPath.get(id);
       if (!target) {
         missing++;
@@ -425,6 +426,32 @@ export function convertJex(f: SourceFile): Expanded {
   const messages = [`Joplin-Export (JEX) mit ${notes} Notizen`];
   if (missing > 0) messages.push(`${missing} Verweise auf fehlende Anhänge blieben stehen`);
   return { format: 'jex', files, messages, ...(notes === 0 ? { skipped: 'JEX-Datei enthält keine Notizen' } : {}) };
+}
+
+/**
+ * 9.1.1: linear replacement for `body.replace(/(!?)\[([^\]]*)\]\(:\/([0-9a-f]{32})\)/g, fn)` with the same matches
+ * (the regex re-scanned from every "[" to the next "]", quadratic on a run of "["). Finds each `](:/<id>)` and
+ * takes the first "[" after the previous "]" as the start of its label, like the regex's leftmost match.
+ */
+export function joplinLinks(body: string, fn: (m: string, bang: string, label: string, id: string) => string): string {
+  let out = '';
+  let last = 0;
+  for (const m of body.matchAll(/\]\(:\/([0-9a-f]{32})\)/g)) {
+    const close = m.index;
+    if (close < last) continue;
+    const lo = Math.max(body.lastIndexOf(']', close - 1) + 1, last);
+    // Search only up to `close`: the ranges between two "]" do not overlap, so this stays linear (an unbounded indexOf
+    // ran to the end of the text for every closer without a "[" before it).
+    let open = -1;
+    for (let i = lo; i < close && open < 0; i++) if (body.charCodeAt(i) === 91) open = i;
+    if (open < 0 || open >= close) continue;
+    const bang = open - 1 >= last && body[open - 1] === '!';
+    const start = bang ? open - 1 : open;
+    const end = close + m[0].length;
+    out += body.slice(last, start) + fn(body.slice(start, end), bang ? '!' : '', body.slice(open + 1, close), m[1] ?? '');
+    last = end;
+  }
+  return out + body.slice(last);
 }
 
 /** Relative path from the folder of `from` to `to` (both without leading slash). */

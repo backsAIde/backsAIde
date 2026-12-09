@@ -181,17 +181,30 @@ step "3. Node.js"
 apt-get update >/dev/null 2>&1
 apt-get install -y nodejs curl ca-certificates openssl tar xz-utils socat >/dev/null 2>&1 || die "Pakete konnten nicht installiert werden (apt)."
 # 7.5.0: the server needs Node.js 22.13 or newer (its built-in SQLite, node:sqlite).
+# 9.1.1: set by scripts/build-server-installers.mjs when packing (fixed Node version and SHA-256 per architecture).
+NODE_VERSION=""
+NODE_SHA256_LINUX_X64=""
+NODE_SHA256_LINUX_ARM64=""
 node_ok() { "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)' >/dev/null 2>&1; }
 if ! node_ok node; then
   # Debian 12 and Ubuntu 24.04 ship Node 18. Then the official Node 22 (LTS) from nodejs.org, checked against its SHA256 list.
   case "$(uname -m)" in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) die "Node.js 22.13+ fehlt und für $(uname -m) gibt es hier keinen automatischen Weg. Bitte Node.js 22.13 oder neuer installieren." ;; esac
   say "apt liefert nur Node.js $(node -v 2>/dev/null). Ich installiere Node.js 22 (LTS) von nodejs.org nach /opt/nodejs."
   nd="$(mktemp -d)"
-  curl -fsSL --max-time 60 -o "$nd/SHASUMS256.txt" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt || die "Liste von nodejs.org nicht ladbar."
-  file="$(grep -oE "node-v22\.[0-9]+\.[0-9]+-linux-${arch}\.tar\.xz" "$nd/SHASUMS256.txt" | head -1)"
-  [ -n "$file" ] || die "Kein passendes Node.js-Paket gefunden."
-  curl -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/latest-v22.x/$file" || die "Node.js nicht ladbar."
-  (cd "$nd" && grep " $file\$" SHASUMS256.txt | sha256sum -c --quiet -) || die "Prüfsumme von Node.js stimmt nicht."
+  if [ -n "$NODE_VERSION" ]; then
+    # 9.1.1: the package pins the version and its SHA-256, so the hash does not come from the same server as the file.
+    case "$arch" in x64) sum="$NODE_SHA256_LINUX_X64" ;; *) sum="$NODE_SHA256_LINUX_ARM64" ;; esac
+    file="node-${NODE_VERSION}-linux-${arch}.tar.xz"
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/$NODE_VERSION/$file" || die "Node.js nicht ladbar."
+    (cd "$nd" && echo "$sum  $file" | sha256sum -c --quiet -) || die "Prüfsumme von Node.js stimmt nicht."
+  else
+    # Source tree only (not packed): the newest Node 22, checked against the SHA256 list of nodejs.org.
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 60 -o "$nd/SHASUMS256.txt" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt || die "Liste von nodejs.org nicht ladbar."
+    file="$(grep -oE "node-v22\.[0-9]+\.[0-9]+-linux-${arch}\.tar\.xz" "$nd/SHASUMS256.txt" | head -1)"
+    [ -n "$file" ] || die "Kein passendes Node.js-Paket gefunden."
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 300 -o "$nd/$file" "https://nodejs.org/dist/latest-v22.x/$file" || die "Node.js nicht ladbar."
+    (cd "$nd" && grep " $file\$" SHASUMS256.txt | sha256sum -c --quiet -) || die "Prüfsumme von Node.js stimmt nicht."
+  fi
   rm -rf /opt/nodejs && mkdir -p /opt/nodejs && tar -xJf "$nd/$file" -C /opt/nodejs --strip-components=1 --no-same-owner && chown -R root:root /opt/nodejs
   ln -sf /opt/nodejs/bin/node /usr/local/bin/node
   rm -rf "$nd"

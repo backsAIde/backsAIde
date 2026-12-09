@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
+import net from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { rawPathOk } from '../src/http.js';
 import { extBoot, type ExtBooted } from './support/ext-boot.js';
@@ -57,5 +58,35 @@ describe('the server refuses them before routing', () => {
     const r = await raw('POST', '/v2/./tokens', { authorization: `Bearer ${b.owner.token}`, 'x-device': b.owner.device }, JSON.stringify({ label: 'x' }));
     assert.equal(r.status, 400);
     assert.equal(b.service.keys.keystore?.list().length, before);
+  });
+
+  /** 9.1.1: the status line a WebSocket upgrade with this exact path gets, and whether the server then closed the socket. */
+  const upgrade = (path: string): Promise<{ status: string; closed: boolean }> =>
+    new Promise((resolve) => {
+      const u = new URL(b.base);
+      let text = '';
+      const c = net.connect(Number(u.port), u.hostname, () => {
+        c.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`);
+      });
+      const timer = setTimeout(() => {
+        c.destroy();
+        resolve({ status: text.split('\r\n')[0] ?? '', closed: false });
+      }, 2000);
+      c.setEncoding('utf8');
+      c.on('data', (d: string) => (text += d));
+      c.on('error', () => undefined);
+      c.on('close', () => {
+        clearTimeout(timer);
+        resolve({ status: text.split('\r\n')[0] ?? '', closed: true });
+      });
+    });
+
+  test('9.1.1: WebSocket upgrades with such paths get 400 and a closed socket; ordinary upgrade paths are not refused for the path', async () => {
+    for (const p of ['/v3/vaults/x/notes/./y/collab', '/v3//ext/terminal', '/v3/%2e%2e/ext/terminal', '/v3/ext\\terminal']) {
+      const r = await upgrade(p);
+      assert.equal(r.status, 'HTTP/1.1 400 Bad Request', p);
+      assert.equal(r.closed, true, p);
+    }
+    assert.equal((await upgrade('/v3/nothing-here')).status, 'HTTP/1.1 404 Not Found');
   });
 });

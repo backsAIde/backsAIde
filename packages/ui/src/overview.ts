@@ -25,7 +25,9 @@ export function folderOf(path: string): string {
   return i < 0 ? '' : path.slice(0, i);
 }
 
-const LINK = /\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
+// 9.1.1: no `[` in the target or the alias, so runs of `[[` or `[[a|` are not rescanned from every start (ReDoS,
+// S8786); names cannot hold `[`, an alias with `[` is not a link for the overview.
+const LINK = /\[\[([^[\]|#]+)(?:[|#][^[\]]*)?\]\]/g;
 
 export function buildOverview(notes: { path: string; content: string }[]): Overview {
   const byBase = new Map<string, string>();
