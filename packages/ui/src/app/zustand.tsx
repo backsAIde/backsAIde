@@ -210,7 +210,7 @@ export function SicherungPanel({ isOwner, say }: { isOwner: boolean; say: Say })
       setMsg(t('Das ging nicht. Bitte noch einmal versuchen.'));
     }
   };
-  if (err) return <><p class="err" role="alert">{err}</p><button onClick={load}>{t('Neu laden')}</button></>;
+  if (err) return <><p class="err" role="alert">{err}</p><div class="actions"><button onClick={load}>{t('Neu laden')}</button></div></>;
   if (!d) return <p class="muted" role="status">{t('Lade …')}</p>;
   const lastRow = d.history[0];
   const rt = d.restoreTest;

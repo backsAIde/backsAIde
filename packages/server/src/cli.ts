@@ -1,5 +1,6 @@
+import { PROBE_BACKUP_KEEP, PROBE_MAX_FILE, PROBE_MAX_TOTAL } from './app/probe.js';
 import { createInterface } from 'node:readline';
-import { cleanLeftovers } from './backup.js';
+import { capBackupKeep, cleanLeftovers } from './backup.js';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ const STOP_LIMIT_MS = 60_000;
 
 /**
  * Command line entry.
- *   serve   (default) start the server. Env: BSA_DATA, BSA_PORT (8484), BSA_HOST (0.0.0.0), BSA_TLS_CERT + BSA_TLS_KEY (HTTPS only, reloaded on renewal), BSA_ACME_DOMAIN (own Let's Encrypt certificate instead, answered on BSA_ACME_HTTP_PORT, default 80; BSA_ACME_EMAIL, BSA_ACME_DIRECTORY), BSA_FILES_MAX_MB (limit of all attachments together, default 4096), BSA_BACKUP_DIR (folder for the automatic daily backup, newest 14 kept unless the owner chose another number; without it the owner may choose one in the Verwaltung), BSA_BACKUP_DIR2 (7.5.0: second place, e.g. a USB stick or network share, each checked backup is copied there)
+ *   serve   (default) start the server. Env: BSA_DATA, BSA_PORT (8484), BSA_HOST (0.0.0.0), BSA_TLS_CERT + BSA_TLS_KEY (HTTPS only, reloaded on renewal), BSA_ACME_DOMAIN (own Let's Encrypt certificate instead, answered on BSA_ACME_HTTP_PORT, default 80; BSA_ACME_EMAIL, BSA_ACME_DIRECTORY), BSA_FILES_MAX_MB (limit of all attachments together, default 4096), BSA_BACKUP_DIR (folder for the automatic daily backup, newest 14 kept unless the owner chose another number; without it the owner may choose one in the Verwaltung), BSA_BACKUP_DIR2 (7.5.0: second place, e.g. a USB stick or network share, each checked backup is copied there), BSA_PROBE=1 (9.1.0: probe server, invitations only, see app/probe.ts)
  *           BSA_UPDATE_CHECK=off (no version query, no update function), BSA_PROGRAM_FILE (path of the program file to replace), BSA_RESTART_AFTER_UPDATE=1 (the service manager restarts the server).
  *           BSA_SETUP_CODE_FILE: on the first start also write the one-time setup code to this file (mode 600) so the installer can show it; removed once the code was used.
  *           BSA_PRESET_TOKEN_FILE: file with an access key the installer made (43 characters, base64url). Used as the first key on the first start, then overwritten and removed. A wrong format stops the server.
@@ -238,9 +239,15 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   const port = Number(env.BSA_PORT ?? '8484');
   const host = env.BSA_HOST ?? '0.0.0.0';
   const filesMb = Number(env.BSA_FILES_MAX_MB);
+  // 9.1.0: probe server (invitations only, reset after idle time, small uploads). See docs/ANLEITUNG.md, "Probe-Server".
+  const probe = env.BSA_PROBE === '1';
+  if (probe) {
+    console.log('PROBE SERVER: testers join by invitation only; their content is reset after 12 minutes without input.');
+    capBackupKeep(PROBE_BACKUP_KEEP);
+  }
   const service = new Service({
     dataDir,
-    ...(Number.isFinite(filesMb) && filesMb > 0 ? { files: { maxTotalBytes: filesMb * 1024 * 1024 } } : {}),
+    ...(probe ? { probe: true, files: { maxFileBytes: PROBE_MAX_FILE, maxTotalBytes: Number.isFinite(filesMb) && filesMb > 0 ? filesMb * 1024 * 1024 : PROBE_MAX_TOTAL } } : Number.isFinite(filesMb) && filesMb > 0 ? { files: { maxTotalBytes: filesMb * 1024 * 1024 } } : {}),
     ...(env.BSA_BACKUP_DIR ? { backupDir: env.BSA_BACKUP_DIR } : {}),
     ...(env.BSA_BACKUP_DIR2 ? { backupDir2: env.BSA_BACKUP_DIR2 } : {}),
   });

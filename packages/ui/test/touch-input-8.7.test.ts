@@ -14,7 +14,7 @@ import { installDom } from './dom.js';
  */
 
 installDom();
-const { ENTER_DELAY_MS, PAGE_DOWN, PAGE_UP, createTouchInput, isTouchDevice, pageKeys } = await import('../src/ext/touch-input.js');
+const { ENTER_DELAY_MS, PAGE_DOWN, PAGE_UP, createTouchInput, isTouchDevice, pageKeys, setTouchBusy, touchAttached, ATTACHED_PATH } = await import('../src/ext/touch-input.js');
 
 const media = (coarse: boolean) => ({ matchMedia: (q: string) => ({ matches: coarse && q === '(pointer: coarse)' }) });
 
@@ -32,7 +32,7 @@ test('the line goes to the session once, its Enter a moment later as a keystroke
   const field = bar.querySelector<HTMLInputElement>('.bsa-touch-field')!;
   const go = bar.querySelector<HTMLButtonElement>('.bsa-touch-send')!;
   const later = () => new Promise((r) => setTimeout(r, ENTER_DELAY_MS + 40));
-  assert.equal(go.textContent, 'Senden');
+  assert.equal(go.getAttribute('aria-label'), 'Senden');
   field.value = 'ls -la';
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   // Apart: one chunk "text\r" could count as a paste for Claude Code and the Enter become a line break.
@@ -52,6 +52,73 @@ test('the line goes to the session once, its Enter a moment later as a keystroke
   await later();
   assert.equal(sent.length, 5);
   bar.remove();
+});
+
+test('9.1.0: like the input of Claude itself: "+" picks a picture, the round button stops Claude while it works and the line is empty', () => {
+  const sent: string[] = [];
+  const picked: FileList[] = [];
+  const bar = createTouchInput(document, (d) => sent.push(d), () => true, (f) => picked.push(f));
+  const field = bar.querySelector<HTMLInputElement>('.bsa-touch-field')!;
+  const go = bar.querySelector<HTMLButtonElement>('.bsa-touch-send')!;
+  const pick = bar.querySelector<HTMLInputElement>('input[type=file]')!;
+  assert.equal(bar.querySelector('.bsa-touch-add')?.getAttribute('aria-label'), 'Datei anhängen');
+  assert.match(pick.accept, /^image\/png,image\/jpeg,image\/gif,image\/webp,\.pdf,.*\.md,\.csv,\.json$/);
+  setTouchBusy(bar, true);
+  assert.equal(go.getAttribute('aria-label'), 'Stopp');
+  go.click();
+  assert.deepEqual(sent, ['\x1b'], 'Esc stops Claude Code');
+  go.click();
+  assert.deepEqual(sent, ['\x1b'], 'a second tap right after stop sends nothing (Esc Esc would open the rewind menu)');
+  field.value = 'noch was';
+  field.dispatchEvent(new Event('input'));
+  assert.equal(go.getAttribute('aria-label'), 'Senden', 'with text it sends, as in Claude');
+  go.click();
+  assert.deepEqual(sent.slice(1), ['\x1b[200~noch was\x1b[201~\r']);
+  setTouchBusy(bar, false);
+  assert.equal(go.getAttribute('aria-label'), 'Senden');
+  go.click();
+  assert.deepEqual(sent.slice(2), [], 'an empty tap within the pause after a stop sends no Enter either');
+  assert.equal(createTouchInput(document, () => undefined).querySelector('.bsa-touch-add'), null, 'no plus without a way to hand pictures over');
+  assert.equal(picked.length, 0);
+});
+
+test('9.1.0: a picked file shows as a card; the screen confirms it, the cross takes the path out with Ctrl+U', () => {
+  const sent: string[] = [];
+  let handed = 0;
+  const bar = createTouchInput(document, (d) => sent.push(d), () => true, () => handed++);
+  const pick = bar.querySelector<HTMLInputElement>('input[type=file]')!;
+  const files = bar.querySelector<HTMLElement>('.bsa-touch-files')!;
+  assert.equal(files.hidden, true);
+  // happy-dom has no DataTransfer; the field's file list is set as the browser would.
+  const one = { 0: new File(['%PDF-1.7'], 'Rechnung.pdf', { type: 'application/pdf' }), length: 1 } as unknown as FileList;
+  const choose = (): void => {
+    Object.defineProperty(pick, 'files', { value: one, configurable: true });
+    pick.dispatchEvent(new Event('change'));
+  };
+  choose();
+  assert.equal(handed, 1);
+  assert.equal(files.hidden, false);
+  const chip = bar.querySelector<HTMLElement>('.bsa-touch-chip')!;
+  assert.equal(chip.textContent, 'Rechnung.pdf');
+  assert.equal(chip.dataset.state, 'wait');
+  assert.ok(ATTACHED_PATH.test('> "/home/bsu-x/arbeit/dateien/Rechnung-20261208-1.pdf"'));
+  assert.ok(ATTACHED_PATH.test('> "D:\\Daten\\arbeit\\bilder\\a.png"'));
+  assert.ok(!ATTACHED_PATH.test('> /home/x/arbeitbilder/a.png'));
+  touchAttached(bar);
+  assert.equal(chip.dataset.state, 'ok');
+  bar.querySelector<HTMLButtonElement>('.bsa-touch-unattach')!.click();
+  assert.deepEqual(sent, ['\x15'], 'Ctrl+U clears the path from Claude Code\'s input');
+  assert.equal(files.hidden, true);
+  // A card that never arrived goes without a key; sending also clears the cards.
+  choose();
+  bar.querySelector<HTMLButtonElement>('.bsa-touch-unattach')!.click();
+  assert.deepEqual(sent, ['\x15']);
+  choose();
+  touchAttached(bar);
+  bar.querySelector<HTMLInputElement>('.bsa-touch-field')!.value = 'Bitte zusammenfassen';
+  bar.querySelector<HTMLButtonElement>('.bsa-touch-send')!.click();
+  assert.equal(files.hidden, true);
+  assert.deepEqual(sent.slice(1), ['\x1b[200~Bitte zusammenfassen\x1b[201~\r'], 'file and words go as one message');
 });
 
 test('when the program asked for bracketed paste, the line goes as a marked paste with its Enter in one write', () => {
@@ -251,5 +318,17 @@ test('phone 9.0.0: the terminal fits the pane below its top, and a tap on the sc
   assert.ok(field && field.y + field.height <= 700, 'the input line is inside the pane');
   await page.locator('.bsa-term-screen').tap();
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'bsa-touch-field', 'a tap focuses the input line');
+  await page.context().close();
+});
+
+test('phone 9.1.0: the input line covers Claude Code\'s empty input box and uncovers it for text', async () => {
+  const page = await open({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 800 } });
+  // Claude Code draws its box at the bottom of the screen, below the output.
+  const rule = '─'.repeat(30);
+  const draw = (line: string): Promise<void> => page.evaluate(([r, l]) => (window as unknown as { __t: { write(d: string): void } }).__t.write(`\x1b[2J\x1b[H${'\r\n'.repeat(60)}${r}\r\n${l}\r\n${r}\r\n  Opus 5.5`), [rule, line]);
+  await draw('> \x1b[2mTry "fix typecheck errors"\x1b[22m');
+  await page.waitForFunction(() => document.getElementById('t')?.classList.contains('bsa-cover') === true);
+  await draw('> Fasse mir zusammen');
+  await page.waitForFunction(() => document.getElementById('t')?.classList.contains('bsa-cover') === false);
   await page.context().close();
 });

@@ -8,6 +8,31 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.1.0</b> (09.12.2026): text from a photo, trial server by invitation, cockpit input like Claude</summary>
+
+- **Text from a photo** (runs with Claude Code, off by default): take a photo or pick a picture; Claude Code on your
+  own computer reads handwriting and print and suggests a note with dates, created only after you confirm. Claude
+  reads only this one photo; the server removes location data first. Needs the Rechner agent 9.1.0.
+- **Trial server** (off by default): others try backsAIde on your server through a personal invitation link. Trial
+  accounts expire, the vault is reset after inactivity; mail, Claude, the cockpit, extensions and administration are
+  locked for trial users.
+- **Agent cockpit on the phone:** input like in Claude; “+” attaches pictures and files (PDF, Word, Excel, PowerPoint,
+  text, up to 10 MB each), a round button sends and stops.
+- **Interface:** lettering at the top, coloured lines show the sync with the server, the fine logo on the welcome,
+  sign-in and lock screens. The graph shows titles only on request. Banners you have seen come back only when they
+  change. Buttons have spacing everywhere.
+- **Browser:** the back button goes back step by step like on the phone. New notes can be created offline (kept only
+  in the open page until the connection returns). **Android:** tells you once, quietly, when the Rechner agent has been
+  away for a while.
+- **Linux and Mac installers behind your own web server:** a clear message for a self-signed certificate, no certbot
+  command for a bare IP address.
+- **Updating from 9.0.0:** install the server over the old one, notes stay unchanged. Admins confirm the extended
+  privacy notice once. Bring the Rechner agent and the Android app to 9.1.0. The 9.0.0 manuals still apply. Details in
+  `docs/versionen/9.1.0.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.0.0</b> (08.12.2026): new design, agent cockpit on the phone, one search for everything</summary>
 
 First release since 8.5.1, also includes 8.6.0, 8.7.0 and 8.8.0 (built internally only).

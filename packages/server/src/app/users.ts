@@ -164,6 +164,16 @@ export class UserService {
     });
   }
 
+  /** 9.1.0: text recognition from photos on (with the time and version of the confirmed notice) or off (default). */
+  async setTexterkennung(id: string, on: { at: string; version: string } | null): Promise<void> {
+    await this.directory.update((s) => {
+      const u = s.users.find((x) => x.id === id);
+      if (!u) throw new VaultError('no such user');
+      if (on) u.texterkennung = { at: on.at, version: on.version };
+      else delete u.texterkennung;
+    });
+  }
+
   /** 7.2: may Claude connections read and report the person's Vorgänge (default) or not; stored with the user. */
   async setVorgaengeClaude(id: string, on: boolean): Promise<void> {
     await this.directory.update((s) => {

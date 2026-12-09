@@ -129,8 +129,9 @@ export function swipeToClose(towards: 'left' | 'right', close: () => void) {
 let notesHandled = 0;
 /** 8.8.0: the same for the logo (back to the start). */
 let homeHandled = 0;
+let graphHandled = 0;
 
-export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined }: {
+export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, graphAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined }: {
   ws: Workspace;
   settings: UserSettings;
   onSettings(s: UserSettings): void;
@@ -150,6 +151,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   notesAsk?: number;
   /** 8.8.0: counts taps on the logo: on a phone the drawers close and the last note comes to the front. */
   homeAsk?: number;
+  /** 9.1.0: leave the graph view for the last note (other tabs such as the cockpit stay in front). */
+  graphAsk?: number;
   onAgentAvailable?(on: boolean): void;
   /** 7.4.2: menu/vault and the agent button of the app, shown at the ends of the tab bar (no top bar on a wide screen). */
   topLeft?: ComponentChildren;
@@ -693,6 +696,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
     { module: 'vorlagen', id: 'daily', label: t('Tagesnotiz von heute öffnen'), icon: 'calendar-day', run: () => void flows.openPeriodic(new Date(), 'daily') },
     { module: 'vorlagen', id: 'calendar', label: t('Kalender'), icon: 'calendar', run: () => { setRight('calendar'); setRightOpen(true); } },
     { module: 'vorlagen', id: 'capture', label: t('Schnell erfassen'), icon: 'pen', run: () => flows.commands.find((c) => c.id === 'quick-capture')?.run() },
+    // 9.1.0: text recognition from a photo (with the Agenten-Cockpit).
+    { module: 'cockpit', id: 'texterkennung', label: t('Text aus Foto'), icon: 'camera', run: () => flows.commands.find((c) => c.id === 'texterkennung')?.run() },
     { module: 'helfer', id: 'read-aloud', label: t('Vorlesen'), icon: 'volume', run: () => (reader.speaking ? reader.stop() : readAloud()) },
     // 7.4: the agent (Agenten-Cockpit) moved to the top bar.
   ];
@@ -733,14 +738,30 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       setLeftOpen(true);
     }
   }, [notesAsk]);
+  const leaveGraph = (): void => {
+    const g = ws.groups[ws.g];
+    const tab = g?.tabs[g.active];
+    if (!g || (tab?.kind !== 'graph' && tab?.kind !== 'local-graph')) return;
+    const lastNote = g.tabs.map((x) => isNoteTab(x)).lastIndexOf(true);
+    if (lastNote >= 0) ws.selectTab(lastNote, ws.g);
+  };
+  useEffect(() => {
+    if (graphAsk <= graphHandled) return;
+    graphHandled = graphAsk;
+    leaveGraph();
+  }, [graphAsk]);
   useEffect(() => {
     if (homeAsk <= homeHandled) return;
     homeHandled = homeAsk;
-    // Only on a phone: there drawers cover the note and the cockpit hides the tab row. A wide screen keeps its layout.
-    if (!narrow) return;
+    const g = ws.groups[ws.g];
+    // A wide screen keeps its layout, but (9.1.0, owner's decision) the logo leads out of the graph view to the last note.
+    if (!narrow) {
+      leaveGraph();
+      return;
+    }
+    // On a phone drawers cover the note and the cockpit hides the tab row.
     setLeftOpen(false);
     setRightOpen(false);
-    const g = ws.groups[ws.g];
     if (!g || isNoteTab(g.tabs[g.active])) return;
     const last = g.tabs.map((x) => isNoteTab(x)).lastIndexOf(true);
     if (last >= 0) ws.selectTab(last, ws.g);

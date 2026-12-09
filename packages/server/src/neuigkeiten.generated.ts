@@ -3,6 +3,48 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.0",
+    "date": "2026-12-08",
+    "kind": [
+      "features",
+      "security"
+    ],
+    "de": [
+      "Probe-Server: Wer backsAIde anderen zum Ausprobieren zeigen will, startet seinen Server als Probe-Server. Hinein kommt nur, wer einen persönlichen Einladungslink hat (einmal gültig, 48 Stunden). Testpersonen bekommen gleich einen Koppelcode für die App.",
+      "Auf dem Probe-Server zeigt ein Hinweis nach 10 Minuten ohne Bedienung an, dass der Tresor gleich zurückgesetzt wird; mit „Ich bin noch da“ geht es weiter. Der Zugang endet nach der gewählten Zahl von Tagen.",
+      "E-Mail, Claude, das Agenten-Cockpit und Erweiterungen können Testpersonen ansehen, aber nicht benutzen. Der Server sperrt sie selbst, nicht nur die Oberfläche.",
+      "Text aus Foto (läuft mit Claude Code, ab Werk aus): Zettel oder Brief fotografieren oder ein Bild wählen. Claude Code auf deinem eigenen Rechner liest Hand- und Druckschrift und schlägt eine Notiz mit dem Foto und Termine vor. Gespeichert wird erst, wenn du bestätigst.",
+      "Text aus Foto schaltest du unter Einstellungen › Meine Daten ein, nach einem Hinweis zu Anthropic. Du brauchst den Rechner-Agenten ab 9.1.0. Höchstens 20 Fotos pro Stunde; Claude liest nur dieses eine Foto, ohne deine eigene CLAUDE.md, Erinnerungen und Hooks. Die App öffnet dafür die Kamera.",
+      "Handy: Das Eingabefeld im Agenten-Cockpit ist wie bei Claude. „+“ hängt Bilder und Dateien an, als Kärtchen mit Kreuz zum Entfernen. Der runde Knopf sendet und hält Claude an. Das Feld liegt über dem von Claude Code, so gibt es nur eine Stelle zum Tippen.",
+      "Dateien für Claude: Neben Bildern gehen PDF, Word, Excel, PowerPoint, OpenDocument und Text ins Terminal. Der Server prüft jede Datei am Inhalt und lehnt Programme ab. Ablage in ~/arbeit/dateien; ein Projekt darf nicht mehr „dateien“ heißen.",
+      "Oben steht der Schriftzug wie auf der Webseite, groß und mittig. Grüne oder rote Linien über den Leisten unten zeigen den Abgleich mit dem Server. Der Agent-Punkt ist grün, wenn dein Rechner verbunden ist, sonst rot.",
+      "Die Anmeldeseite zeigt den feinen Kopf des Logos statt der App-Kachel. Auch der Sperrbildschirm der Android-App zeigt ihn, über dem farbigen Schriftzug.",
+      "Vernetzung: Titel sind ab Werk ausgeblendet, der Graph zeigt nur Punkte. Mit dem Schalter „Titel anzeigen“ kommen sie zurück. Zeigst du mit der Maus auf einen Punkt oder tippst ihn an, siehst du nur dessen Titel.",
+      "Hinweise, die du 3 Sekunden gesehen hast, verschwinden, bis sich ihr Inhalt ändert. Die Erinnerungen an Zwei-Faktor-Anmeldung und Reserveschlüssel kommen nach 30 Tagen wieder. Alle aktuellen Warnungen stehen weiter unter Verwaltung › Zustand.",
+      "Browser: Die Zurück-Taste schließt erst Menü, Dialog oder Seitenleiste und geht dann zur vorigen Notiz, wie die Zurück-Taste am Handy. backsAIde verlässt sie erst, wenn nichts mehr offen ist.",
+      "Browser: Neue Notizen kannst du auch ohne Verbindung anlegen. Sie liegen nur im Arbeitsspeicher der Seite. Ein Hinweis bittet, die Seite offen zu lassen, bis die Verbindung zurück ist. Schließt du sie vorher, sind sie weg. Bestehende Notizen lassen sich im Browser offline nicht ändern.",
+      "Android-App: Ist dein Rechner-Agent eine Weile nicht verbunden, obwohl der Server offen ist, meldet die App das einmal leise: „Rechner-Agent nicht verbunden“.",
+      "Kleinigkeiten: Knöpfe in Verwaltung und Einstellungen kleben nicht mehr aneinander. Logo und „Notizen“ führen aus der Vernetzung zurück. Im Cockpit öffnet ein zweiter Tipp auf den aktiven Reiter seine Aktionen."
+    ],
+    "en": [
+      "Trial server: to let others try backsAIde, start your server as a trial server. Only people with a personal invitation link get in (valid once, 48 hours). Testers get a pairing code for the app right away.",
+      "On the trial server a notice appears after 10 minutes without input that the vault will be reset soon; “I am still here” keeps it. Access ends after the chosen number of days.",
+      "Testers can look at e-mail, Claude, the agent cockpit and extensions but not use them. The server itself locks them, not only the interface.",
+      "Text from photo (runs with Claude Code, off by default): photograph a note or letter or choose a picture. Claude Code on your own computer reads handwriting and print and suggests a note with the photo and dates. Nothing is saved until you confirm.",
+      "Switch on text from photo under Settings › My data, after a notice about Anthropic. You need the Rechner-Agent 9.1.0 or newer. At most 20 photos per hour; Claude reads only that one photo, without your own CLAUDE.md, memory and hooks. The app opens the camera for it.",
+      "Phone: the input in the agent cockpit works like Claude's. “+” attaches pictures and files, shown as cards you remove with the cross. The round button sends and stops Claude. The input lies over Claude Code's own box, so there is one place to type.",
+      "Files for Claude: besides pictures, PDF, Word, Excel, PowerPoint, OpenDocument and text go into the terminal. The server checks each file by its content and refuses programs. They land in ~/arbeit/dateien; a project may no longer be called “dateien”.",
+      "The word mark of the website sits large and centred at the top. Green or red lines above the bottom bars show the sync with the server. The agent dot is green when your computer is connected, red otherwise.",
+      "The sign-in page shows the fine head of the logo instead of the app tile. The lock screen of the Android app shows it too, above the coloured word mark.",
+      "Graph view: titles are hidden by default, the graph shows only dots. The “Show titles” switch brings them back. Point at a dot with the mouse or tap it to see just its title.",
+      "Banners you have seen for 3 seconds go away until their content changes. The reminders about two-factor sign-in and the reserve key come back after 30 days. All current warnings stay under Administration › Health.",
+      "Browser: the back button first closes the menu, a dialog or a side panel, then goes to the previous note, like the back key on the phone. It leaves backsAIde only when nothing is open any more.",
+      "Browser: you can create new notes without a connection. They stay only in the page's memory. A notice asks you to keep the page open until the connection is back. If you close it before, they are lost. Existing notes cannot be changed offline in the browser.",
+      "Android app: if your Rechner-Agent stays away for a while although the server is open, the app tells you once, quietly: “Rechner-Agent nicht verbunden”.",
+      "Small things: buttons in administration and settings no longer stick together. The logo and “Notes” lead out of the graph view. In the cockpit a second tap on the active tab opens its actions."
+    ]
+  },
+  {
     "version": "9.0.0",
     "date": "2026-12-08",
     "kind": [

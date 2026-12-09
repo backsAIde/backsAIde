@@ -87,7 +87,9 @@ test('"Was ist neu" under Über shows the notes of this version with both badges
 });
 
 test('the name shows "AI" in the accent colour', async () => {
-  const ai = page.locator('.brand-name .ai').first();
+  // 9.1.0: the top bar shows the word mark picture (AI in its gradient); the name in running text keeps the colour.
+  await page.evaluate(() => { const d = document.createElement('div'); d.id = 'name-probe'; d.innerHTML = 'backs<span class="ai">AI</span>de'; d.className = 'brand-name'; document.body.append(d); });
+  const ai = page.locator('#name-probe .ai');
   await expect(ai).toHaveText('AI');
   const colour = await ai.evaluate((el) => getComputedStyle(el).color);
   const plain = await ai.evaluate((el) => getComputedStyle(el.parentElement as Element).color);

@@ -110,8 +110,8 @@ export const COCKPIT_HTML = [
   '<span id="surface-slot" class="surface-slot"></span>',
   '</div>',
   '</header>',
-  // 9.0.0 (design audit P2.3): the actions of the active tab, opened with its "…" button (the frame knows no context
-  // menu); the question row for a name or a folder sits right below.
+  // 9.0.0 (design audit P2.3): the actions of the active tab, opened by tapping that tab again (9.1.0; was a "…"
+  // button; the frame knows no context menu); the question row for a name or a folder sits right below.
   '<div id="tabmenu" class="tabmenu" role="group" aria-label="Aktiver Reiter"><span class="lbl">Aktiver Reiter</span>',
   '<button data-action="rename" title="Dem aktiven Reiter einen eigenen Namen geben">Umbenennen</button>',
   '<button data-action="folder" title="Claude im aktiven Reiter in einem Projektordner unter ~/arbeit arbeiten lassen (wird angelegt)">Arbeitsordner</button>',
@@ -144,7 +144,7 @@ export const COCKPIT_HTML = [
   '</div></div>',
   `<div class="row"><span class="lbl">Erweitern</span><div class="chips">${CMDS.filter((c) => c.group === 'Erweitern').map((c) => keyButton(c)).join('')}</div></div>`,
   '<p class="muted">Kopieren: Text im Terminal mit der Maus markieren, dann Strg+C. Ohne Markierung unterbricht Strg+C wie gewohnt. Einfügen: Strg+V.</p>',
-  '<p class="muted">Bilder (PNG, JPEG, GIF, WebP, bis 10 MB) ins Terminal ziehen oder mit Strg+V einfügen: Sie landen in ~/arbeit/bilder, der Pfad steht dann in der Eingabe.</p>',
+  '<p class="muted">Bilder und Dateien (PDF, Office, Text; bis 10 MB) ins Terminal ziehen, mit Strg+V einfügen oder auf dem Handy mit „+“ anhängen: Bilder landen in ~/arbeit/bilder, Dateien in ~/arbeit/dateien, der Pfad steht dann in der Eingabe.</p>',
   '</details>',
   '<details id="d-brief" class="brief" open>',
   '<summary>Briefing heute</summary>',
@@ -240,9 +240,8 @@ export function tabsHtml(tabs: Tab[], active: string | null, armed: string | nul
       const on = t.key === active ? ' on' : '';
       const dot = t.state === 'läuft' ? 'live' : t.state === 'verbinde' ? 'wait' : 'off';
       // 7.4.2 (UI review): the active session and its state also for screen readers, not only by class and dot colour.
-      // 9.0.0 (design audit P2.3): the active tab has a "…" button for its own actions (rename, folder, Claude app).
-      const more = on ? `<button class="tmore" data-action="tabmenu" data-id="${esc(t.key)}" title="Aktionen dieses Reiters: umbenennen, Arbeitsordner, Claude-App" aria-label="Aktionen für ${esc(t.title)}"><span class="ci i-more" aria-hidden="true"></span></button>` : '';
-      return `<span class="tab${on}"><button class="tabbtn ${dot}" data-action="tab" data-id="${esc(t.key)}" title="${esc(stateText(t.state))}"${on ? ' aria-current="true"' : ''}>${esc(t.title)}<span class="sr-only">, ${esc(stateText(t.state))}</span></button>${more}<button id="x-${esc(t.key)}" class="x" data-action="close" data-id="${esc(t.key)}" title="Sitzung beenden" aria-label="${esc(t.title)} beenden">${t.key === armed ? CLOSE_ASK : '×'}</button></span>`;
+      // 9.1.0: the active tab opens its own actions (rename, folder, Claude app) when tapped again (was a "…" button).
+      return `<span class="tab${on}"><button class="tabbtn ${dot}" data-action="tab" data-id="${esc(t.key)}" title="${esc(stateText(t.state))}${on ? ' · nochmal antippen: umbenennen, Arbeitsordner, Claude-App' : ''}"${on ? ' aria-current="true" aria-haspopup="true"' : ''}>${esc(t.title)}<span class="sr-only">, ${esc(stateText(t.state))}</span></button><button id="x-${esc(t.key)}" class="x" data-action="close" data-id="${esc(t.key)}" title="Sitzung beenden" aria-label="${esc(t.title)} beenden">${t.key === armed ? CLOSE_ASK : '×'}</button></span>`;
     })
     .join('');
 }
@@ -358,13 +357,13 @@ export function errorText(code: string): string {
   if (c.includes('agent_not_found')) return 'Diesen Agenten gibt es in deinem Agenten-Ordner nicht (mehr).';
   if (c.includes('notes_setup_failed')) return 'Die Verbindung von Claude zu deinen Notizen ließ sich nicht einrichten. Der Server-Admin findet den Grund im Serverprotokoll.';
   if (c.includes('popup_blocked')) return 'Der Browser hat das neue Fenster blockiert: erlaube Pop-ups für diese Seite.';
-  if (c.includes('not_an_image')) return 'Das ist kein Bild. Es gehen PNG, JPEG, GIF und WebP.';
-  if (c.includes('too_large')) return 'Das Bild ist zu groß (höchstens 10 MB).';
-  if (c.includes('file_put_failed')) return 'Das Bild ließ sich nicht im Arbeitsordner ablegen. Der Server-Admin findet den Grund im Serverprotokoll.';
+  if (c.includes('not_an_image')) return 'Diese Dateiart geht nicht. Es gehen Bilder (PNG, JPEG, GIF, WebP), PDF, Word, Excel, PowerPoint, OpenDocument und Text (txt, md, csv, json).';
+  if (c.includes('too_large')) return 'Die Datei ist zu groß (höchstens 10 MB).';
+  if (c.includes('file_put_failed')) return 'Die Datei ließ sich nicht im Arbeitsordner ablegen. Der Server-Admin findet den Grund im Serverprotokoll.';
   if (c.includes('not_in_app')) return 'Bilder einfügen geht nur im Browser, nicht in der App.';
   if (c.includes('no_file')) return 'Das Bild kam nicht an. Bitte noch einmal ziehen oder einfügen.';
   // 7.6.0: projects.
-  if (c.includes('bad_project')) return 'Dieser Projektname geht nicht: Buchstaben, Ziffern, Punkt, Unterstrich und Strich, höchstens 60 Zeichen, nicht „bilder“.';
+  if (c.includes('bad_project')) return 'Dieser Projektname geht nicht: Buchstaben, Ziffern, Punkt, Unterstrich und Strich, höchstens 60 Zeichen, nicht „bilder“ oder „dateien“.';
   // 8.4.0: chat sessions need the new server helper.
   if (c.includes('helper_update')) return 'Der Server-Helfer ist zu alt für den Chat. Der Server-Admin führt einmal install-agenten-cockpit.sh --update aus.';
   if (c.includes('rechner_update')) return 'Der Rechner-Agent auf deinem PC ist zu alt für Projekte. Bitte das neue Paket des Rechner-Agenten installieren.';

@@ -30,7 +30,7 @@ async function serve(path: string, method = 'GET', headers: Record<string, strin
 }
 
 test('the start page and the app addresses still get the app', async () => {
-  for (const p of ['/', '/koppeln', '/bewerben', '/bewerben-status', '/open', '/new', '/daily', '/unique', '/new/']) {
+  for (const p of ['/', '/koppeln', '/bewerben', '/bewerben-status', '/einladung', '/open', '/new', '/daily', '/unique', '/new/']) {
     const r = await serve(p);
     assert.equal(r.handled, true, p);
     assert.equal(r.status, 200, p);

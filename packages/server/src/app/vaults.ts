@@ -636,6 +636,11 @@ export class VaultService {
     return false;
   }
 
+  /** 9.1.0: whether the attachment already belongs to this vault. */
+  hasFile(hash: string, vaultId: string): boolean {
+    return (this.dir.files[hash] ?? []).includes(vaultId);
+  }
+
   /** Takes an attachment out of a vault; when no vault keeps it, the file itself is deleted. */
   async unassignFile(hash: string, vaultId: string): Promise<boolean> {
     if (!(this.dir.files[hash] ?? []).includes(vaultId)) return false;

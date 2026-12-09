@@ -101,8 +101,12 @@ function widgetOf(t: EventTarget | null): string | null {
   const name = el?.dataset.terminal ?? el?.dataset.filedrop ?? '';
   return /^[A-Za-z0-9_-]{1,40}$/.test(name) ? name : null;
 }
+// 9.1.0: documents too (the server checks every file by its content; this only spares a useless upload). Phones often
+// send no type for Markdown or CSV, so the name counts as well.
+const DOC_NAME = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|md|markdown|csv|json)$/i;
+const allowed = (x: File): boolean => IMAGE_TYPE.test(x.type) || DOC_NAME.test(x.name);
 function handOver(widget: string, files: FileList): void {
-  const f = Array.from(files).find((x) => IMAGE_TYPE.test(x.type) && x.size > 0 && x.size <= MAX_IMAGE);
+  const f = Array.from(files).find((x) => allowed(x) && x.size > 0 && x.size <= MAX_IMAGE);
   const name = f ? (f.name || 'bild').slice(0, 200) : '';
   if (f) toPage({ type: 'file', file: f, name });
   sendWorker({ type: 'ui.event', kind: 'terminal.file', action: 'terminal', id: widget, value: name });
@@ -124,7 +128,7 @@ document.addEventListener('paste', (e) => {
   const data = e.clipboardData;
   // Text wins (a copied web page carries text and pictures); only a clipboard with an image and no text is an image.
   if (!e.isTrusted || !widget || !data || data.files.length === 0 || data.types.includes('text/plain')) return;
-  if (!Array.from(data.files).some((f) => IMAGE_TYPE.test(f.type))) return;
+  if (!Array.from(data.files).some(allowed)) return;
   e.preventDefault();
   e.stopPropagation();
   handOver(widget, data.files);
@@ -267,7 +271,7 @@ interface TermOptions {
   theme?: Record<string, string>;
 }
 interface TermApi {
-  open(el: HTMLElement, onInput: (d: string) => void, onResize: (cols: number, rows: number) => void, onLink: (url: string) => void, onScreen: (text: string) => void): { write(d: string): void; reset(): void; focus(): void; size(): { cols: number; rows: number }; options(o: TermOptions): void };
+  open(el: HTMLElement, onInput: (d: string) => void, onResize: (cols: number, rows: number) => void, onLink: (url: string) => void, onScreen: (text: string) => void, onFiles: (files: FileList) => void): { write(d: string): void; reset(): void; focus(): void; size(): { cols: number; rows: number }; options(o: TermOptions): void };
 }
 type TermInstance = ReturnType<TermApi['open']>;
 const terms = new Map<string, TermInstance>();
@@ -330,6 +334,8 @@ async function mountTerminal(el: HTMLElement): Promise<void> {
     },
     // 7.7.1: the last lines on the screen (for a status line); only to the frame's own worker, never to the page.
     (text) => sendWorker({ type: 'ui.event', kind: 'terminal.screen', action: 'terminal', id: name, value: String(text).slice(0, 2000) }),
+    // 9.1.0: the "+" of the phone's input line hands a picked picture over like a drop onto the terminal.
+    (files) => handOver(name, files),
   );
   terms.set(name, t);
   const early = pending.get(name);

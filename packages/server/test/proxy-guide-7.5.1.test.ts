@@ -46,3 +46,13 @@ test('manual shows the same nginx lines', () => {
   assert.match(md, /proxy_set_header Upgrade \$http_upgrade;/);
   assert.match(md, /proxy_set_header Connection \$connection_upgrade;/);
 });
+
+test('a bare IP address gets no certbot command, a domain does (customer path test 9.1.0)', () => {
+  const run = (service: string, host: string): string => spawnSync('bash', ['-c', `. installer/shared/proxy-guide.sh; proxy_guide ${service} ${host} 8484`], { cwd: ROOT, encoding: 'utf8' }).stdout;
+  for (const service of ['nginx', 'apache']) {
+    assert.match(run(service, 'notizen.example.de'), /sudo certbot --(nginx|apache) -d notizen\.example\.de --redirect/);
+    const ip = run(service, '192.168.10.20');
+    assert.doesNotMatch(ip, /sudo certbot/);
+    assert.match(ip, /192\.168\.10\.20 ist eine reine IP-Adresse/);
+  }
+});

@@ -5,6 +5,9 @@ import { requestContext } from '../../reqctx.js';
 import type { FingerProof } from '../../finger.js';
 import { HttpError, cookie, json, readBytes, readObject } from './util.js';
 import { wakeInfo } from '../../wake.js';
+import { OCR_MAX_TEXT, OCR_NOTICE_VERSION, OCR_PER_HOUR, cleanTasks, localDay, ocrNote, type OcrTask } from '../../ext/term/texterkennung.js';
+import { cleanFolder } from '../../app/vaults.js';
+import { FileError } from '../../vault/files.js';
 
 /**
  * REST of the extension system (6.9). Owners of a vault switch extensions on and off there (and the restricted mode),
@@ -188,7 +191,91 @@ export function extRoutes(): Route[] {
       run: (c) => {
         const term = c.service.ext.terminal;
         // 8.5.0: how the agent can wake this server when it sleeps (Wake-on-LAN, only in the home network).
-        json(c.res, 200, { rechner: term.rechner.info(c.auth.userId), claudeStarts: term.claudePlace(c.auth.userId), running: term.rechner.running(c.auth.userId), wake: wakeInfo() });
+        // 9.1.0: `paired` (a Rechner-Agent is paired, connected or not) lets the app tell a missing agent from none.
+        json(c.res, 200, { rechner: term.rechner.info(c.auth.userId), paired: c.service.ext.agentGate.hasRechner(c.auth.userId), claudeStarts: term.claudePlace(c.auth.userId), running: term.rechner.running(c.auth.userId), wake: wakeInfo() });
+      },
+    },
+    // 9.1.0: text recognition from photos (ext/term/texterkennung.ts): the person's switch, off by default.
+    {
+      method: 'GET', path: /^\/v3\/me\/texterkennung$/, module: 'cockpit', noClaude: true,
+      run: (c) => {
+        const term = c.service.ext.terminal;
+        const on = c.service.users.user(c.auth.userId)?.texterkennung;
+        json(c.res, 200, {
+          on: on?.version === OCR_NOTICE_VERSION, ...(on ? { at: on.at } : {}), notice: OCR_NOTICE_VERSION,
+          perHour: OCR_PER_HOUR, left: term.texterkennung.rate.left(c.auth.userId, Date.now()),
+          claudeStarts: term.claudePlace(c.auth.userId), rechner: term.rechner.info(c.auth.userId)?.name ?? null,
+        });
+      },
+    },
+    // Switching on needs the confirmed notice (`confirm: true`); the time and the notice's version are kept with the person.
+    {
+      method: 'PUT', path: /^\/v3\/me\/texterkennung$/, module: 'cockpit', noClaude: true,
+      run: async (c) => {
+        const b = await readObject(c.req);
+        if (typeof b.on !== 'boolean') throw new HttpError(400, 'bad_request');
+        if (b.on && b.confirm !== true) throw new HttpError(400, 'confirm_required');
+        const at = new Date().toISOString();
+        await c.service.users.setTexterkennung(c.auth.userId, b.on ? { at, version: OCR_NOTICE_VERSION } : null);
+        if (!b.on) c.service.ext.terminal.texterkennung.dropUser(c.auth.userId);
+        json(c.res, 200, { on: b.on, ...(b.on ? { at } : {}) });
+      },
+    },
+    // Recognises the text in a picture (`{ image: base64 }`, png/jpg/gif/webp; the 6 MiB body holds about 4.5 MiB of it):
+    // a proposal, nothing is written. The checks come before the body is read.
+    {
+      method: 'POST', path: rx('/texterkennung'), module: 'cockpit', noClaude: true,
+      run: async (c) => {
+        const v = vaultOf(c);
+        const term = c.service.ext.terminal;
+        try {
+          term.ocrReady(c.principal, v);
+        } catch (e) {
+          c.res.setHeader('connection', 'close');
+          throw e;
+        }
+        const b = await readObject(c.req);
+        if (typeof b.image !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(b.image)) throw new HttpError(400, 'bad_request');
+        const bytes = Buffer.from(b.image, 'base64');
+        if (bytes.length === 0) throw new HttpError(400, 'bad_request');
+        json(c.res, 200, await term.recognize(c.principal, v, bytes));
+      },
+    },
+    // The person confirms a proposal: a new note (text and/or dates, the mark, the photo as attachment) in this vault.
+    {
+      method: 'POST', path: rx('/texterkennung/([0-9a-f]{32})'), module: 'cockpit', noClaude: true,
+      run: async (c) => {
+        const v = vaultOf(c);
+        const job = c.params[1] ?? '';
+        const ocr = c.service.ext.terminal.texterkennung;
+        if (!ocr.photo(c.auth.userId, job)) throw new HttpError(404, 'ocr_gone');
+        const b = await readObject(c.req);
+        if (b.text !== null && (typeof b.text !== 'string' || b.text.length > 2 * OCR_MAX_TEXT)) throw new HttpError(400, 'bad_request', { field: 'text' });
+        const text = typeof b.text === 'string' && b.text.trim() !== '' ? b.text : null;
+        const tasks = cleanTasks(b.tasks);
+        if (text === null && tasks.length === 0) throw new HttpError(400, 'nothing_chosen');
+        const folder = cleanFolder(typeof b.folder === 'string' ? b.folder : '');
+        if (folder === null) throw new HttpError(400, 'bad_folder');
+        if (!c.service.vaults.can(c.principal, v, folder, 'append')) throw new HttpError(403, 'forbidden');
+        // Security review 9.1: the proposal is taken out before anything is written, so a second confirmation at the same
+        // time finds nothing (no second note); it goes back when writing fails.
+        const photo = ocr.take(c.auth.userId, job);
+        if (!photo) throw new HttpError(404, 'ocr_gone');
+        try {
+          return await confirmOcr(c, v, folder, photo, text, tasks);
+        } catch (e) {
+          ocr.restore(job, photo);
+          throw e;
+        }
+      },
+    },
+    // The person throws the proposal away: the photo leaves the server's memory, nothing was written.
+    {
+      method: 'DELETE', path: rx('/texterkennung/([0-9a-f]{32})'), module: 'cockpit', noClaude: true,
+      run: (c) => {
+        vaultOf(c);
+        c.service.ext.terminal.texterkennung.drop(c.auth.userId, c.params[1] ?? '');
+        json(c.res, 200, { ok: true });
       },
     },
     // 7.3: a freshly paired device becomes a Rechner-Agent (only within ten minutes of its first call); from then on
@@ -306,3 +393,34 @@ export function extRoutes(): Route[] {
   ];
 }
 
+/**
+ * 9.1.0: writes the note of a confirmed text recognition proposal: the photo as attachment, then a new note under a
+ * free name. When no name is free, the attachment is taken out again (security review 9.1), nothing stays behind.
+ */
+async function confirmOcr(c: Call, v: string, folder: string, photo: { bytes: Buffer; ext: string }, text: string | null, tasks: OcrTask[]): Promise<void> {
+  const now = new Date();
+  const p = (n: number): string => String(n).padStart(2, '0');
+  const stamp = `${localDay(now)} ${p(now.getHours())}${p(now.getMinutes())}`;
+  const fileName = `Foto ${stamp.replace(' ', '-')}.${photo.ext}`;
+  let meta;
+  let had = false;
+  try {
+    meta = await c.service.files.put(photo.bytes, fileName);
+    had = c.service.vaults.hasFile(meta.hash, v);
+    await c.service.vaults.assignFile(meta.hash, v, folder, { name: meta.name, at: meta.createdAt });
+  } catch (e) {
+    if (e instanceof FileError) throw new HttpError(e.code === 'store_full' ? 507 : e.code === 'too_large' ? 413 : 400, e.code);
+    throw e;
+  }
+  const content = ocrNote({ text, tasks, hash: meta.hash, name: fileName, at: now });
+  const base = `${folder ? `${folder}/` : ''}Text aus Foto ${stamp}`;
+  for (let i = 1; i <= 20; i++) {
+    const path = `${base}${i > 1 ? ` (${i})` : ''}.md`;
+    const r = await c.service.notes.write(c.principal, v, path, content, null, 'reject');
+    if (r.ok) {
+      return json(c.res, 201, { note: { id: r.note.id, path: r.note.path, rev: r.note.rev } });
+    }
+  }
+  if (!had) await c.service.vaults.unassignFile(meta.hash, v).catch(() => false);
+  throw new HttpError(409, 'conflict');
+}

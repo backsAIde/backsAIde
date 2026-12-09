@@ -85,9 +85,10 @@ test('a renamed tab keeps its name after a reload; a sent command lands in the l
   let f = cockpit();
   await f.getByRole('button', { name: '+ Terminal' }).click();
   await expect(f.locator('.term:not([hidden]) .xterm-rows')).toContainText('>', { timeout: 15_000 });
-  // 9.0.0 (design audit P2.3): the tab's actions are in its menu ("…" on the active tab); the keys work now.
+  // 9.0.0 (design audit P2.3): the tab's actions are in its menu (9.1.0: tap the active tab again); the keys work now.
   await expect(f.getByRole('button', { name: 'Pfeil hoch (Auswahl in Claudes Menüs)', exact: true })).toBeEnabled();
-  await f.getByRole('button', { name: /^Aktionen für / }).click();
+  await expect(f.locator('.tmore')).toHaveCount(0);
+  await f.locator('.tab.on .tabbtn').click();
   await f.getByRole('button', { name: 'Umbenennen' }).click();
   await expect(f.locator('#tabmenu')).toBeHidden();
   await f.locator('#ask-in').fill('Steuern 2026');

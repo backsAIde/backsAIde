@@ -4,6 +4,7 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,6 +19,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -59,7 +61,7 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Activity implements Bridge.Host {
     private static final String HOST = "appassets.androidplatform.net";
-    private static final int PICK = 1, UNLOCK = 3, SAVE = 4;
+    private static final int PICK = 1, UNLOCK = 3, SAVE = 4, PHOTO = 5;
     /** 6.8: the export waiting for the "save as" dialog (only in memory, at most one). */
     private volatile ExportFile pendingSave;
     /** The web UI's policy (packages/server/src/ui.ts UI_CSP), sent with every bundled file (6.6). */
@@ -152,6 +154,17 @@ public class MainActivity extends Activity implements Bridge.Host {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
+                // 9.1.0 (Text aus Foto): capture="environment" opens the camera app; it writes the photo into CameraFile.
+                // Without a camera app the normal chooser (gallery, files) opens instead.
+                if (p.isCaptureEnabled() && wantsImage(p.getAcceptTypes())) {
+                    CameraFile.file(MainActivity.this, true);
+                    Uri out = CameraFile.uri(MainActivity.this);
+                    Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, out)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    cam.setClipData(ClipData.newRawUri("", out));
+                    try { startActivityForResult(cam, PHOTO); return true; }
+                    catch (ActivityNotFoundException | SecurityException e) { /* falls through to the chooser */ }
+                }
                 try { startActivityForResult(p.createIntent(), PICK); }
                 catch (ActivityNotFoundException e) { fileCb = null; return false; }
                 return true;
@@ -167,6 +180,13 @@ public class MainActivity extends Activity implements Bridge.Host {
         // 9.0.0: no notification question at the first start; it comes after a successful pairing or sign-in (signedIn).
         if (LocalStore.get(this).config() != null) { SyncService.start(this); ServerWatch.schedule(this); }
         web.loadUrl("https://" + HOST + "/assets/web/index.html");
+    }
+
+    /** 9.1.0: the chooser asks for pictures (accept="image/..." or nothing). */
+    static boolean wantsImage(String[] accept) {
+        if (accept == null || accept.length == 0) return true;
+        for (String a : accept) if (a == null || a.isEmpty() || a.startsWith("image/")) return true;
+        return false;
     }
 
     /** The app's own origin: exactly https://appassets.androidplatform.net (no other scheme, no port). */
@@ -195,7 +215,13 @@ public class MainActivity extends Activity implements Bridge.Host {
     }
 
     /** 9.0.0: brand screen with the app icon, a text and an optional button (lock screen, "WebView zu alt"). */
-    private LinearLayout brandScreen(String text, Button button) {
+    private LinearLayout brandScreen(String text, Button button) { return brandScreen(text, button, false); }
+
+    /**
+     * 9.1.0 (owner, phone test 08.12.): `wordmark` adds the word mark of the website (font, colour gradient, underline)
+     * below the big app icon; the text then follows below it ("ist gesperrt").
+     */
+    private LinearLayout brandScreen(String text, Button button, boolean wordmark) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER);
@@ -203,9 +229,20 @@ public class MainActivity extends Activity implements Bridge.Host {
         l.setPadding(dp(32), dp(32), dp(32), dp(32));
         l.setClickable(true);
         ImageView icon = new ImageView(this);
-        icon.setImageResource(R.mipmap.ic_launcher);
+        // 9.1.0 (owner): on the lock screen the head of the website logo with its thin lines, without the icon's box.
+        icon.setImageResource(wordmark ? R.drawable.brand_head : R.mipmap.ic_launcher);
         icon.setContentDescription("backsAIde");
-        l.addView(icon, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        if (wordmark) icon.setAdjustViewBounds(true);
+        l.addView(icon, wordmark ? new LinearLayout.LayoutParams(dp(180), -2) : new LinearLayout.LayoutParams(dp(96), dp(96)));
+        if (wordmark) {
+            ImageView word = new ImageView(this);
+            word.setImageResource(R.drawable.brand_wordmark);
+            word.setAdjustViewBounds(true);
+            word.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(260), -2);
+            wp.topMargin = dp(16);
+            l.addView(word, wp);
+        }
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextColor(Palette.ON_BRAND);
@@ -343,7 +380,7 @@ public class MainActivity extends Activity implements Bridge.Host {
 
     /** 9.0.0 (P2.5): lock screen in the brand colours, app icon above the text, button in the accent colour. */
     private View buildLockView() {
-        return brandScreen("backsAIde ist gesperrt", brandButton("Entsperren", v -> show(lock.unlockTapped(SystemClock.elapsedRealtime(), lockEnabled()))));
+        return brandScreen("ist gesperrt", brandButton("Entsperren", v -> show(lock.unlockTapped(SystemClock.elapsedRealtime(), lockEnabled()))), true);
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("lock", Context.MODE_PRIVATE); }
@@ -359,7 +396,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     @SuppressWarnings("deprecation")
     private void askUnlock() {
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        Intent i = km == null ? null : km.createConfirmDeviceCredentialIntent("backsAIde", "Zum Öffnen der Notizen entsperren");
+        Intent i = km == null ? null : km.createConfirmDeviceCredentialIntent("Notizen entsperren", "Bestätige mit Finger, Gesicht oder der Displaysperre deines Handys.");
         // Fail closed: if the phone cannot ask for its credential the app stays locked, with the button.
         if (i == null) { lock.promptFailed(); return; }
         try { startActivityForResult(i, UNLOCK); } catch (ActivityNotFoundException | SecurityException e) { lock.promptFailed(); }
@@ -706,6 +743,11 @@ public class MainActivity extends Activity implements Bridge.Host {
     protected void onActivityResult(int req, int res, Intent data) {
         if (req == PICK && fileCb != null) {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            fileCb = null;
+        } else if (req == PHOTO && fileCb != null) {
+            // 9.1.0: the photo is there only when the camera app said OK and wrote something.
+            boolean ok = res == RESULT_OK && CameraFile.file(this, false).length() > 0;
+            fileCb.onReceiveValue(ok ? new Uri[] { CameraFile.uri(this) } : null);
             fileCb = null;
         } else if (req == SAVE) {
             finishSave(res, data);

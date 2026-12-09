@@ -1,3 +1,5 @@
+import { sourceUrlFor } from '@backsaide/core';
+import { APP_VERSION } from '../version.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, OTHER_SERVER, api, nativeBridge, nativeLogin, nativePair } from '../api.js';
 import { Confirm, DialogGrip, SaveFileButton, copyText } from '../common.js';
@@ -562,7 +564,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
           <p class="tiny muted login-lead">{branded(t('backsAIde speichert den Schlüssel nicht im Browser.'))}</p>
           <p class="tiny login-lead"><a href="/download">{t('App laden (Android)')}</a></p>
           <p class="tiny muted login-lead">
-            {who ? `${tl('Betreiber: {who}', { who })} · ` : ''}<a href="/legal/impressum">{tl('Impressum')}</a> · <a href="/legal/datenschutz">{tl('Datenschutz')}</a> · <a href="/legal/bedingungen">{tl('Lizenz')}</a>
+            {who ? `${tl('Betreiber: {who}', { who })} · ` : ''}<a href="/legal/impressum">{tl('Impressum')}</a> · <a href="/legal/datenschutz">{tl('Datenschutz')}</a> · <a href="/legal/bedingungen">{tl('Lizenz')}</a> · <a href={sourceUrlFor(APP_VERSION)} target="_blank" rel="noopener noreferrer">{t('Quellcode')}</a>
           </p>
         </form>
       )}

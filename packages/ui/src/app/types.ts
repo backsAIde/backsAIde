@@ -57,5 +57,5 @@ export interface BackupState { automatic: boolean; lastAuto: string | null; last
 
 export type KeysTab = 'devices' | 'pair' | 'reserve' | 'mfa' | 'claude';
 /** Tabs of the Verwaltung (admin.tsx); 8.6.0: here, so the search can open any of them. */
-export type AdminTab = 'overview' | 'users' | 'devices' | 'vaults' | 'archive' | 'applications' | 'backup' | 'health' | 'modules';
+export type AdminTab = 'overview' | 'users' | 'devices' | 'vaults' | 'archive' | 'applications' | 'backup' | 'health' | 'modules' | 'invites';
 export type LegalDoc = 'impressum' | 'datenschutz' | 'bedingungen' | 'lizenzen';

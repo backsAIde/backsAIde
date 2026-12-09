@@ -479,7 +479,15 @@ check() {
     return 1
   fi
   h="$(curl -fsS --max-time 15 "https://${DOMAIN}/v2/health" 2>/dev/null)"
-  case "$h" in *'"ok":true'*) ;; *) say "  - https://${DOMAIN}/v2/health antwortet nicht. DNS, HTTPS-Zertifikat und Weiterleitung prüfen."; return 1 ;; esac
+  case "$h" in *'"ok":true'*) ;; *)
+    # 9.1.0 (customer path test behind nginx): with a self-signed or non-matching certificate backsAIde does answer; say what
+    # is wrong instead of failing for ever.
+    case "$(curl -kfsS --max-time 15 "https://${DOMAIN}/v2/health" 2>/dev/null)" in *'"ok":true'*)
+      say "  - backsAIde antwortet unter https://${DOMAIN}, aber das Zertifikat ist nicht vertrauenswürdig (selbst ausgestellt oder passt nicht zur Adresse)."
+      say "    Im Browser kommt eine Warnung, und Claude kann sich so nicht verbinden. Für beides ein echtes Zertifikat einrichten (certbot mit einer Domain)."
+      CERT_UNTRUSTED=1; return 0 ;;
+    esac
+    say "  - https://${DOMAIN}/v2/health antwortet nicht. DNS, HTTPS-Zertifikat und Weiterleitung prüfen."; return 1 ;; esac
   m="$(curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-protected-resource" 2>/dev/null)"
   case "$m" in *"\"https://${DOMAIN}/mcp\""*) ;; *) say "  - Die Anmeldung für Claude nennt nicht https://${DOMAIN}/mcp. Host-Header prüfen (Host = ${DOMAIN})."; return 1 ;; esac
   return 0
@@ -498,7 +506,9 @@ while true; do
     sleep 2
   done
   if [ "$ok" = 1 ]; then
-    [ "$MODE" = home ] && say "backsAIde antwortet im Heimnetz." || say "backsAIde antwortet unter https://${DOMAIN} und die Claude-Anmeldung zeigt die richtige Adresse."
+    if [ "$MODE" = home ]; then say "backsAIde antwortet im Heimnetz."
+    elif [ "${CERT_UNTRUSTED:-0}" = 1 ]; then say "backsAIde antwortet unter https://${DOMAIN} (Zertifikat noch nicht vertrauenswürdig, siehe oben)."
+    else say "backsAIde antwortet unter https://${DOMAIN} und die Claude-Anmeldung zeigt die richtige Adresse."; fi
     break
   fi
   [ "$manual" = 0 ] && die "Prüfung fehlgeschlagen. Protokoll: sudo journalctl -u backsaide2 -n 50"

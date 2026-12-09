@@ -138,6 +138,8 @@ export function v3Routes(): Route[] {
           modules: c.service.users.modulesFor(c.auth.userId),
           modulesFree: c.service.users.serverModules(),
           ...(c.auth.role === 'admin' && c.service.users.modulesPending() ? { modulesPending: true } : {}),
+          // 9.1.0: on a probe server, the times of the idle warning and the reset, and the end of a tester's access.
+          ...(c.service.probe.enabled ? { probe: c.service.probe.status(c.auth.userId) } : {}),
         });
       },
     },

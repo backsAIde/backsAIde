@@ -1,5 +1,6 @@
 import type { MailAccount, MailPending, McpServerEntry, ModuleSwitches } from '@backsaide/core';
 import type { HintSeen } from '../hinweise.js';
+import type { ProbeInvite } from '../app/probe.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -71,12 +72,24 @@ export interface User {
   mailAccounts?: MailAccount[];
   /** 8.2.0: mails Claude prepared, waiting for the person's click (encrypted with the directory, at most 20, 7 days). */
   mailPending?: MailPending[];
+  /**
+   * 9.1.0: on a probe server, until when this trial access lasts (ISO time). Only accounts made through an invitation
+   * have it; only they are ever reset or removed by the probe server (app/probe.ts).
+   */
+  probeUntil?: string;
+  /** 9.1.0: when the tester confirmed the rules of the probe server and being of age (text version, no other data). */
+  probeRules?: { at: string; version: string; adult: true };
   /** 8.3.0: the last version whose "Was ist neu" the person confirmed (missing: created before 8.3.0, see neuigkeiten.ts). */
   neuigkeiten?: string;
   /** 8.8.0: the rating prompt: 'fertig' or an ISO time before which it waits (missing: not asked; bewertung.ts). */
   bewertung?: string;
   /** 9.0.0: hints the person dismissed ("Später"), with a fingerprint of their content (hinweise.ts). */
   hinweise?: HintSeen[];
+  /**
+   * 9.1.0: the person switched the text recognition from photos on (ext/term/texterkennung.ts) and confirmed its notice:
+   * when and which version of the notice. Missing: off (the default; switching off removes it).
+   */
+  texterkennung?: { at: string; version: string };
 }
 
 export interface Device {
@@ -173,6 +186,8 @@ export interface DirectoryState {
   modulesChosen?: false;
   /** 8.0.0 (review N3): false when the admin does not allow further MCP servers for the cockpit. Missing: allowed. */
   mcpExtra?: false;
+  /** 9.1.0: invitations of a probe server (only the SHA-256 of each link's token, see app/probe.ts). */
+  probeInvites?: ProbeInvite[];
 }
 
 const AAD = Buffer.from('backsaide:directory:v1');

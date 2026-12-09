@@ -10,6 +10,32 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.1.0</b> (09.12.2026): texto desde una foto, servidor de prueba por invitación, entrada de la cabina como en Claude</summary>
+
+- **Texto desde una foto** (funciona con Claude Code, desactivado de fábrica): haz una foto o elige una imagen; Claude
+  Code en tu propio ordenador lee letra manuscrita e impresa y propone una nota con fechas, que solo se crea tras tu
+  confirmación. Claude lee solo esa foto; el servidor elimina antes los datos de ubicación. Requiere el agente Rechner
+  9.1.0.
+- **Servidor de prueba** (desactivado de fábrica): otras personas prueban backsAIde en tu servidor con un enlace de
+  invitación personal. Las cuentas de prueba caducan, la bóveda se restablece tras inactividad; correo, Claude,
+  cabina, extensiones y administración están bloqueados para ellas.
+- **Cabina de agentes en el móvil:** entrada como en Claude; «+» adjunta imágenes y archivos (PDF, Word, Excel,
+  PowerPoint, texto, hasta 10 MB cada uno), un botón redondo envía y detiene.
+- **Interfaz:** logotipo arriba, líneas de color muestran la sincronización con el servidor, logotipo fino en las
+  pantallas de bienvenida, inicio de sesión y bloqueo. El grafo muestra títulos solo si lo pides. Los avisos ya vistos
+  solo vuelven si cambian. Los botones tienen espacio en todas partes.
+- **Navegador:** la tecla atrás retrocede paso a paso como en el móvil. Se pueden crear notas nuevas sin conexión (se
+  guardan solo en la página abierta hasta que vuelva la conexión). **Android:** avisa una vez, en silencio, cuando el
+  agente Rechner lleva un rato ausente.
+- **Instaladores de Linux y Mac detrás de tu propio servidor web:** mensaje claro con un certificado autofirmado, ya
+  no hay orden certbot para una dirección IP sin dominio.
+- **Actualizar desde 9.0.0:** instala el servidor encima, las notas no cambian. Los administradores confirman una vez
+  el aviso de privacidad ampliado. Lleva el agente Rechner y la app Android a 9.1.0. Los manuales de 9.0.0 siguen
+  valiendo. Detalles en `docs/versionen/9.1.0.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.0.0</b> (08.12.2026): nuevo diseño, cabina de agentes en el móvil, una búsqueda para todo</summary>
 
 Primera publicación desde 8.5.1, incluye también 8.6.0, 8.7.0 y 8.8.0 (solo compiladas internamente).

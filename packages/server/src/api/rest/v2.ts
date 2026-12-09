@@ -86,7 +86,7 @@ export function v2Routes(env: V2Env): Route[] {
       method: 'GET', path: '/v2/health', public: true,
       run: ({ res, service, url }) => {
         const t = env.selfTls();
-        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint, publicUrl: env.publicOrigin?.() ?? null });
+        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint, publicUrl: env.publicOrigin?.() ?? null, ...(service.probe.enabled ? { probe: true } : {}) });
       },
     },
     {

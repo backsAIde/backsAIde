@@ -17,6 +17,7 @@ import { ImportPanel, UpdatePanel } from './settings.js';
 import { UmzugSection } from '../export/UmzugSection.js';
 import { ExtensionsSettings } from './extensions.js';
 import { LanguageSettings } from './languages.js';
+import { OcrSetting } from './texterkennung.js';
 
 export type SettingsTab = 'general' | 'vault' | 'flows' | 'extensions' | 'modules' | 'hotkeys' | 'data' | 'import' | 'update' | 'session';
 
@@ -67,7 +68,7 @@ export function Settings(props: { settings: UserSettings; onChange(s: UserSettin
         {tab === 'flows' && vault && <FlowSettings key={vault.id} flows={prefsOf(s, vault.id).flows} onChange={(f) => props.onChange({ ...s, vaults: { ...s.vaults, [vault.id]: { ...prefsOf(s, vault.id), flows: f } } })} />}
         {tab === 'extensions' && vault && <ExtensionsSettings key={vault.id} vault={vault} say={props.say} admin={props.admin === true} />}
         {tab === 'hotkeys' && <HotkeySettings own={s.hotkeys} onChange={(h) => props.onChange({ ...s, hotkeys: h })} />}
-        {tab === 'data' && <MyData vault={vault} />}
+        {tab === 'data' && <MyData vault={vault} say={props.say} />}
         {tab === 'import' && <ImportPanel say={props.say} vaultId={vault?.id ?? null} />}
         {tab === 'update' && <UpdatePanel say={props.say} />}
         {tab === 'session' && (
@@ -275,12 +276,13 @@ export function VorgaengeSetting() {
 }
 
 /** What the server keeps about the person, as a file (GDPR Art. 15), and the export of the open vault. */
-function MyData({ vault }: { vault: VaultInfo | null }) {
+function MyData({ vault, say }: { vault: VaultInfo | null; say: Say }) {
   const nb = nativeBridge();
   return (
     <>
       <PresenceSetting />
       {mod('cockpit') && <VorgaengeSetting />}
+      {mod('cockpit') && <OcrSetting say={say} />}
       <h3>{t('Auskunft über meine Daten')}</h3>
       <Hint more={t('Die Datei enthält dein Konto, deine Geräte und deinen Browser-Zugang, deine Tresore mit Rollen, Ausnahmen, die dich betreffen, die Rechte deiner Claude-Verbindungen, ob die Zwei-Faktor-Anmeldung an ist, deine Einstellungen und deine Vorgänge mit ihrem Verlauf. Geheimnisse (Schlüssel, Codes) stehen nicht darin. Die Notizen selbst bekommst du über den Export des Tresors.')}>{tl('Eine Datei mit allem, was der Server über dich speichert (Auskunft nach Art. 15 DSGVO).')}</Hint>
       {nb ? <p class="muted">{t('Die Datei lädst du im Browser herunter.')}</p> : <div class="actions"><a class="btn" href="/v3/me/export" download>{t('Auskunftsdatei herunterladen')}</a></div>}

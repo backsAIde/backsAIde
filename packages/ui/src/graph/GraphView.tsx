@@ -240,7 +240,7 @@ export function GraphView({ ws, local, settings, onSettings, onOpen }: { ws: Wor
     ctx.textAlign = 'center';
     ctx.fillStyle = color;
     let shown = 0;
-    if (v.k >= minK) {
+    if (s.titles && v.k >= minK) {
       ctx.globalAlpha = Math.min(1, (v.k - minK) / (minK * 0.5) + 0.2);
       for (const i of byDegree) {
         if (shown >= 300) break;
@@ -396,7 +396,7 @@ export function GraphView({ ws, local, settings, onSettings, onOpen }: { ws: Wor
   const slider = (label: string, key: 'textFade' | 'nodeSize' | 'linkThickness' | 'center' | 'repel' | 'linkForce' | 'linkDistance' | 'depth', min: number, max: number, step: number) => (
     <label class="gs-row">{label}<input type="range" min={min} max={max} step={step} value={s[key]} onInput={(e) => set({ [key]: Number(e.currentTarget.value) })} /></label>
   );
-  const toggle = (label: string, key: 'tags' | 'attachments' | 'existingOnly' | 'orphans' | 'arrows' | 'incoming' | 'outgoing' | 'neighbors') => (
+  const toggle = (label: string, key: 'tags' | 'attachments' | 'existingOnly' | 'orphans' | 'arrows' | 'titles' | 'incoming' | 'outgoing' | 'neighbors') => (
     <label class="gs-row check"><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.currentTarget.checked })} /> {label}</label>
   );
   return (
@@ -434,7 +434,8 @@ export function GraphView({ ws, local, settings, onSettings, onOpen }: { ws: Wor
           </details>
           <details><summary>{t('Anzeige')}</summary>
             {toggle(t('Pfeile'), 'arrows')}
-            {slider(t('Text ausblenden ab'), 'textFade', -3, 3, 0.1)}
+            {toggle(t('Titel anzeigen'), 'titles')}
+            {s.titles && slider(t('Text ausblenden ab'), 'textFade', -3, 3, 0.1)}
             {slider(t('Knotengröße'), 'nodeSize', 0.1, 5, 0.1)}
             {slider(t('Linienstärke'), 'linkThickness', 0.1, 5, 0.1)}
           </details>

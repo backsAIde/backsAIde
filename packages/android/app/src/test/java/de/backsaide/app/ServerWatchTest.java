@@ -53,4 +53,31 @@ public class ServerWatchTest {
         // the key opened it although the device still waits for approval: nothing to say
         assertEquals(NONE, ServerWatch.decide(true, 401, false));
     }
+
+    @Test
+    public void agentMissingTwiceInARowGivesOneNotice() {
+        Net.Resp away = new Net.Resp(200, "{\"rechner\":null,\"paired\":true,\"claudeStarts\":\"none\",\"running\":0}");
+        Net.Resp there = new Net.Resp(200, "{\"rechner\":{\"name\":\"PC\"},\"paired\":true}");
+        int c = ServerWatch.nextMissing(0, away);
+        assertEquals(1, c);
+        c = ServerWatch.nextMissing(c, away);
+        assertEquals(ServerWatch.AGENT_NOTICE_AFTER, c);
+        // a third and fourth check: the count goes past the notice, so it does not come again
+        c = ServerWatch.nextMissing(ServerWatch.nextMissing(c, away), away);
+        assertEquals(4, c);
+        // back: 0, a later outage gives a new notice
+        assertEquals(0, ServerWatch.nextMissing(c, there));
+    }
+
+    @Test
+    public void noAgentPairedOrNoAnswerGivesNoNotice() {
+        // nobody paired a computer: never a notice
+        assertEquals(0, ServerWatch.nextMissing(1, new Net.Resp(200, "{\"rechner\":null,\"paired\":false}")));
+        // no answer, cockpit off, damaged answer or an older server without `paired`: the count stays
+        assertEquals(1, ServerWatch.nextMissing(1, null));
+        assertEquals(1, ServerWatch.nextMissing(1, new Net.Resp(Net.OFFLINE, "")));
+        assertEquals(1, ServerWatch.nextMissing(1, new Net.Resp(404, "{\"error\":\"module_off\"}")));
+        assertEquals(1, ServerWatch.nextMissing(1, new Net.Resp(200, "kein json")));
+        assertEquals(1, ServerWatch.nextMissing(1, new Net.Resp(200, "{\"rechner\":null}")));
+    }
 }

@@ -6,6 +6,7 @@ import { clientAddress, publicBase } from '../../netinfo.js';
 import { requestContext, setAuth, setRequestContext, type AuthContext } from '../../reqctx.js';
 import type { Service, Session } from '../../service.js';
 import type { Principal } from '../../app/vaults.js';
+import { PROBE_LOCKED_TEXT, probeLockedRoute } from '../../app/probe.js';
 import { HttpError, cookie, decodeLabel, isObj, jsonBody, readOptionalJson } from './util.js';
 
 /**
@@ -145,6 +146,13 @@ export class Router {
     if (session.reserve && !route.reserve) throw new HttpError(403, 'reserve_key');
     const auth = buildAuth(service, req, session);
     if (route.noClaude && auth.claude) throw new HttpError(403, 'mcp_key');
+    // 9.1.0: on a probe server testers can look at everything but not use what reaches outside or outlives the trial;
+    // every other request counts as input for the reset after idle time (background requests do not).
+    if (service.probe.isTester(auth.userId)) {
+      if (probeLockedRoute(method, path, route.module)) throw new HttpError(403, 'probe_locked', { message: PROBE_LOCKED_TEXT });
+      // Only changes count as activity; reading and polling do not (the page reports input with /v3/probe/alive).
+      if (method !== 'GET' && method !== 'HEAD') service.probe.touch(auth.userId);
+    }
     if (route.browserOnly && auth.kind !== 'browser') throw new HttpError(403, 'browser_only');
     if (route.admin && auth.role !== 'admin') throw new HttpError(403, 'forbidden');
     if (route.owner && service.users.user(auth.userId)?.mfaFile !== 'mfa.bin') throw new HttpError(403, 'forbidden');

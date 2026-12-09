@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { buildAuth, deviceGate, signIn } from '../../api/rest/router.js';
 import { HttpError } from '../../api/rest/util.js';
 import type { Service } from '../../service.js';
-import { agentKnowsChat, agentKnowsProjects, parseFromAgent, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
+import { agentKnowsChat, agentKnowsOcr, agentKnowsProjects, parseFromAgent, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from '../../rechner/protocol.js';
 import { ExtError } from '../rights.js';
 import type { Pty } from './pty.js';
 import type { LogFile } from './vorgaenge-sync.js';
@@ -317,9 +317,12 @@ export class RechnerHub {
    * one; the session tells where it runs and which computers before it were not reachable. Resuming a chat stays on the
    * first computer (the conversation is stored only there).
    */
-  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], o: { chat?: boolean; resume?: string | null } = {}): Promise<RemotePty> {
+  async open(userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], o: { chat?: boolean; resume?: string | null; ocr?: boolean } = {}): Promise<RemotePty> {
     const chat = o.chat === true;
     const resume = chat && o.resume ? o.resume : null;
+    // 9.1.0: a text recognition job is a fresh chat without agent, project, Remote Control, resume or MCP servers.
+    const ocr = o.ocr === true;
+    if (ocr && (!chat || resume !== null || agent !== null || project !== null || remote !== null || mcp.length > 0)) throw new ExtError('bad_request', 'bad_request');
     if (resume !== null && !resumeIdOk(resume)) throw new ExtError('bad_request', 'bad_request');
     if (chat && remote !== null) throw new ExtError('bad_request', 'bad_request');
     const order = this.deps.order?.(userId) ?? [];
@@ -337,7 +340,7 @@ export class RechnerHub {
       }
       let pty: RemotePty;
       try {
-        pty = await this.openOn(c, userId, id, cols, rows, token, agent, project, remote, mcp, chat, resume);
+        pty = await this.openOn(c, userId, id, cols, rows, token, agent, project, remote, mcp, chat, resume, ocr);
       } catch (e) {
         if (more && e instanceof ExtError && SWITCH_ON.has(e.message)) {
           last = e;
@@ -357,12 +360,14 @@ export class RechnerHub {
   }
 
   /** Starts the session on this one agent (see `open`). */
-  private async openOn(c: Conn, userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null, remote: string | null, mcp: McpServerEntry[], chat: boolean, resume: string | null): Promise<RemotePty> {
+  private async openOn(c: Conn, userId: string, id: string, cols: number, rows: number, token: (keyId: string) => Promise<string>, agent: string | null, project: string | null, remote: string | null, mcp: McpServerEntry[], chat: boolean, resume: string | null, ocr = false): Promise<RemotePty> {
     if (!c.info || this.conns.get(c.keyId) !== c) throw new ExtError('unavailable', 'rechner_offline');
     // 7.6.0: an older agent ignores the project and would start in the work folder; it is asked to update instead.
     if (project !== null && !agentKnowsProjects(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
     // 8.4.0: an older agent drops `chat` and would start a terminal instead.
     if (chat && !agentKnowsChat(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
+    // 9.1.0: an older agent drops `ocr` and would start a chat with every tool and the notes.
+    if (ocr && !agentKnowsOcr(c.info.version)) throw new ExtError('unavailable', 'rechner_update');
     if (this.running(userId, c.keyId) >= c.info.max) throw new ExtError('limit', 'rechner_full');
     const keyId = c.keyId;
     const pty = new RemotePty(id, userId, keyId, (m) => this.send(keyId, m), (p) => {
@@ -370,9 +375,10 @@ export class RechnerHub {
     });
     // Counted at once, so two starts at the same time cannot both pass the limit.
     this.ptys.set(id, pty);
-    let tok: string;
+    let tok = '';
     try {
-      tok = await token(keyId);
+      // 9.1.0 (security review, L3): a text recognition job never gets a notes key (it has no MCP server anyway).
+      if (!ocr) tok = await token(keyId);
     } catch {
       this.ptys.delete(id);
       throw new ExtError('unavailable', 'notes_setup_failed');
@@ -399,7 +405,7 @@ export class RechnerHub {
         },
         reject: fail,
       });
-      if (!this.send(keyId, { t: 'open', id, cols, rows, token: tok, agent, project, ...(remote !== null ? { remote } : {}), ...(mcp.length ? { mcp } : {}), ...(chat ? { chat: true as const } : {}), ...(resume !== null ? { resume } : {}) })) {
+      if (!this.send(keyId, { t: 'open', id, cols, rows, token: tok, agent, project, ...(remote !== null ? { remote } : {}), ...(mcp.length ? { mcp } : {}), ...(chat ? { chat: true as const } : {}), ...(resume !== null ? { resume } : {}), ...(ocr ? { ocr: true as const } : {}) })) {
         clearTimeout(timer);
         this.waits.delete(id);
         fail(new ExtError('unavailable', 'rechner_offline'));

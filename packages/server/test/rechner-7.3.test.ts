@@ -130,6 +130,8 @@ describe('server and agent', () => {
   test('Claude Code of the cockpit starts on the computer; the bytes go both ways; the list says where it runs', async () => {
     const me = await b.call(web, 'GET', '/v3/me/rechner');
     assert.equal((me.body.rechner as { name: string }).name, 'Test-PC');
+    // 9.1.0: the app tells a missing agent from none by `paired`.
+    assert.equal(me.body.paired, true);
     const open = await b.call(web, 'POST', `/v3/vaults/${vault}/ext/cockpit-test/terminal`, { program: 'claude', title: 'Am PC' });
     assert.equal(open.status, 201, JSON.stringify(open.body));
     assert.equal(open.body.backend, 'rechner');
@@ -230,6 +232,7 @@ describe('server and agent', () => {
     assert.equal((await b.call(web, 'PUT', '/v3/admin/extensions/cockpit-test/approval', { users: [b.owner.userId, m.userId] })).status, 200);
     assert.equal((await b.enable(mweb, mv, 'cockpit-test')).status, 200);
     assert.equal((await b.call(mweb, 'GET', '/v3/me/rechner')).body.rechner, null);
+    assert.equal((await b.call(mweb, 'GET', '/v3/me/rechner')).body.paired, false, 'Mia has no computer paired');
     assert.equal((await b.call(web, 'PUT', '/v3/admin/extensions/settings', { claudeOn: 'pc-only' })).status, 200);
     const refused = await b.call(mweb, 'POST', `/v3/vaults/${mv}/ext/cockpit-test/terminal`, { program: 'claude' });
     assert.equal(refused.status, 409);
@@ -297,6 +300,7 @@ describe('server and agent', () => {
     // Review 7.3 (finding 3): the computer's notes key goes with it.
     await until(() => !b.service.tokens().some((k) => k.id === mcpKeyId), 'notes key revoked');
     assert.equal(Object.keys(b.service.ext.store.state.rechnerDevices).length, 0);
+    assert.equal((await b.call(web, 'GET', '/v3/me/rechner')).body.paired, false, 'no computer paired any more');
   });
 
   test('"rechner trennen" revokes the computer\'s keys on the server', async () => {

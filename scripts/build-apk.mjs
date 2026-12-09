@@ -81,7 +81,8 @@ cpSync('packages/ui/dist-web', join(work, 'assets/web'), { recursive: true });
 for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md', 'IMPRESSUM.md']) writeFileSync(join(work, 'assets', f), legalFileFor(f, editionOf()));
 
 // The Gradle namespace replaces the package attribute; aapt2 still needs it.
-let manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ');
+// 9.1.0: ${applicationId} (the provider of the camera photo) is filled in like Gradle does.
+let manifest = readFileSync(join(src, 'AndroidManifest.xml'), 'utf8').replace('<manifest ', '<manifest package="de.backsaide.app" ').replaceAll('${applicationId}', APP_ID);
 if (testApp) manifest = manifest.replace('android:label="backsAIde"', 'android:label="backsAIde Test"');
 writeFileSync(join(work, 'AndroidManifest.xml'), manifest);
 let resDir = join(src, 'res');

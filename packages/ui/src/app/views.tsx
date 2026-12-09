@@ -34,6 +34,11 @@ export function SyncDot() {
     if (!nb) return;
     const tick = (): void => {
       void nb.status().then((x) => {
+        // 9.1.0 (owner's wish 08.12.): the lines above and below the bars at the bottom show the sync in colour, green when
+        // everything is on the server, red when not (offline, notes waiting to be sent, key refused).
+        const root = document.documentElement;
+        if (!x.configured) delete root.dataset.sync;
+        else root.dataset.sync = x.online && !x.pending && !x.revoked && x.error !== 'auth' ? 'ok' : 'no';
         if (!x.configured) return setS(null);
         if (x.error === 'auth' || x.revoked) return setS({ cls: 'bad', text: t('Zugang gesperrt, Abgleich angehalten') });
         const waiting = x.pending ? `, ${x.pending === 1 ? t('{n} Notiz wartet auf das Senden', { n: x.pending }) : t('{n} Notizen warten auf das Senden', { n: x.pending })}` : '';
@@ -42,10 +47,11 @@ export function SyncDot() {
     };
     tick();
     const timer = window.setInterval(tick, 5000);
-    return () => window.clearInterval(timer);
+    return () => { window.clearInterval(timer); delete document.documentElement.dataset.sync; };
   }, []);
+  // 9.1.0 (owner's wish 08.12.): no dot any more, the coloured lines show the sync; its words stay for screen readers.
   if (!s) return null;
-  return <span class={`sync-dot ${s.cls}`} role="img" aria-label={s.text} title={s.text} />;
+  return <span class="sr-only" role="status">{s.text}</span>;
 }
 
 export function Overview({ notes }: { notes: { path: string; content: string }[] }) {

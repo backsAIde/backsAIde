@@ -332,11 +332,11 @@ export class ExtStore {
     if (isSecurityEntry(e.what)) return this.security.append({ at: new Date().toISOString(), ...entry });
     this.refusals.add(entry);
     this.auditWrite ??= new Promise<void>((resolve) => {
-      const t = setTimeout(() => {
+      setTimeout(() => {
         this.auditWrite = null;
         void this.locked('audit', () => this.writeJson(this.file('audit.bin'), 'audit', this.refusals.entries())).catch(() => undefined).then(resolve);
       }, 500);
-      t.unref();
+      // 9.1.0: not unref'd any more; a caller awaiting the write keeps the process alive for these 500 ms (Node 22).
     });
     return this.auditWrite;
   }

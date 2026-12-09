@@ -88,7 +88,8 @@ test('7.2 logo in the top bar, click leads to the start page from any page', asy
     // 7.4.5: at the top again (first in the tab bar of the notes page, in the middle of the top bar elsewhere).
     const brand = page.getByRole('button', { name: 'backsAIde, zur Startseite' });
     await expect(brand).toBeVisible();
-    expect(await loaded(page, '.brand .brand-icon')).toBe(true);
+    // 9.1.0: the word mark of the website, one picture per theme; the one of this theme shows and is loaded.
+    expect(await loaded(page, '.brand .brand-wort:visible')).toBe(true);
     await shot(page, `app-${scheme}`);
     await page.getByRole('button', { name: 'Menü', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Einstellungen' }).click();

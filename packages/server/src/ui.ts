@@ -12,7 +12,7 @@ export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self' '
  * The page addresses the app itself handles (main.tsx, parseDirectLink in workspace/flows.ts). Everything else is a 404:
  * before 7.5.1 any address got the app shell with 200, so scanners asking for "/id_rsa" or "/.env" looked successful.
  */
-const APP_PATHS = /^\/(?:koppeln|bewerben|bewerben-status|(?:open|new|daily|unique)\/?)$/;
+const APP_PATHS = /^\/(?:koppeln|bewerben|bewerben-status|einladung|(?:open|new|daily|unique)\/?)$/;
 
 const etags = new WeakMap<object, string>();
 /** A strong validator per embedded file, worked out once. */

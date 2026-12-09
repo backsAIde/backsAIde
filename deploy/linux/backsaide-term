@@ -16,7 +16,7 @@
 #   backsaide-term agent-put <bsu-user> <skills|commands|agents> <name>   (content on stdin, at most 256 KiB)
 #   backsaide-term agent-new <bsu-user> <skills|commands|agents> <name>   (7.1: the same, but never over an existing file)
 #   backsaide-term mcp-put   <bsu-user>                                   (7.1: ~/.claude/backsaide-mcp.json, stdin, at most 64 KiB)
-#   backsaide-term file-put  <bsu-user> <name>                            (7.2: an image into ~/arbeit/bilder, stdin, at most 10 MiB, never over a file)
+#   backsaide-term file-put  <bsu-user> <name>                            (7.2: an image into ~/arbeit/bilder, 9.1.0 a document into ~/arbeit/dateien, stdin, at most 10 MiB, never over a file)
 #   backsaide-term check-net                                              (7.1: is the agent port filter active?)
 #   backsaide-term lan-sync  <bsu-user> <an|aus>                          (8.3.0: home network for the person's sessions)
 #   backsaide-term agent-log <bsu-user> list                              (7.2: newest Claude session logs, at most 20: "<mtime> <size> <uuid>.jsonl")
@@ -214,11 +214,11 @@ agent_name() {
 }
 
 # 7.6.0: a project folder name (same rules as projectNameOk on the server): letters, digits, . _ -, not starting with a
-# dot or dash, no "..", not ending in a dot, at most 60, not "bilder" (the cockpit's images).
+# dot or dash, no "..", not ending in a dot, at most 60, not "bilder" or "dateien" (the cockpit's images and documents).
 project_name() {
   case "$1" in ''|.*|-*|*..*|*.|*[!A-Za-z0-9._-]*) die 64 "bad project" ;; esac
   [ "${#1}" -le 60 ] || die 64 "bad project"
-  case "$1" in [Bb][Ii][Ll][Dd][Ee][Rr]) die 64 "bad project" ;; esac
+  case "$1" in [Bb][Ii][Ll][Dd][Ee][Rr]|[Dd][Aa][Tt][Ee][Ii][Ee][Nn]) die 64 "bad project" ;; esac
 }
 
 unit="bsx-$mode-$user-$$"
@@ -300,9 +300,14 @@ case "$mode" in
     [ "$#" -eq 1 ] || die 64 "usage"
     case "$1" in ''|[!A-Za-z0-9]*|*..*|*[!A-Za-z0-9._-]*) die 64 "bad name" ;; esac
     [ "${#1}" -le 100 ] || die 64 "bad name"
-    case "$1" in *.png|*.jpg|*.jpeg|*.gif|*.webp) ;; *) die 64 "bad name" ;; esac
+    # 9.1.0: documents (checked by content on the server) go to ~/arbeit/dateien; the folder follows from the extension.
+    case "$1" in
+      *.png|*.jpg|*.jpeg|*.gif|*.webp) folder=bilder ;;
+      *.pdf|*.docx|*.xlsx|*.pptx|*.odt|*.ods|*.odp|*.txt|*.md|*.csv|*.json) folder=dateien ;;
+      *) die 64 "bad name" ;;
+    esac
     # shellcheck disable=SC2046,SC2016
-    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'umask 077; set -C; a=$1; d=$1/bilder; t=$1/bilder/$2
+    exec /usr/bin/systemd-run $(props) --pipe --wait "--unit=$unit" /bin/sh -c 'umask 077; set -C; a=$1; d=$1/$3; t=$1/$3/$2
       [ ! -L "$a" ] || exit 73; [ -d "$a" ] || mkdir -m 0700 -- "$a" || exit 73
       [ ! -L "$d" ] || exit 73; [ -d "$d" ] || mkdir -m 0700 -- "$d" || exit 73; [ ! -L "$d" ] || exit 73
       [ ! -e "$t" ] && [ ! -L "$t" ] || exit 73
@@ -311,7 +316,7 @@ case "$mode" in
       n=$(wc -c < "$t")
       if [ "$n" -gt 10485760 ] || [ "$n" -eq 0 ]; then rm -f -- "$t"; exit 65; fi
       s=$(/usr/bin/find "$d" -mindepth 1 -maxdepth 1 -type f -printf "%s\n" | /usr/bin/awk "{ t += \$1 } END { printf \"%d\\n\", t / 1024 }")
-      if [ "$s" -gt 512000 ]; then rm -f -- "$t"; exit 66; fi' sh "$home/arbeit" "$1"
+      if [ "$s" -gt 512000 ]; then rm -f -- "$t"; exit 66; fi' sh "$home/arbeit" "$1" "$folder"
     ;;
   mcp-put)
     # 7.1: Claude Code's MCP configuration for the notes gateway, written as the person (only the person can read it).

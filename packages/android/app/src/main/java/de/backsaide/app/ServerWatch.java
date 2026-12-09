@@ -23,12 +23,23 @@ import org.json.JSONObject;
  * with the app's key: an admin key opens the server again (as the background sync and the page would do anyway), and the
  * person gets a short notice. When the key cannot open it, the notice asks to open it in the browser.
  * Only the public health answer and one request with the app's own key; nothing new is stored.
+ *
+ * 9.1.0: while the server is open, the job also asks whether the person's paired Rechner-Agent is connected
+ * (GET /v3/me/rechner, the same answer as the dot of the agent button). Missing at two checks in a row, one quiet notice
+ * says so, once per outage; it goes away when the agent is back. Kept between checks: only that count (app settings).
  */
 public class ServerWatch extends JobService {
     static final int JOB_ID = 9001;
     private static final String CH = "backsaide-server";
     private static final int NOTE_ID = 9002;
     private static final long EVERY_MS = 15 * 60_000L;
+    /** 9.1.0: the quiet notice about the Rechner-Agent and the count of checks it was missing. */
+    private static final String CH_AGENT = "backsaide-agent";
+    private static final int AGENT_NOTE_ID = 9003;
+    private static final String PREFS = "bsa-watch";
+    private static final String MISSING = "agentMissing";
+    /** Checks in a row without the agent before the notice comes. */
+    static final int AGENT_NOTICE_AFTER = 2;
 
     /** What the job tells the person. */
     enum Notice { NONE, REOPENED, STILL_LOCKED }
@@ -56,6 +67,21 @@ public class ServerWatch extends JobService {
         } catch (Exception e) { return null; }
     }
 
+    /**
+     * 9.1.0: the count of checks in a row the paired Rechner-Agent was missing, after this answer of /v3/me/rechner. No
+     * answer (offline, cockpit off, an older server without `paired`): the count stays as it is. No agent paired, or
+     * the agent connected: 0. The notice comes when the count reaches AGENT_NOTICE_AFTER, so once per outage.
+     */
+    static int nextMissing(int count, Net.Resp r) {
+        if (r == null || r.code != 200) return count;
+        try {
+            JSONObject o = new JSONObject(r.body);
+            if (!o.has("paired")) return count;
+            if (!o.optBoolean("paired", false) || !o.isNull("rechner")) return 0;
+            return Math.min(count + 1, 1000);
+        } catch (Exception e) { return count; }
+    }
+
     /** Plans the periodic check (kept across a restart of the phone); a second call changes nothing. */
     static void schedule(Context c) {
         try {
@@ -75,7 +101,8 @@ public class ServerWatch extends JobService {
             JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
             if (js != null) js.cancel(JOB_ID);
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.cancel(NOTE_ID);
+            if (nm != null) { nm.cancel(NOTE_ID); nm.cancel(AGENT_NOTE_ID); }
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(MISSING).apply();
         } catch (Exception e) { Log.w("BSA", "server watch not cancelled: " + e); }
     }
 
@@ -104,6 +131,7 @@ public class ServerWatch extends JobService {
         }
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
+        if (Boolean.FALSE.equals(before)) checkAgent(s, nm);
         if (Boolean.FALSE.equals(before) || n == Notice.REOPENED) nm.cancel(NOTE_ID);
         if (n == Notice.NONE) return;
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "Server", NotificationManager.IMPORTANCE_DEFAULT));
@@ -117,6 +145,25 @@ public class ServerWatch extends JobService {
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_stat_bsa).setContentIntent(pi).setAutoCancel(true)
                 // Review 9.0.0 (L2): the same notice again 15 minutes later makes no sound.
+                .setOnlyAlertOnce(true).build());
+    }
+
+    /** 9.1.0: the open server: is the person's paired Rechner-Agent there? One quiet notice per outage. */
+    private void checkAgent(LocalStore s, NotificationManager nm) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int was = prefs.getInt(MISSING, 0);
+        int now = nextMissing(was, quiet(s, "/v3/me/rechner"));
+        if (now != was) prefs.edit().putInt(MISSING, now).apply();
+        if (now == 0 && was > 0) nm.cancel(AGENT_NOTE_ID);
+        if (now != AGENT_NOTICE_AFTER || was >= AGENT_NOTICE_AFTER) return;
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH_AGENT, "Rechner-Agent", NotificationManager.IMPORTANCE_LOW));
+        String text = "Dein Rechner-Agent ist seit einer Weile nicht mit dem Server verbunden. Ist der Rechner aus oder im Standby? Starte dort den backsAIde Rechner-Agenten.";
+        Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH_AGENT) : new Notification.Builder(this);
+        nm.notify(AGENT_NOTE_ID, b.setContentTitle("Rechner-Agent nicht verbunden")
+                .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_stat_bsa).setContentIntent(pi).setAutoCancel(true)
                 .setOnlyAlertOnce(true).build());
     }
 

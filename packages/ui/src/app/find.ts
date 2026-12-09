@@ -72,6 +72,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   // Einstellungen › Meine Daten
   { id: 'presence', label: 'Anwesenheit in gemeinsamen Notizen', page: 'settings', tab: 'data', at: 'Anwesenheit in gemeinsamen Notizen', words: 'Cursor, sichtbar, Name, Präsenz, online' },
   { id: 'vorgaenge', label: 'Vorgänge aus dem Agenten-Cockpit', page: 'settings', tab: 'data', at: 'Vorgänge aus dem Agenten-Cockpit', words: 'Verlauf, Protokoll, Claude, Agent', module: 'cockpit' },
+  { id: 'texterkennung', label: 'Text aus Foto', page: 'settings', tab: 'data', at: 'Text aus Foto', words: 'Foto, Kamera, Handschrift, Texterkennung, OCR, Claude', module: 'cockpit' },
   { id: 'my-data', label: 'Auskunft über meine Daten', page: 'settings', tab: 'data', at: 'Auskunft über meine Daten', words: 'DSGVO, Datenschutz, Auskunft, meine Daten' },
   { id: 'vault-export', label: 'Export des Tresors', page: 'settings', tab: 'data', at: 'Export des Tresors „{n}“', words: 'ZIP, herunterladen, Download, Markdown, sichern', when: vault },
   // Einstellungen › Import, Update, Sitzung

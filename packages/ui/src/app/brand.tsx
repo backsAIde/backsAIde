@@ -7,14 +7,14 @@ import type { ComponentChildren } from 'preact';
 
 /**
  * The logo for the welcome, sign-in, setup and about pages. 9.0.0 (design audit P2.11, counter-check 19, app audit
- * P3.3): the app symbol on its dark tile, the word mark and "your private Second Brain" as real text, the same size on
+ * P3.3): the app symbol on its dark tile (9.1.0, owner's wish: the fine head of the website logo, no tile), the word mark and "your private Second Brain" as real text, the same size on
  * every page. The text stays readable at any size (in the 84 KB picture it was tiny), and the small symbol is there at
  * once; until it has loaded, its tile shows in the brand colour. `small` is kept for callers; both look the same now.
  */
 export function LogoCard({ onHome }: { onHome(): void; small?: boolean }) {
   return (
     <button type="button" class="logo-card" aria-label="backsAIde, zur Startseite" onClick={onHome}>
-      <img class="logo-icon" src="./icon.svg" alt="" width={72} height={72} decoding="async" />
+      <img class="logo-icon" src="./logo-kopf.svg" alt="" width={81} height={90} decoding="async" />
       <span class="logo-word" aria-hidden="true">backs<b>AI</b>de</span>
       <span class="logo-sub" aria-hidden="true">your private Second Brain</span>
     </button>
@@ -36,8 +36,10 @@ export function branded(text: string): ComponentChildren {
 export function BrandMark({ onHome }: { onHome(): void }) {
   return (
     <button type="button" class="brand" aria-label="backsAIde, zur Startseite" onClick={onHome}>
-      <img class="brand-icon" src="./icon.svg" alt="" width={40} height={40} />
-      <span class="brand-word" aria-hidden="true">backs<b>AI</b>de</span>
+      {/* 9.1.0 (owner's wish 08.12.): the word mark of the website, as large as the top bar allows; the letters are light
+          on the dark theme and dark on the light one (the stylesheet shows one of the two). */}
+      <img class="brand-wort brand-wort--dunkel" src="./logo-wort.svg" alt="" width={243} height={40} />
+      <img class="brand-wort brand-wort--hell" src="./logo-wort-hell.svg" alt="" width={243} height={40} />
     </button>
   );
 }

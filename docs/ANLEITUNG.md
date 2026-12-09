@@ -117,6 +117,10 @@ Paket `backsAIde-<Version>-MS.zip`.
 `http://<Server>:8484` öffnen, Zugangsschlüssel eingeben. Der Browser bekommt nur ein gesichertes Cookie, der Schlüssel selbst wird nicht gespeichert. Die anderen Wege (Schlüssel aus Datei einlesen, Koppelcode, Schlüssel verloren) stehen hinter „Weitere Möglichkeiten“. Nach der Anmeldung zeigt die Startseite alle Notizen als Karten, links stehen die Ordner. Oben sind „Neue Notiz“ und die Suche, alles Weitere (Neuer Ordner, Übersicht, Papierkorb, Schlüssel, Einstellungen) im Menü.
 Aussehen (hell/dunkel, Akzentfarbe, Schrift, Abstände, Rundung) unter Menü, Einstellungen, Allgemein. Die Wahl liegt auf dem Server.
 
+**Zurück-Taste im Browser (seit 9.1):** Die Zurück-Taste des Browsers geht in backsAIde Schritt für Schritt zurück, wie die Zurück-Taste am Handy: Erst schließt sie ein offenes Menü, einen Dialog oder eine Seitenleiste, dann geht sie zur vorigen Notiz und zuletzt zur Notizenseite. Erst wenn nichts mehr offen ist, verlässt der Browser backsAIde.
+
+**Ohne Verbindung im Browser (seit 9.1):** Bricht die Verbindung ab, kannst du trotzdem neue Notizen anlegen. Sie liegen nur im Arbeitsspeicher der Seite, nicht auf der Festplatte. Oben steht dann „Noch nicht gespeichert – Seite nicht schließen, bis die Verbindung zurück ist“, und der Browser fragt nach, bevor du die Seite schließt. Ist die Verbindung zurück, gehen die Notizen von selbst zum Server; gibt es den Namen dort schon, entsteht eine Kopie. Schließt du die Seite vorher, sind die neuen Notizen weg. Bestehende Notizen kannst du im Browser ohne Verbindung nicht ändern; dafür gibt es die Android-App.
+
 ## 3. Handy (Android)
 
 `backsAIde-2.0.5.apk` installieren (aktualisiert die alte App, gleicher Signaturschlüssel). Serveradresse und Zugangsschlüssel eingeben.
@@ -785,6 +789,78 @@ Einstellungen, darunter wie gewohnt deine Notizen. Groß- und Kleinschreibung, U
   hast.
 - In der Befehlsliste (Strg+P) erscheinen einzelne Einstellungen ebenfalls, sobald du etwas tippst.
 
+## 5o. Probe-Server: backsAIde andere ausprobieren lassen (seit 9.1)
+
+Du möchtest Leuten aus deiner Community zeigen, wie backsAIde sich anfühlt, ohne ihnen deinen eigenen Server zu
+öffnen? Dann richte einen **zweiten, eigenen Server nur zum Ausprobieren** ein, zum Beispiel einen kleinen gemieteten
+Cloud-Server. Nimm dafür nie deinen Server mit echten Notizen.
+
+1. **backsAIde wie gewohnt installieren** (Abschnitt 1, am einfachsten hinter nginx mit eigener Adresse) und die
+   Einrichtung als Besitzer abschließen. Trage unter Verwaltung, Betreiber deinen **vollständigen Namen und deine
+   Anschrift** ein und wähle nicht „privat, nicht veröffentlichen“: Ein Probe-Server für andere ist ein öffentliches
+   Angebot, das Impressum ist Pflicht.
+2. **Probe-Modus einschalten:** Umgebungsvariable `BSA_PROBE=1` für den Dienst setzen und den Dienst neu starten
+   (Linux: `sudo systemctl edit backsaide2`, Zeile `Environment=BSA_PROBE=1` unter `[Service]`; Docker: `-e BSA_PROBE=1`).
+   Im Protokoll steht dann „PROBE SERVER“. Ab dann gelten 5 MB je Datei und 2 GB insgesamt.
+3. **Einladen:** Verwaltung, Reiter **Einladungen**. Optional eintragen, für wen der Link ist (sieht nur du), und wie
+   viele Tage der Zugang gelten soll (1 bis 30, Standard 14). „Einladung erstellen“ zeigt den Link **ein einziges Mal**.
+   Kopiere ihn und schick ihn nur dieser Person. Er gilt einmal und 48 Stunden; offene Einladungen kannst du
+   zurückziehen.
+4. **Was die Testperson erlebt:** Sie öffnet den Link, gibt einen Namen ein, bestätigt die Regeln und dass sie
+   mindestens 18 ist. Danach sieht sie einen **Koppelcode mit QR-Code für die Android-App** und einen Knopf zur
+   Anmeldung im Browser (dort richtet sie die Zwei-Faktor-Anmeldung ein). Ihr Tresor enthält gleich Beispielnotizen.
+5. **Untätigkeit:** Nach 10 Minuten ohne Bedienung erscheint ein Hinweis mit Countdown und „Ich bin noch da“. Nach
+   12 Minuten setzt der Server ihren Tresor auf die Beispielnotizen zurück; alles, was sie angelegt hat, ist dann weg.
+   Ihr Zugang bleibt bis zum Ablauf. Danach löscht der Server das Konto ganz.
+6. **Gesperrt für Testpersonen:** E-Mail, Claude (MCP), Agenten-Cockpit, Erweiterungen, Rechner-Agent, Sicherung,
+   Import, Update, das Teilen des eigenen Tresors und die Verwaltung. Ansehen geht, beim Benutzen erscheint „Diese Funktion gibt es nur auf deinem
+   eigenen backsAIde-Server“ mit Link zur Anleitung. Der Server prüft das selbst, nicht nur die Oberfläche.
+   Dich als Besitzer und Konten, die du selbst unter „Benutzer“ anlegst, betrifft nichts davon.
+
+**Pflichten, die du selbst erfüllen musst** (Vorschlag aus der Rechtsprüfung, keine Rechtsberatung):
+- **Auftragsverarbeitungsvertrag** mit dem Hoster abschließen (bei Hetzner im Konto unter „Datenschutz“ mit einem
+  Klick).
+- **Sicherungen und Protokolle kurz halten:** höchstens 7 Tage. backsAIde behält im Probe-Modus von selbst höchstens
+  7 automatische Sicherungen (eine am Tag). Snapshots beim Hoster und die Protokolle von nginx stellst du selbst auf
+  höchstens 7 Tage. So steht es im Datenschutzhinweis des Probe-Servers.
+- **Meldeweg:** Deine E-Mail-Adresse im Impressum dient auch für Hinweise auf rechtswidrige Inhalte. Prüfe solche
+  Hinweise zügig und entferne Inhalte oder Zugänge, wenn nötig (unter Benutzer, Konto entfernen).
+- Den **Quellcode-Link** (AGPL) zeigt backsAIde schon selbst in der Fußzeile.
+
+## 5p. Text aus Foto: Zettel, Briefe und Termine abfotografieren (seit 9.1)
+
+Du fotografierst einen handgeschriebenen Zettel, einen Brief oder einen Terminzettel, und backsAIde schlägt dir daraus
+eine Notiz und Termine vor. Den Text liest **Claude Code auf deinem eigenen Rechner** (läuft mit Claude Code), nicht
+der Server und kein anderer Dienst.
+
+**Was du brauchst:** das Agenten-Cockpit (Einstellungen › Erweiterungen), einen gekoppelten Rechner mit dem
+Rechner-Agenten ab Version 9.1.0 (Abschnitt 5i) und Claude Code auf diesem Rechner, in dem du angemeldet bist.
+
+1. **Einschalten** (ab Werk aus): Einstellungen › Meine Daten › „Text aus Foto“ auf **An**. Lies den Hinweis (was an
+   Anthropic geht, wie lange es dort liegt, nur eigene Fotos) und hake „Ich habe den Hinweis gelesen“ an. Der Link im
+   Hinweis führt zu den Datenschutz-Einstellungen von Claude, dort kannst du die Einstellung zur Modellverbesserung
+   (bei Claude unter Einstellungen › Datenschutz, englisch „Help improve Claude“) ausschalten.
+2. **Foto machen:** im Menü „Text aus Foto“ oder in der Leiste das Kamera-Symbol. **Foto aufnehmen** öffnet am Handy
+   die Kamera, **Bild wählen** die Galerie oder die Dateiauswahl. Am PC wählst du ein Bild aus.
+3. **Warten:** Claude liest das Bild, das dauert meist unter einer Minute.
+4. **Prüfen und übernehmen:** Du siehst den erkannten Text (änderbar) und gefundene Termine mit Datum. Hake an, was du
+   willst, und drücke **Übernehmen**. Erst dann entsteht eine neue Notiz „Text aus Foto …“ mit dem Vermerk „von Claude
+   aus Foto erkannt“, dem Foto als Anhang und den Terminen als Aufgaben (`- [ ] … 📅 JJJJ-MM-TT`). **Verwerfen**
+   speichert nichts. Ein Vorschlag bleibt 30 Minuten abrufbar.
+
+**Wenn es nicht klappt:** „Dein Rechner ist nicht verbunden“: Rechner-Agent am PC starten (Symbol unten rechts) und
+noch einmal versuchen. „Rechner-Agent ist zu alt“: Agent auf 9.1.0 aktualisieren. „Claude Code meldet …“: am PC einmal
+`claude` starten und mit `/login` anmelden. Höchstens 20 Fotos pro Stunde; die Meldung sagt, wann das nächste geht.
+
+**Gut zu wissen:** Ortsangaben und andere Zusatzdaten (Exif) entfernt der Server, bevor das Foto weitergeht. Auf deinem
+PC liegt es nur während der Erkennung in einem eigenen Ordner (`backsAIde-Arbeit\.ocr`), danach löscht der
+Rechner-Agent ihn; Claude Code legt dafür kein Sitzungsprotokoll an. Für die Erkennung lädt Claude Code deine eigenen
+Anweisungen (CLAUDE.md), Erinnerungen und Hooks nicht; es gelten nur die Anmeldung und die Einstellungen deines
+Claude-Kontos. Schaltest du die Funktion aus, während eine
+Erkennung läuft, bricht sie ab. Fotografiere nur eigene Unterlagen
+oder solche, die du weitergeben darfst. Mit einem Claude-Abo nur für dich persönlich. Auf einem Probe-Server ist die
+Funktion für Testpersonen gesperrt. Ausschalten: derselbe Schalter auf **Aus**.
+
 ## 5c. Programm-Update (seit 2.7.0)
 
 Unter Menü, Einstellungen, Reiter „Update“ kannst du auf "Nach Update suchen" drücken. Der Server fragt dann bei GitHub (Repository backsAIde/backsAIde) nach einer neueren Version. Gefunden: "Jetzt installieren" (mit Bestätigung). Der Server prüft die Signatur, tauscht das Programm und startet neu. Läuft das neue Programm nicht, geht der Dienst nach drei Versuchen von selbst auf die alte Version zurück. Ohne Knopfdruck fragt der Server nie nach. Abschalten: Umgebungsvariable BSA_UPDATE_CHECK=off.
@@ -808,7 +884,7 @@ Unter Menü, Einstellungen, Reiter „Update“ kannst du auf "Nach Update suche
 
 **Abmeldung im Browser nach 10 Minuten:** Wer im Browser 10 Minuten nichts tippt, klickt oder scrollt, wird abgemeldet und sieht „Du wurdest nach 10 Minuten ohne Eingabe abgemeldet“. Der Server prüft das selbst; automatische Hintergrund-Abrufe (Live-Aktualisierung) verlängern die Sitzung nicht. Die Android-App und Claude sind davon nicht betroffen.
 
-**Vernetzung (Graph):** Menü, Vernetzung zeigt alle Notizen als Punkte und ihre `[[Links]]` als Linien, farbig nach Ordner, wie die Graph-Ansicht von Obsidian. Titel sind ausgeblendet, bis du „Titel zeigen“ einschaltest; ein angetippter Punkt zeigt immer seinen Namen und „Öffnen“. „Nur Nachbarn“ zeigt den lokalen Graph einer Notiz. Ziehen verschiebt, Mausrad oder zwei Finger zoomen.
+**Vernetzung (Graph):** Menü, Vernetzung zeigt alle Notizen als Punkte und ihre `[[Links]]` als Linien, farbig nach Ordner, wie die Graph-Ansicht von Obsidian. Titel sind ab Werk ausgeblendet, bis du „Titel anzeigen“ einschaltest (seit 9.1); zeigst du mit der Maus auf einen Punkt, steht nur sein Titel da, und ein angetippter Punkt zeigt immer seinen Namen und „Öffnen“. „Nur Nachbarn“ zeigt den lokalen Graph einer Notiz. Ziehen verschiebt, Mausrad oder zwei Finger zoomen.
 
 Server-ID und Geräteliste liegen in zwei verschlüsselten Kopien (`license.bin` und `meta/license.copy`, Name aus früheren Versionen) mit Speicherzähler. Fehlt eine Kopie oder wird sie zurückgesetzt, gilt die mit dem höheren Zähler, benutzte Notfallcodes bleiben benutzt. Fehlen beide, bekommt der Server eine neue Server-ID.
 

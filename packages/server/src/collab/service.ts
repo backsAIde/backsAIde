@@ -145,7 +145,8 @@ class OneShot implements RoomConn, Watched {
   }
 
   active(): void {
-    // A device key, never a browser session: nothing to keep alive.
+    // A device key, never a browser session: nothing to keep alive. 9.1.0: a tester's edit counts as activity.
+    this.hub.service.probe.touch(this.principal.userId);
   }
 
   hidden(): boolean {
@@ -212,6 +213,8 @@ class Conn implements RoomConn, Watched {
   }
 
   active(): void {
+    // 9.1.0: edits over the live connection count as activity of a tester (review 9.1, B).
+    this.hub.service.probe.touch(this.principal.userId);
     if (!this.sid) return;
     const now = Date.now();
     if (now - this.touched < 10_000) return;

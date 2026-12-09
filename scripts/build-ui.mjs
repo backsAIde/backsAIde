@@ -118,6 +118,11 @@ const assets = {
   // 7.2: the logo (round 11, dark version on its own tile) from packages/ui/assets/brand (scripts/make-brand-assets.mjs).
   '/logo.svg': { type: 'image/svg+xml', data: await readFile(`${BRAND}/logo.svg`) },
   '/icon.svg': { type: 'image/svg+xml', data: await readFile(`${BRAND}/icon.svg`) },
+  // 9.1.0: the word mark of the website (logo, letters, gradient "AI" with its underline), letters light or dark per theme.
+  '/logo-wort.svg': { type: 'image/svg+xml', data: await readFile(`${BRAND}/logo-wort.svg`) },
+  '/logo-wort-hell.svg': { type: 'image/svg+xml', data: await readFile(`${BRAND}/logo-wort-hell.svg`) },
+  // 9.1.0 (owner's wish 08.12.): the head of the word mark alone, with its fine lines, for the sign-in and welcome pages.
+  '/logo-kopf.svg': { type: 'image/svg+xml', data: await readFile(`${BRAND}/logo-kopf.svg`) },
   '/icon-32.png': { type: 'image/png', data: await readFile(`${BRAND}/icon-32.png`) },
   '/apple-touch-icon.png': { type: 'image/png', data: await readFile(`${BRAND}/icon-180.png`) },
   '/icon-192.png': { type: 'image/png', data: await readFile(`${BRAND}/icon-192.png`) },

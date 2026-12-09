@@ -21,7 +21,9 @@ import { openPipe, openPty, type Pty } from './pty.js';
 import { launcherPipe, launcherPty } from './launcher.js';
 import { ChatStream } from './chat.js';
 import { CockpitSync } from './vorgaenge-sync.js';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_FILES, MAX_IMAGE_TOTAL, imageKind, imageName, putImage } from './files.js';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_FILES, MAX_IMAGE_TOTAL, attachKind, imageKind, imageName, putImage } from './files.js';
+import { OCR_NOTICE_VERSION, TextRecognition, type OcrProposal } from './texterkennung.js';
+import { stripImageMeta } from './bildmeta.js';
 import { RechnerHub, RemotePty, type HubOptions, type MachineInfo } from './rechner-hub.js';
 import type { FingerProof } from '../../finger.js';
 
@@ -178,6 +180,8 @@ export class TerminalService {
   readonly rechner: RechnerHub;
   /** 7.2: Claude terminals feed the person's Vorgänge (see vorgaenge-sync.ts); 7.3 also from the person's computer. */
   readonly vorgangSync: CockpitSync;
+  /** 9.1.0: text recognition from a photo through Claude Code on the person's computer (texterkennung.ts). */
+  readonly texterkennung: TextRecognition;
 
   constructor(
     private readonly service: Service,
@@ -200,6 +204,12 @@ export class TerminalService {
     this.vorgangSync = new CockpitSync(() => this.service.vorgaenge, () => this.mode(), undefined, undefined, (userId) => this.service.users.user(userId)?.vorgaengeSync !== false, {
       list: (userId) => this.rechner.logList(userId),
       get: (userId, uuid) => this.rechner.logGet(userId, uuid),
+    });
+    this.texterkennung = new TextRecognition({
+      // Security review 9.1 (L3): no notes key is made or sent for a recognition job.
+      open: (userId, id) => this.rechner.open(userId, id, 80, 24, () => Promise.reject(new ExtError('unavailable', 'notes_setup_failed')), null, null, null, [], { chat: true, ocr: true }),
+      putFile: (userId, id, name, bytes) => this.rechner.putFile(userId, id, imageName(name, name.slice(name.lastIndexOf('.') + 1)), bytes),
+      audit: (user, what, detail) => void this.store.audit({ user, ext: '', vault: '', what, detail }).catch(() => undefined),
     });
     this.timer = setInterval(() => this.sweep(), opts.sweepMs);
     this.timer.unref();
@@ -583,6 +593,57 @@ export class TerminalService {
   }
 
   /**
+   * 9.1.0: may the person use the text recognition now? Switched on by them (with the current notice), the cockpit runs
+   * for them in this vault or in their personal vault, and Claude starts on their computer (not on the server). Throws
+   * HttpError: 403 `ocr_off`, `cockpit_off`, `mcp_key`; 409 `rechner_offline` with `claudeStarts`.
+   */
+  ocrReady(principal: Principal, vaultId: string): void {
+    if (principal.claude) throw new HttpError(403, 'mcp_key');
+    if (this.service.users.user(principal.userId)?.texterkennung?.version !== OCR_NOTICE_VERSION) throw new HttpError(403, 'ocr_off');
+    const ext = (this.opts.rechnerExtensions ?? RECHNER_EXTENSIONS)[0] ?? '';
+    const cockpitIn = (v: string): boolean => {
+      try {
+        this.claudeRights(principal, v, ext);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let personal: string | null = null;
+    try {
+      personal = this.service.personalVault(principal.userId);
+    } catch {
+      personal = null;
+    }
+    if (!cockpitIn(vaultId) && (personal === null || !cockpitIn(personal))) throw new HttpError(403, 'cockpit_off');
+    const place = this.claudePlace(principal.userId, ext);
+    if (place !== 'pc') throw new HttpError(409, 'rechner_offline', { claudeStarts: place });
+  }
+
+  /**
+   * 9.1.0: recognises the text in a picture of the person (see texterkennung.ts). Only png, jpg, gif or webp by content;
+   * the JSON body (base64) allows about 4.5 MiB of picture. Its metadata (Exif with the place, XMP, comments) is removed
+   * before it goes anywhere (security review 9.1, L4). The answer is a proposal (`job`) the person confirms or throws away.
+   */
+  async recognize(principal: Principal, vaultId: string, bytes: Buffer): Promise<OcrProposal & { job: string; machine: string }> {
+    this.ocrReady(principal, vaultId);
+    if (bytes.length > MAX_IMAGE_BYTES) throw new HttpError(413, 'too_large');
+    const kind = imageKind(bytes);
+    const clean = kind ? stripImageMeta(bytes, kind) : null;
+    if (!kind || !clean) throw new HttpError(415, 'not_an_image');
+    try {
+      return await this.texterkennung.run(principal.userId, clean, kind);
+    } catch (e) {
+      if (!(e instanceof ExtError)) throw e;
+      const code = e.message;
+      if (code === 'ocr_rate') throw new HttpError(429, 'ocr_rate', { waitMs: this.texterkennung.rate.wait(principal.userId, Date.now()) });
+      if (code.startsWith('claude_error')) throw new HttpError(502, 'claude_error', code.length > 13 ? { detail: code.slice(13) } : {});
+      const status: Record<string, number> = { ocr_busy: 429, rechner_offline: 409, rechner_update: 409, rechner_full: 429, rechner_timeout: 504, ocr_timeout: 504, claude_missing: 503, pty_missing: 503, notes_setup_failed: 503, rechner_refused: 503, file_put_failed: 503, quota: 507, ocr_failed: 502, ocr_cancelled: 409, bad_request: 400 };
+      throw new HttpError(status[code] ?? 503, code in status ? code : 'rechner_refused');
+    }
+  }
+
+  /**
    * 7.6.0: the person's project folders where Claude Code runs for them now: on their computer (Rechner-Agent) or in
    * their work folder on the server. Same rights as opening a session.
    */
@@ -747,11 +808,13 @@ export class TerminalService {
   async putFile(p: Principal, sid: string | null, vaultId: string, extId: string, id: string, bytes: Buffer, name: string | null): Promise<{ path: string }> {
     const s = this.fileSession(p, sid, vaultId, extId, id);
     if (bytes.length > MAX_IMAGE_BYTES) throw new HttpError(413, 'too_large');
-    const kind = imageKind(bytes);
-    if (!kind) {
-      this.log(s, 'terminal.file', 'refused: not an image');
+    // 9.1.0: pictures and documents, each by its content (attachKind); anything else is refused.
+    const found = attachKind(bytes, name);
+    if (!found) {
+      this.log(s, 'terminal.file', 'refused: kind not allowed');
       throw new HttpError(415, 'not_an_image');
     }
+    const kind = found.ext;
     const onPc = s.pty?.backend === 'rechner';
     const mode = this.mode();
     if (!onPc && mode.kind === 'off') throw new HttpError(503, `terminal_${mode.reason}`);
@@ -762,7 +825,7 @@ export class TerminalService {
     } catch (e) {
       if (e instanceof ExtError && e.message === 'quota') {
         this.log(s, 'terminal.file', 'refused: folder full');
-        throw new HttpError(507, 'quota', { message: `Der Ordner ~/arbeit/bilder ist voll (höchstens ${MAX_IMAGE_FILES} Bilder und ${MAX_IMAGE_TOTAL / 1024 / 1024} MiB). Bitte dort alte Bilder löschen, dann geht es wieder.` });
+        throw new HttpError(507, 'quota', { message: `Der Ordner ~/arbeit/${found.folder} ist voll (höchstens ${MAX_IMAGE_FILES} Dateien und ${MAX_IMAGE_TOTAL / 1024 / 1024} MiB). Bitte dort alte Dateien löschen, dann geht es wieder.` });
       }
       this.log(s, 'terminal.file', 'refused: could not write');
       throw new HttpError(503, 'file_put_failed');
@@ -972,6 +1035,7 @@ export class TerminalService {
 
   /** Review 7.2 (finding 4): the person is deleted: all their sessions end and the cockpit's last pull is waited for. */
   async endUser(userId: string): Promise<void> {
+    this.texterkennung.dropUser(userId);
     for (const s of [...this.sessions.values()]) if (s.userId === userId) this.end(s, 'person deleted', 4403);
     this.rechner.dropUser(userId);
     await this.vorgangSync.drop(userId);

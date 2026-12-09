@@ -46,6 +46,7 @@ import layoutSvg from 'lucide-static/dist/esm/icons/panels-top-left.mjs';
 import homeSvg from 'lucide-static/dist/esm/icons/house.mjs';
 import shuffleSvg from 'lucide-static/dist/esm/icons/shuffle.mjs';
 import penSvg from 'lucide-static/dist/esm/icons/pencil-line.mjs';
+import cameraSvg from 'lucide-static/dist/esm/icons/camera.mjs';
 import volumeSvg from 'lucide-static/dist/esm/icons/volume-2.mjs';
 import gridSvg from 'lucide-static/dist/esm/icons/layout-grid.mjs';
 import calendarDaySvg from 'lucide-static/dist/esm/icons/calendar-days.mjs';
@@ -107,6 +108,7 @@ const SVG = {
   home: homeSvg,
   shuffle: shuffleSvg,
   pen: penSvg,
+  camera: cameraSvg,
   volume: volumeSvg,
   grid: gridSvg,
   'calendar-day': calendarDaySvg,

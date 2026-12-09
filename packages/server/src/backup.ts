@@ -76,6 +76,12 @@ export interface BackupConfig {
 const whole = (v: unknown, min: number, max: number, fallback: number): number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
 
+/** 9.1.0: a probe server keeps at most 7 automatic backups (one a day), so deleted test accounts leave them within a week. */
+let keepCap = KEEP_MAX;
+export function capBackupKeep(n: number): void {
+  keepCap = Math.max(KEEP_MIN, Math.min(KEEP_MAX, Math.floor(n)));
+}
+
 export async function readConfig(dataDir: string): Promise<BackupConfig> {
   let v: Record<string, unknown> = {};
   try {
@@ -84,7 +90,7 @@ export async function readConfig(dataDir: string): Promise<BackupConfig> {
   } catch {
     // No choice made yet: the defaults.
   }
-  return { keep: whole(v.keep, KEEP_MIN, KEEP_MAX, BACKUP_KEEP), offerDays: whole(v.offerDays, 0, OFFER_MAX, OFFER_DAYS) };
+  return { keep: Math.min(keepCap, whole(v.keep, KEEP_MIN, KEEP_MAX, BACKUP_KEEP)), offerDays: whole(v.offerDays, 0, OFFER_MAX, OFFER_DAYS) };
 }
 
 /** Saves the choice; anything out of range is refused, not bent. */

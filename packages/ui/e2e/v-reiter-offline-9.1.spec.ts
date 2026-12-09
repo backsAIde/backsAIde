@@ -156,12 +156,15 @@ for (const size of [
       await page.getByRole('dialog').locator('input').first().fill(neu);
       await page.keyboard.press('Enter');
       await page.waitForTimeout(3_000);
-      const afterNew = { banner: await page.locator('.banner.say').allTextContents(), title: await page.locator('.group.on .inline-title').textContent().catch(() => null) };
+      const afterNew = { banner: await page.locator('.banner').allTextContents(), title: await page.locator('.group.on .inline-title').textContent().catch(() => null) };
       await ctx.setOffline(false);
       console.log(JSON.stringify({ says, afterNew }));
-      // In the browser (no offline copy, unlike the app) a new note cannot be made offline: it says so and nothing sticks.
-      expect(afterNew.banner.join(' ')).toContain('Die Notiz konnte nicht angelegt werden.');
-      expect((await serverNote(page, s.personalId, `${neu}.md`)).status).toBe(404);
+      // 9.1.0: in the browser a new note made offline waits in the page (with a warning) and goes once the connection is back.
+      expect(afterNew.title).toBe(neu);
+      expect(afterNew.banner.join(' ')).toContain('Noch nicht gespeichert');
+      expect(afterNew.banner.join(' ')).not.toContain('Die Notiz konnte nicht angelegt werden.');
+      await expect.poll(async () => (await serverNote(page, s.personalId, `${neu}.md`)).status, { timeout: 30_000 }).toBe(200);
+      await expect(page.locator('.banner[data-hint="unsent"]')).toHaveCount(0, { timeout: 15_000 });
       await check('after offline new note');
       expect(problems).toEqual([]);
       expect(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/.test(e))).toEqual([]);

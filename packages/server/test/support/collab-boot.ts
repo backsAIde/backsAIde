@@ -16,7 +16,7 @@ import WebSocket from 'ws';
 import { createHttpServer } from '../../src/http.js';
 import { mcpHandler } from '../../src/mcp.js';
 import { hotp, unbase32 } from '../../src/mfa.js';
-import { Service } from '../../src/service.js';
+import { Service, type ServiceOptions } from '../../src/service.js';
 import type { CollabOptions } from '../../src/collab/service.js';
 
 
@@ -33,10 +33,10 @@ export interface Reply {
 
 export const FAST: Partial<CollabOptions> = { batchMs: 20, flushMs: 40, flushMaxMs: 200, sweepMs: 50, closeGraceMs: 100, versionPauseMs: 300 };
 
-export async function boot(collab: Partial<CollabOptions> = FAST) {
+export async function boot(collab: Partial<CollabOptions> = FAST, extra?: (clock: { t: number }) => Partial<ServiceOptions>) {
   const dir = await mkdtemp(join(tmpdir(), 'bsa-collab-'));
   const clock = { t: 1_800_000_000_000 };
-  const service = new Service({ dataDir: dir, mfaNow: () => clock.t, collab });
+  const service = new Service({ dataDir: dir, mfaNow: () => clock.t, collab, ...(extra ? extra(clock) : {}) });
   const first = await service.initialize('Laptop');
   const srv = createHttpServer(service, mcpHandler(service));
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));

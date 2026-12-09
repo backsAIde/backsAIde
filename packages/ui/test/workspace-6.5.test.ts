@@ -65,6 +65,11 @@ test('layout to the server and back: notes as `note`, views and PDF kept, unknow
   assert.deepEqual(back.groups[1]?.tabs.map((x) => [x.kind ?? 'note', x.path, x.pinned ?? false]), [['note', 'A.md', false], ['pdf', 'f'.repeat(64), false], ['local-graph', '', true]]);
   assert.equal(back.left.width, 300);
   assert.equal(back.graph.repel, 12);
+  // 9.1: titles on the graph are off by default and come back only when the person switched them on.
+  assert.equal(DEFAULT_GRAPH.titles, false);
+  assert.equal(back.graph.titles, false);
+  assert.equal(readLayout({ ...json, graph: { titles: true } })?.graph.titles, true);
+  assert.equal(readLayout({ ...json, graph: { titles: 'yes' } })?.graph.titles, false);
   // Broken input: wrong kinds, bad hashes, huge numbers and odd colours are dropped or clamped.
   const bad = readLayout({ groups: [{ tabs: [{ kind: 'script', note: 'x' }, { kind: 'pdf', file: 'nohash' }, { kind: 'note' }, { kind: 'note', note: 'A.md' }], active: 99 }], left: { width: 99999, tab: 'evil' }, graph: { groups: [{ query: 'x', color: 'red;}' }], repel: 1e9 } });
   assert.deepEqual(bad?.groups[0]?.tabs, [{ path: 'A.md' }]);

@@ -56,6 +56,8 @@
         <service android:name=".SyncService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- 9.0.0: checks whether the server is locked after a restart (ServerWatch). -->
         <service android:name=".ServerWatch" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- 9.1.0 (Text aus Foto): the one photo file of the camera app, granted per photo only (CameraFile). -->
+        <provider android:name=".CameraFile" android:authorities="${applicationId}.camera" android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

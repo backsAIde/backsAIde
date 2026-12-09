@@ -21,6 +21,17 @@ ensure_proxy_secret() {
 proxy_guide() {
   local SERVICE="$1" DOMAIN="$2" INTERNAL_PORT="$3" SECRET="${4:-}" NG_INCLUDE="${5:-/etc/backsaide/nginx-proxy-secret.conf}"
   local NG_SECRET="" AP_SECRET="" CA_SECRET="" TR_SECRET="" OT_SECRET=""
+  # 9.1.0 (customer path test behind nginx): Let's Encrypt gives no certificate for a bare IP address; say so instead of certbot.
+  local NG_CERT="sudo apt install certbot python3-certbot-nginx     (falls noch nicht da)
+sudo certbot --nginx -d ${DOMAIN} --redirect"
+  local AP_CERT="sudo apt install certbot python3-certbot-apache    (falls noch nicht da)
+sudo certbot --apache -d ${DOMAIN} --redirect"
+  if [[ "$DOMAIN" =~ ^[0-9.]+$ || "$DOMAIN" == *:* ]]; then
+    NG_CERT="Hinweis: ${DOMAIN} ist eine reine IP-Adresse. Damit klappt der übliche certbot-Befehl nicht, und für Heimnetz-Adressen gibt es kein öffentliches Zertifikat.
+Für Claude und das Handy eine Domain nehmen (z. B. kostenlose DynDNS) und den Installer damit neu starten,
+oder ein eigenes Zertifikat im Block eintragen (dann warnt der Browser, und Claude kann sich nicht verbinden)."
+    AP_CERT="$NG_CERT"
+  fi
   if [ -n "$SECRET" ]; then
     if [ "$NG_INCLUDE" = - ]; then
       NG_SECRET="
@@ -73,8 +84,7 @@ server {
 --- Dann: ---
 sudo ln -s /etc/nginx/sites-available/backsaide-${DOMAIN}.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo apt install certbot python3-certbot-nginx     (falls noch nicht da)
-sudo certbot --nginx -d ${DOMAIN} --redirect
+${NG_CERT}
 EOF
       ;;
     apache)
@@ -93,8 +103,7 @@ EOF
 sudo a2enmod proxy proxy_http proxy_wstunnel headers
 sudo a2ensite backsaide-${DOMAIN}
 sudo apache2ctl configtest && sudo systemctl reload apache2
-sudo apt install certbot python3-certbot-apache    (falls noch nicht da)
-sudo certbot --apache -d ${DOMAIN} --redirect
+${AP_CERT}
 EOF
       ;;
     caddy)

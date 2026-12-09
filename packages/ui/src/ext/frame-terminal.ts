@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import './frame-terminal.css';
-import { attachTouchScroll, createTouchInput, isTouchDevice, pageKeys } from './touch-input.js';
+import { ATTACHED_PATH, attachTouchScroll, createTouchInput, findPromptBox, isTouchDevice, pageKeys, promptLine, setTouchBusy, touchAttached } from './touch-input.js';
 
 /**
  * The terminal widget of the frame runtime (review 6.9c, R69C-4), bundled as `ext/_runtime/terminal.js` (+ `.css`) and
@@ -34,7 +34,7 @@ function watchTop(el: HTMLElement): void {
 }
 
 (window as unknown as { __bsaTerminal: unknown }).__bsaTerminal = Object.freeze({
-  open(el: HTMLElement, onInput: (d: string) => void, onResize: (cols: number, rows: number) => void, onLink: (url: string) => void, onScreen: (text: string) => void = () => undefined) {
+  open(el: HTMLElement, onInput: (d: string) => void, onResize: (cols: number, rows: number) => void, onLink: (url: string) => void, onScreen: (text: string) => void = () => undefined, onFiles?: (files: FileList) => void) {
     // 7.1: links the program marks (OSC 8, e.g. Claude Code's sign-in link) go to the page; the sandboxed frame may not
     // open windows itself, and xterm's own handler would ask with confirm(), which the sandbox blocks.
     const term = new Terminal({ cursorBlink: true, fontSize: 13, convertEol: false, theme: { background: '#121113' }, linkHandler: { activate: (_e, uri) => onLink(uri) } });
@@ -48,13 +48,15 @@ function watchTop(el: HTMLElement): void {
       host = document.createElement('div');
       host.className = 'bsa-term-screen';
       el.classList.add('bsa-touch');
-      el.append(host, createTouchInput(document, onInput, () => term.modes.bracketedPasteMode));
+      el.append(host, createTouchInput(document, onInput, () => term.modes.bracketedPasteMode, onFiles));
       // No keyboard input into xterm at all (it also makes its text area read-only), so nothing can arrive twice.
       term.options.disableStdin = true;
       // 9.0.0 (phone test 08.12.): a tap on the screen goes to the input line, so the keyboard comes where people tap
       // (a drag that scrolls fires no click).
       const field = el.querySelector<HTMLInputElement>('.bsa-touch-field');
       host.addEventListener('click', () => field?.focus());
+      // 9.1.0: the box the input line covers sits at the bottom of the output; typing starts there.
+      field?.addEventListener('focus', () => term.scrollToBottom());
       watchTop(el);
     }
     term.open(host);
@@ -112,6 +114,53 @@ function watchTop(el: HTMLElement): void {
       return true;
     });
     fit.fit();
+    // 9.1.0 (phone test 08.12.): on a phone the input line covers Claude Code's own empty input box, so there is one
+    // place to type. It is checked a moment after the screen changes; a menu or text in the box uncovers it at once.
+    let coverTimer: ReturnType<typeof setTimeout> | null = null;
+    const bar = touch ? el.querySelector<HTMLElement>('.bsa-touch-bar') : null;
+    const placeCover = (): void => {
+      if (!bar) return;
+      const b = term.buffer.active;
+      const rows = [];
+      for (let y = b.baseY; y < b.baseY + term.rows; y++) {
+        const line = b.getLine(y);
+        rows.push({ text: line?.translateToString(false) ?? '', typed: (x: number) => { const c = line?.getCell(x); return !!c && c.getChars().trim() !== '' && !c.isDim(); } });
+      }
+      // Security review 9.1.0 (L5, L6): only the lines at the bottom count, and only Claude Code's own screen (its input
+      // box between two rules): "busy" from its status line, "attached" from the path in its input line, never from output.
+      const tail = rows.slice(-12);
+      const claude = tail.some((r) => /^─{10,}$/.test(r.text.trim()));
+      setTouchBusy(bar, claude && tail.some((r) => /esc to interrupt/i.test(r.text)));
+      if (ATTACHED_PATH.test(promptLine(rows, term.cols) ?? '')) touchAttached(bar);
+      const box = findPromptBox(rows, term.cols);
+      if (!box) {
+        el.classList.remove('bsa-cover');
+        bar.style.removeProperty('top');
+        bar.style.removeProperty('min-height');
+        return;
+      }
+      el.classList.add('bsa-cover');
+      const screenEl = host.querySelector<HTMLElement>('.xterm-screen');
+      const rowH = (screenEl?.clientHeight || host.clientHeight) / Math.max(1, term.rows);
+      // Where the box is on the screen now (the history may be scrolled up; then the line sits at the bottom).
+      const shown = b.baseY + box.top - b.viewportY;
+      const height = (box.bottom - box.top + 1) * rowH;
+      const top = shown >= 0 && shown + 3 <= term.rows ? host.offsetTop + shown * rowH : host.offsetTop + host.clientHeight - height;
+      bar.style.top = `${Math.round(top)}px`;
+      bar.style.minHeight = `${Math.round(height)}px`;
+    };
+    const checkCover = (): void => {
+      if (!bar || coverTimer) return;
+      coverTimer = setTimeout(() => {
+        coverTimer = null;
+        placeCover();
+      }, 150);
+    };
+    if (bar) {
+      term.onRender(checkCover);
+      term.onScroll(checkCover);
+      term.onResize(checkCover);
+    }
     term.onData(onInput);
     term.onResize(({ cols, rows }) => onResize(cols, rows));
     new ResizeObserver(() => fit.fit()).observe(host);

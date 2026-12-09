@@ -34,7 +34,7 @@ export const LOG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
  */
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
 export function projectNameOk(name: unknown): name is string {
-  return typeof name === 'string' && PROJECT_NAME.test(name) && !name.includes('..') && !name.endsWith('.') && name.toLowerCase() !== 'bilder' && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
+  return typeof name === 'string' && PROJECT_NAME.test(name) && !name.includes('..') && !name.endsWith('.') && !['bilder', 'dateien'].includes(name.toLowerCase()) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
 }
 
 /**
@@ -84,8 +84,30 @@ export function agentKnowsChat(version: string): boolean {
   return versionAtLeast(version, [8, 4, 0]);
 }
 
+/**
+ * 9.1.0: agents from this version on know the text recognition job (`open.ocr`): a chat session with only the Read tool
+ * and no MCP server. An older agent would drop the flag and start a normal chat, so it is asked to update instead.
+ */
+export function agentKnowsOcr(version: string): boolean {
+  return versionAtLeast(version, [9, 1, 0]);
+}
+
+/**
+ * 9.1.0: the arguments of a text recognition job: Claude Code may only read, and no MCP server is passed
+ * (`--strict-mcp-config` without `--mcp-config`). It runs in a folder of its own that holds only the photo (Claude Code
+ * reads inside its folder without asking, so nothing else may lie there), and it writes no session log (security review
+ * 9.1, M1: the recognised text must not stay on the computer or come back as a Vorgang). The agent also swaps the chat
+ * arguments' `--setting-sources user` for `local`: the person's own CLAUDE.md, memory and hooks are not loaded (tried with
+ * the real CLI 09.12.2026: with `user` the answer carried the person's own instructions). Set by the Rechner-Agent,
+ * never by a page.
+ */
+export const OCR_TOOLS: readonly string[] = Object.freeze(['--tools', 'Read', '--no-session-persistence']);
+
 /** 8.4.0: the flag settings of a chat session: only an environment variable for the person's hooks. */
 export const CHAT_SETTINGS = JSON.stringify({ env: { BACKSAIDE_COCKPIT: 'chat' } });
+
+/** 9.1.0 (security re-check): a recognition job runs no hooks at all, whatever settings file lies around it. */
+export const OCR_SETTINGS = JSON.stringify({ env: { BACKSAIDE_COCKPIT: 'chat' }, disableAllHooks: true });
 
 /**
  * 8.4.0: the fixed arguments of a chat session (Claude Code in print mode with stream-json both ways). Questions about
@@ -247,7 +269,7 @@ export function chatInput(text: string, open: (requestId: string) => { input: un
 
 /** Server → agent. */
 export type ToAgent =
-  | { t: 'open'; id: string; cols: number; rows: number; token: string; agent: string | null; project: string | null; remote?: string | null; mcp?: McpServerEntry[]; chat?: true; resume?: string }
+  | { t: 'open'; id: string; cols: number; rows: number; token: string; agent: string | null; project: string | null; remote?: string | null; mcp?: McpServerEntry[]; chat?: true; resume?: string; /** 9.1.0: a text recognition job (chat, only the Read tool, no MCP). */ ocr?: true }
   | { t: 'in'; id: string; d: string }
   | { t: 'resize'; id: string; c: number; r: number }
   | { t: 'kill'; id: string }
@@ -338,7 +360,9 @@ export function parseToAgent(text: string): ToAgent | null {
   const req = str(m.req, 16) && REQ_ID.test(m.req) ? m.req : null;
   switch (m.t) {
     case 'open':
-      if (!id || !int(m.cols, 1, 1000) || !int(m.rows, 1, 1000) || !str(m.token, 200) || !/^[A-Za-z0-9_.-]{20,200}$/.test(m.token)) return null;
+      // 9.1.0 (security review, L3): a text recognition job gets no notes key at all (empty token).
+      const noKey = m.ocr === true && m.token === '';
+      if (!id || !int(m.cols, 1, 1000) || !int(m.rows, 1, 1000) || !str(m.token, 200) || (!noKey && !/^[A-Za-z0-9_.-]{20,200}$/.test(m.token))) return null;
       if (m.agent !== null && !(str(m.agent, 80) && AGENT_NAME.test(m.agent))) return null;
       // 7.6.0: no project (missing or null) is the work folder itself; a bad name drops the whole frame.
       if (m.project !== undefined && m.project !== null && !projectNameOk(m.project)) return null;
@@ -347,8 +371,10 @@ export function parseToAgent(text: string): ToAgent | null {
       // 8.4.0: a chat session, and the Claude session it resumes; anything odd drops the whole frame.
       if (m.chat !== undefined && typeof m.chat !== 'boolean') return null;
       if (m.resume !== undefined && m.resume !== null && (m.chat !== true || !resumeIdOk(m.resume))) return null;
+      // 9.1.0: a text recognition job is a fresh chat in the work folder, without agent, project, Remote Control or resume.
+      if (m.ocr !== undefined && (m.ocr !== true || m.chat !== true || m.agent !== null || (m.project !== undefined && m.project !== null) || (m.remote !== undefined && m.remote !== null) || (m.resume !== undefined && m.resume !== null))) return null;
       // 8.0.0: further MCP servers of the person (web addresses only; checked again, bad entries dropped).
-      return { t: 'open', id, cols: Math.min(400, Math.max(20, m.cols)), rows: Math.min(200, Math.max(5, m.rows)), token: m.token, agent: m.agent, project: projectNameOk(m.project) ? m.project : null, remote: remoteNameOk(m.remote) ? m.remote : null, mcp: cleanMcpServers(m.mcp), ...(m.chat === true ? { chat: true as const } : {}), ...(resumeIdOk(m.resume) ? { resume: m.resume } : {}) };
+      return { t: 'open', id, cols: Math.min(400, Math.max(20, m.cols)), rows: Math.min(200, Math.max(5, m.rows)), token: m.token, agent: m.agent, project: projectNameOk(m.project) ? m.project : null, remote: remoteNameOk(m.remote) ? m.remote : null, mcp: cleanMcpServers(m.mcp), ...(m.chat === true ? { chat: true as const } : {}), ...(resumeIdOk(m.resume) ? { resume: m.resume } : {}), ...(m.ocr === true ? { ocr: true as const } : {}) };
     case 'in':
       return id && str(m.d, MAX_TERM_INPUT) ? { t: 'in', id, d: m.d } : null;
     case 'resize':

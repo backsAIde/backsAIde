@@ -54,6 +54,11 @@ export const mcpHandler = (service: Service): Handler => async (req, res, sessio
     res.writeHead(405).end();
     return true;
   }
+  // 9.1.0: no Claude connection for testers of a probe server.
+  if (service.probe.isTester(session.userId)) {
+    json(res, 403, { error: 'probe_locked' });
+    return true;
+  }
   // 8.0.0: Claude inside the Agenten-Cockpit needs the cockpit module; every other Claude connection the Claude module.
   if (!claudeKeyOn(service, session.tokenId, session.userId)) {
     json(res, 404, { error: 'module_off' });

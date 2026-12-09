@@ -20,6 +20,15 @@ export const OTHER_SERVER_EVENT = 'bsa-other-server';
 export const SERVER_OFF_EVENT = 'bsa-server-off';
 export const SERVER_BACK_EVENT = 'bsa-server-back';
 
+/**
+ * 9.1.0: a tester of a probe server used a feature that exists only on one's own server (403 probe_locked). The page
+ * shows its notice (App.tsx) with a link to the installation guide.
+ */
+export const PROBE_LOCKED_EVENT = 'bsa-probe-locked';
+function probeLocked(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PROBE_LOCKED_EVENT));
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -82,7 +91,10 @@ export async function api<T = Record<string, unknown>>(method: string, path: str
     if (r.status === 599 && data.off === true) window.dispatchEvent(new Event(SERVER_OFF_EVENT));
     const ok = r.status >= 200 && r.status < 300;
     if (ok) window.dispatchEvent(new Event(SERVER_BACK_EVENT));
-    else throw new ApiError(r.status, typeof data.error === 'string' ? data.error : 'error', data);
+    else {
+      if (r.status === 403 && data.error === 'probe_locked') probeLocked();
+      throw new ApiError(r.status, typeof data.error === 'string' ? data.error : 'error', data);
+    }
     return data as T;
   }
   const res = await fetch(path, {
@@ -97,6 +109,7 @@ export async function api<T = Record<string, unknown>>(method: string, path: str
   } catch {
     /* empty body */
   }
+  if (res.status === 403 && data.error === 'probe_locked') probeLocked();
   if (res.status === 401 && data.error === 'session_idle') idleHandler?.();
   // Any other loss of the browser session while the work area is open (signed out elsewhere, key revoked): the page
   // starts anew, so nothing of the person stays in it (review 6.4c, F5).

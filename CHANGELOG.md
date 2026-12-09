@@ -8,6 +8,78 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.0] – 09.12.2026
+
+Probe-Server zum Ausprobieren per Einladung, Text aus Foto, Wünsche aus dem Handytest vom 08.12.2026. Baut auf dem
+veröffentlichten 9.0.0 auf; was 9.0.0 schon enthält (Tastatur nach der App-Sperre, offline geänderte Notizen in der
+App, lange Titel, Zurück-Taste unter Android, Android 15), steht hier nicht noch einmal. Details, Sicherheitsprüfung
+und Grenzen: `docs/versionen/9.1.0.md`, Rechtsprüfung: `docs/RECHTSPRUEFUNG-9.1.0.md`.
+
+### Neu
+- **Probe-Server** (Start mit `BSA_PROBE=1`, ab Werk aus): Zugang nur über einen persönlichen Einladungslink des
+  Besitzers (einmal gültig, 48 Stunden, gespeichert nur als SHA-256-Prüfwert). Beim Einlösen Name, Regeln und
+  18+-Bestätigung; danach Koppelcode mit QR-Code für die App und ein Anmeldelink für den Browser.
+- **Zurücksetzen bei Untätigkeit:** Nach 10 Minuten ohne Bedienung warnt die Oberfläche, nach 12 Minuten setzt der
+  Server den persönlichen Tresor der Testperson auf einen Beispielinhalt zurück. Der Zugang endet nach 1 bis 30 Tagen
+  (Standard 14), dann löscht der Server das Konto. Besitzer und von Admins angelegte Konten sind nie betroffen.
+- **Gesperrte Funktionen für Testpersonen:** E-Mail, Claude/MCP, Agenten-Cockpit, Erweiterungen (samt ihrer
+  Geheimnisse), Rechner-Agent, Sicherung, Import, Update, Teilen des eigenen Tresors und die Verwaltung sperrt der Server selbst (403 `probe_locked`); ansehen bleibt möglich,
+  die Oberfläche erklärt die Sperre mit Link zur Anleitung.
+- **Verwaltung „Einladungen“** für den Besitzer: erstellen, Link einmal anzeigen, Liste, zurückziehen.
+- Dateigrenzen auf dem Probe-Server: 5 MB je Datei, 2 GB insgesamt (änderbar mit `BSA_FILES_MAX_MB`).
+  Höchstens 7 automatische Sicherungen, damit gelöschte Testkonten nach einer Woche auch aus den Sicherungen sind.
+- Datenschutzhinweis um einen Absatz zum Probe-Server ergänzt.
+- **Text aus Foto** (läuft mit Claude Code, ab Werk aus): Foto aufnehmen (App: Kamera) oder Bild wählen; Claude Code
+  auf dem eigenen Rechner (Rechner-Agent ab 9.1.0) erkennt Hand- und Druckschrift. Vorschlag zum Bestätigen: neue
+  Notiz mit Vermerk „von Claude aus Foto erkannt“ und Foto als Anhang, Termine als `- [ ] … 📅 JJJJ-MM-TT`. Einschalten
+  nur mit bestätigtem Hinweis; der Server begrenzt auf 20 Fotos pro Stunde, Claude darf in dieser Sitzung nur das eine
+  Foto lesen (keine Befehle, keine MCP-Werkzeuge), in einem eigenen Ordner auf dem Rechner, der danach gelöscht wird,
+  ohne Sitzungsprotokoll. Die Erkennung lädt die eigene CLAUDE.md, Erinnerungen und Hooks der Person nicht
+  (`--setting-sources local`). Ortsangaben und andere Zusatzdaten (Exif) entfernt der Server vorher. Für Testpersonen
+  eines Probe-Servers gesperrt. Datenschutzhinweis (auch der des Servers, Textversion 2026-12-09) um einen Absatz
+  ergänzt (Entwurf).
+- **Eingabe im Agenten-Cockpit am Handy wie bei Claude:** „+“ hängt Bilder und Dateien an (Kärtchen mit Kreuz zum
+  Entfernen), der runde Knopf sendet und wird zum Stopp, solange Claude arbeitet. Das Feld liegt über dem leeren
+  Eingabefeld von Claude Code, so gibt es nur eine Stelle zum Tippen.
+- **Dateien für Claude:** PDF, Word, Excel, PowerPoint, OpenDocument und Text (je bis 10 MB), am Inhalt geprüft,
+  Ablage `~/arbeit/dateien`; ein Projekt darf nicht mehr „dateien“ heißen.
+- **Schriftzug und Abgleich:** Oben steht der Schriftzug der Webseite, groß und mittig. Grüne oder rote Linien über
+  Formatleiste und Statuszeile zeigen den Abgleich mit dem Server. Der Agent-Punkt ist grün mit verbundenem Rechner,
+  rot ohne.
+- **Logo:** Willkommens- und Anmeldeseite zeigen den feinen Kopf des Webseiten-Logos statt der App-Symbol-Kachel. Der
+  Sperrbildschirm der Android-App zeigt denselben Kopf über dem farbigen Schriftzug; die Entsperr-Abfrage heißt
+  „Notizen entsperren“.
+- **Vernetzung:** Schalter „Titel anzeigen“, ab Werk aus. Ohne ihn zeigt der Graph nur Punkte; der Punkt unter der
+  Maus oder ein angetippter Punkt zeigt seinen einen Titel. Die Wahl liegt auf dem Server.
+- **Hinweise einmal gesehen:** Ein Hinweis, der 3 Sekunden sichtbar war, kommt nicht wieder, bis sich sein Inhalt
+  ändert oder verschlechtert (serverseitig je Person, wie „Später“). Erinnerungen an Zwei-Faktor-Anmeldung und
+  Reserveschlüssel kommen nach 30 Tagen wieder. Verwaltung › Zustand zeigt weiter alle aktuellen Warnungen.
+- **Zurück-Taste im Browser** geht schrittweise zurück wie die Zurück-Taste der Android-App: erst Menü, Dialog oder
+  Seitenleiste schließen, dann zur vorigen Notiz, dann zur Notizenseite; erst danach verlässt sie backsAIde.
+- **Neue Notiz offline im Browser:** Ohne Verbindung angelegte Notizen warten nur im Arbeitsspeicher der Seite (nie im
+  Browser-Speicher). Ein Warnhinweis bittet, die Seite offen zu lassen, und der Browser fragt vor dem Schließen nach.
+  Mit der Verbindung gehen sie zum Server; ist der Name dort schon vergeben, entsteht eine Kopie.
+- **Android:** Bleibt der gekoppelte Rechner-Agent bei offenem Server eine Weile weg (zwei Prüfungen, etwa alle 15
+  Minuten, App im Hintergrund), meldet die App einmal leise „Rechner-Agent nicht verbunden“.
+- **Agenten-Cockpit:** Der eigene Menüknopf am Reiter entfällt; erneutes Tippen auf den aktiven Reiter öffnet seine
+  Aktionen. Gleiche Abstände zwischen den Befehlsgruppen.
+
+### Behoben
+- Knöpfe, die direkt aneinander standen, haben auf allen Seiten der Verwaltung und der Einstellungen Abstand zum
+  nächsten Knopf, zur Überschrift und zu Code.
+- Ein Klick auf das Logo führt auch auf breiten Bildschirmen aus der Vernetzung zurück zur Notiz.
+- „Notizen“ von einer anderen Seite aus verlässt die Vernetzung; ein offenes Agenten-Cockpit bleibt dabei vorn.
+- Linux- und Mac-Installer hinter einem eigenen Webserver: Bei einem selbst ausgestellten oder nicht passenden
+  Zertifikat sagt die Abschlussprüfung jetzt genau das (backsAIde läuft, Browser warnt, Claude kann sich so nicht
+  verbinden), statt endlos zu scheitern. Für eine reine IP-Adresse nennt die Anleitung keinen certbot-Befehl mehr,
+  sondern den Weg über eine Domain.
+
+### Bekannte Grenzen
+- Offline anlegen im Browser gilt nur für neue Notizen; bestehende Notizen lassen sich im Browser offline nicht
+  ändern. Wird die Seite vorher geschlossen, ist die offline angelegte Notiz weg.
+- Text aus Foto ist noch nicht auf echtem Handy und echtem Rechner mit echtem Claude geprüft. Das Zählwerk für 20
+  Fotos pro Stunde beginnt nach einem Server-Neustart neu.
+
 ## [9.0.0] – 08.12.2026
 
 Neue Gestaltung „Papier mit Lila“ nach den Gestaltungsprüfungen vom 06. und 07.12.2026 (Web und Android), dazu

@@ -26,6 +26,8 @@ export interface GraphSettings {
   orphans: boolean;
   groups: { query: string; color: string }[];
   arrows: boolean;
+  /** 9.1: note titles on the graph, off by default (privacy: titles show only when the person switches them on). */
+  titles: boolean;
   textFade: number;
   nodeSize: number;
   linkThickness: number;
@@ -40,7 +42,7 @@ export interface GraphSettings {
 }
 
 export const DEFAULT_GRAPH: GraphSettings = {
-  search: '', tags: false, attachments: false, existingOnly: false, orphans: true, groups: [], arrows: false, textFade: 0, nodeSize: 1,
+  search: '', tags: false, attachments: false, existingOnly: false, orphans: true, groups: [], arrows: false, titles: false, textFade: 0, nodeSize: 1,
   linkThickness: 1, center: 0.5, repel: 10, linkForce: 1, linkDistance: 250, depth: 1, incoming: true, outgoing: true, neighbors: false,
 };
 
@@ -103,7 +105,7 @@ export function readGraph(x: unknown): GraphSettings {
   const groups = Array.isArray(o.groups) ? o.groups.slice(0, 20).flatMap((g) => (isObj(g) && /^#[0-9a-f]{6}$/i.test(str(g.color)) ? [{ query: str(g.query, 300), color: str(g.color) }] : [])) : [];
   return {
     search: str(o.search, 300), tags: bool(o.tags, d.tags), attachments: bool(o.attachments, d.attachments), existingOnly: bool(o.existingOnly, d.existingOnly),
-    orphans: bool(o.orphans, d.orphans), groups, arrows: bool(o.arrows, d.arrows), textFade: num(o.textFade, -3, 3, d.textFade), nodeSize: num(o.nodeSize, 0.1, 5, d.nodeSize),
+    orphans: bool(o.orphans, d.orphans), groups, arrows: bool(o.arrows, d.arrows), titles: bool(o.titles, d.titles), textFade: num(o.textFade, -3, 3, d.textFade), nodeSize: num(o.nodeSize, 0.1, 5, d.nodeSize),
     linkThickness: num(o.linkThickness, 0.1, 5, d.linkThickness), center: num(o.center, 0, 1, d.center), repel: num(o.repel, 0, 20, d.repel),
     linkForce: num(o.linkForce, 0, 1, d.linkForce), linkDistance: num(o.linkDistance, 30, 500, d.linkDistance), depth: Math.round(num(o.depth, 1, 5, d.depth)),
     incoming: bool(o.incoming, d.incoming), outgoing: bool(o.outgoing, d.outgoing), neighbors: bool(o.neighbors, d.neighbors),

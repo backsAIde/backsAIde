@@ -127,7 +127,7 @@ test('Claude in the Claude app only after a yes; the answer is kept and only the
   await expect.poll(() => sent.length).toBe(2);
   expect(sent).toEqual([false, true]);
   // Off again with one click (9.0.0: in the menu of the active tab); the tabs end.
-  await g.getByRole('button', { name: /^Aktionen für / }).click();
+  await g.locator('.tab.on .tabbtn').click();
   await g.locator('#app-toggle').click();
   await expect(g.locator('#app-toggle')).toHaveText('Claude-App: aus');
   for (let i = 0; i < 4 && (await g.getByRole('button', { name: /beenden$/ }).count()) > 0; i++) {

@@ -204,6 +204,11 @@ export class AgentGate {
     return Object.hasOwn(this.store.state.rechnerDevices, keyId);
   }
 
+  /** 9.1.0: has this person a Rechner-Agent paired (whether it is connected right now or not)? */
+  hasRechner(userId: string): boolean {
+    return Object.values(this.store.state.rechnerDevices).some((r) => r.userId === userId);
+  }
+
   rechnerOwner(keyId: string): string | null {
     return Object.hasOwn(this.store.state.rechnerDevices, keyId) ? (this.store.state.rechnerDevices[keyId]?.userId ?? null) : null;
   }

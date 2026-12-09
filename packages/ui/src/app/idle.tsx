@@ -31,8 +31,18 @@ function times(): { idle: number; terminal: number; warn: number } {
   return { idle: pick(o?.idle, IDLE_MS), terminal: pick(o?.terminal, IDLE_TERMINAL_MS), warn: pick(o?.warn, WARN_MS) };
 }
 
-/** Runs the idle sign-out while `active`; answers the seconds left while the warning shows (else null) and `stay`. */
-export function useIdleSignOut(active: boolean, granted = false): { left: number | null; stay(): void } {
+/** 9.1.0: the times of a probe server for a tester (from /v3/me): warning after `warnMs`, reset after `resetMs`. */
+export interface ProbeTimes {
+  warnMs: number;
+  resetMs: number;
+}
+
+/**
+ * Runs the idle sign-out while `active`; answers the seconds left while the warning shows (else null) and `stay`.
+ * 9.1.0: for a tester of a probe server (`probe`) the limit is the reset time and the warning starts after `warnMs`;
+ * in the Android app (`app`) there is no sign-out, the page reloads after the server's reset.
+ */
+export function useIdleSignOut(active: boolean, granted = false, probe?: ProbeTimes, app = false): { left: number | null; stay(): void } {
   const [left, setLeft] = useState<number | null>(null);
   const stayRef = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -43,7 +53,7 @@ export function useIdleSignOut(active: boolean, granted = false): { left: number
     const ping = (now: boolean): void => {
       if (!now && Date.now() - pinged <= 60_000) return;
       pinged = Date.now();
-      void api('POST', '/v2/session/active').catch(() => undefined);
+      void api('POST', probe ? '/v3/probe/alive' : '/v2/session/active').catch(() => undefined);
     };
     let warned = false;
     let told = 0;
@@ -97,18 +107,26 @@ export function useIdleSignOut(active: boolean, granted = false): { left: number
       const local = TermLink.claudeConnected();
       if (local) tell({ long: true });
       // 7.4.2: an admin granted the person the longer time (the server allows it too, it decides alone).
-      const limit = granted || local || Date.now() - remoteLong < 5000 ? t.terminal : t.idle;
+      const limit = probe ? (t.idle < IDLE_MS ? t.idle : probe.resetMs) : granted || local || Date.now() - remoteLong < 5000 ? t.terminal : t.idle;
+      const warnFor = probe ? (t.warn < WARN_MS ? t.warn : probe.resetMs - probe.warnMs) : t.warn;
       const rest = last + limit - Date.now();
+      if (rest <= 0 && probe && app) {
+        // The app keeps its key; the server resets the content within about 90 seconds (13 minutes plus its 30-second round), then the page shows it anew.
+        done = true;
+        setLeft(null);
+        window.setTimeout(() => location.reload(), 120_000);
+        return;
+      }
       if (rest <= 0) {
         done = true;
-        const out = { minutes: Math.max(1, Math.round(limit / 60_000)), terminals: TermLink.anyOpen() };
+        const out = { minutes: Math.max(1, Math.round(limit / 60_000)), terminals: TermLink.anyOpen(), ...(probe ? { probe: true } : {}) };
         tell({ out });
         void api('DELETE', '/v2/session?grund=leerlauf')
           .catch(() => undefined)
           .finally(() => endSession(out));
         return;
       }
-      warned = rest <= t.warn;
+      warned = rest <= warnFor;
       setLeft(warned ? Math.ceil(rest / 1000) : null);
     };
     // 7.1: ACTIVITY_EVENT is input in an extension frame (Agenten-Cockpit), reported by the frame runtime.
@@ -123,13 +141,29 @@ export function useIdleSignOut(active: boolean, granted = false): { left: number
       stayRef.current = () => undefined;
       setLeft(null);
     };
-  }, [active, granted]);
+  }, [active, granted, probe?.warnMs, probe?.resetMs, app]);
   return { left, stay: () => stayRef.current() };
 }
 
 /** The warning one minute before the idle sign-out. Closing it in any way counts as staying. */
-export function IdleWarning({ left, onStay }: { left: number | null; onStay(): void }) {
+export function IdleWarning({ left, onStay, probe }: { left: number | null; onStay(): void; probe?: ProbeTimes }) {
   if (left === null) return null;
+  if (probe) {
+    const mm = Math.floor(left / 60);
+    const ss = String(left % 60).padStart(2, '0');
+    return (
+      <Dialog label={t('Zurücksetzen wegen Untätigkeit')} kind="abmelde-warnung" onClose={onStay}>
+        <h2>{t('Du warst {n} Minuten untätig', { n: Math.round(probe.warnMs / 60_000) })}</h2>
+        <p role="timer" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          {t('In')} <strong>{`${mm}:${ss}`}</strong> {t('wird dein Zugang mit allem, was du angelegt hast, auf den Beispielinhalt zurückgesetzt.')}
+        </p>
+        <p class="muted">{t('Dein Zugang selbst bleibt bestehen. Das gilt nur auf diesem Probe-Server.')}</p>
+        <div class="row">
+          <button class="primary" data-autofocus onClick={onStay}>{t('Ich bin noch da')}</button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog label={t('Abmeldung wegen Untätigkeit')} kind="abmelde-warnung" onClose={onStay}>
       <h2>{t('Gleich wirst du abgemeldet')}</h2>
@@ -146,7 +180,8 @@ export function IdleWarning({ left, onStay }: { left: number | null; onStay(): v
 }
 
 /** The notice on the sign-in page after an idle sign-out (the real time when the page knows it). */
-export function idleNotice(flag: { minutes: number | null; terminals: boolean }): string {
+export function idleNotice(flag: { minutes: number | null; terminals: boolean; probe?: boolean }): string {
+  if (flag.probe) return t('Du warst {n} Minuten ohne Eingabe. Deine Inhalte auf diesem Probe-Server werden auf das Beispiel zurückgesetzt. Melde dich wieder an, wenn du weiter ausprobieren möchtest.', { n: flag.minutes ?? 12 });
   const first = flag.minutes
     ? (flag.minutes === 1 ? t('Du wurdest nach {n} Minute ohne Eingabe abgemeldet.', { n: flag.minutes }) : t('Du wurdest nach {n} Minuten ohne Eingabe abgemeldet.', { n: flag.minutes }))
     : t('Du wurdest nach längerer Zeit ohne Eingabe abgemeldet.');

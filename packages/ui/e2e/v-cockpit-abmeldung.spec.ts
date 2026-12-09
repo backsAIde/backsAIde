@@ -117,7 +117,7 @@ test('an image dropped onto the terminal opens no tab; it lands on the server an
   await cdp.send('Input.dispatchDragEvent', { type: 'dragEnter', ...at, data });
   await cdp.send('Input.dispatchDragEvent', { type: 'dragOver', ...at, data });
   await cdp.send('Input.dispatchDragEvent', { type: 'drop', ...at, data });
-  await expect(cockpit().locator('#hint')).toContainText('Bild abgelegt', { timeout: 15_000 });
+  await expect(cockpit().locator('#hint')).toContainText('Abgelegt, der Pfad steht in der Eingabe.', { timeout: 15_000 });
   // The test's command line runs over pipes and shows a line once it ends (Ctrl+J, see v-cockpit-einfuegen).
   await cockpit().locator('.term:not([hidden]) .xterm').click();
   await page.keyboard.press('Control+J');

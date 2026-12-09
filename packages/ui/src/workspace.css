@@ -70,7 +70,14 @@ main.ws-main.split-col { flex-direction: column; }
 .statusbar { font-size: var(--fs-xs); padding: 2px var(--space-4); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); justify-content: flex-end; align-items: center; }
 /* Mobile toolbar (6.3): one scrollable row above the keyboard, large touch targets. */
 .mobile-toolbar { display: flex; gap: var(--space-1); align-items: center; overflow-x: auto; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); background: var(--bg); position: sticky; bottom: 0; scrollbar-width: none; }
+/* 9.1.0 (owner's wish 08.12.): in the app the lines of the bars at the bottom show the sync, green when everything is on
+   the server, red when not (set by SyncDot as data-sync on the root). */
+:root[data-sync='ok'] .mobile-toolbar, :root[data-sync='ok'] .statusbar { border-top: 3px solid var(--ok); }
+:root[data-sync='no'] .mobile-toolbar, :root[data-sync='no'] .statusbar { border-top: 3px solid var(--danger); }
 .mobile-toolbar button { min-width: 44px; min-height: 40px; flex: 0 0 auto; font-size: var(--fs-md); padding: 0 10px; }
+/* 9.1.0 (owner's wish 08.12.): a slimmer bar, it took room from the note. */
+.note > .mobile-toolbar { padding-block: 1px; }
+.note > .mobile-toolbar button { min-height: 34px; height: 34px; }
 /* Live editing (6.2): connection and the others in the note. */
 .statusbar .conn { margin-right: auto; }
 .statusbar .conn.online::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: middle; }

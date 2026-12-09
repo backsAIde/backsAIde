@@ -175,6 +175,20 @@ export class V3Source implements VaultSource {
     this.base = `/v3/vaults/${vault.id}`;
   }
 
+  private readonly notices: string[] = [];
+  private notify: ((text: string) => void) | null = null;
+
+  /** Messages about an offline queue (conflicts, copies) go here; earlier ones are handed over at once. */
+  onNotice(f: ((text: string) => void) | null): void {
+    this.notify = f;
+    if (f) for (const t of this.notices.splice(0)) f(t);
+  }
+
+  protected say(text: string): void {
+    if (this.notify) this.notify(text);
+    else this.notices.push(text);
+  }
+
   keepCopy(path: string, content: string): Promise<Kept | null> {
     return keepCopy(this.vault, this.personal, path, content);
   }
@@ -318,19 +332,6 @@ export class NativeSource extends V3Source {
   private flushing: Promise<void> | null = null;
   /** Revisions of notes created from the queue in this run (a save based on the queued text uses it). */
   private readonly created = new Map<string, number>();
-  private readonly notices: string[] = [];
-  private notify: ((text: string) => void) | null = null;
-
-  /** Messages about the queue (conflicts, copies) go here; earlier ones are handed over at once. */
-  onNotice(f: ((text: string) => void) | null): void {
-    this.notify = f;
-    if (f) for (const t of this.notices.splice(0)) f(t);
-  }
-
-  private say(text: string): void {
-    if (this.notify) this.notify(text);
-    else this.notices.push(text);
-  }
 
   private load(): Promise<void> {
     this.loaded ??= (async () => {
@@ -721,5 +722,243 @@ export class NativeSource extends V3Source {
 
   override exportUrl(): null {
     return null;
+  }
+}
+
+/** 9.1.0: a new note made in the browser without a connection. Kept in the page's memory only, never in browser storage. */
+interface Unsent {
+  path: string;
+  content: string;
+  /** The server made the note; text typed meanwhile still waits as a save on this revision. */
+  made?: { rev: number };
+  /** The server refused it for good; it stays shown and keeps the page from closing silently. */
+  failed?: boolean;
+}
+
+/** Per vault (memory only): survives a new source object of the same vault, never the page. */
+const unsentByVault = new Map<string, Unsent[]>();
+const unsentListeners = new Set<() => void>();
+
+/** New notes made in this page that the server does not have yet (all vaults). */
+export function unsentCount(): number {
+  let n = 0;
+  for (const l of unsentByVault.values()) n += l.length;
+  return n;
+}
+
+export function onUnsent(fn: () => void): () => void {
+  unsentListeners.add(fn);
+  return () => unsentListeners.delete(fn);
+}
+
+/** While something is unsent, the browser asks before the page is closed or reloaded (the text would be lost). */
+const warnUnload = (e: BeforeUnloadEvent): void => {
+  e.preventDefault();
+  e.returnValue = '';
+};
+let warning = false;
+function unsentChanged(): void {
+  const n = unsentCount();
+  if (typeof window !== 'undefined' && n > 0 !== warning) {
+    warning = n > 0;
+    if (warning) window.addEventListener('beforeunload', warnUnload);
+    else window.removeEventListener('beforeunload', warnUnload);
+  }
+  for (const fn of unsentListeners) fn();
+}
+
+/** No answer at all: the browser is offline or the server cannot be reached (fetch rejects with a TypeError). */
+const unreachable = (e: unknown): boolean => e instanceof TypeError || (e instanceof ApiError && e.status === 599);
+/** Answers that mean "try again later" rather than "no". */
+const later = (status: number): boolean => status === 0 || status === 599 || status === 402 || status === 429 || status >= 500;
+/** How often the page tries again while something is unsent (besides the browser's "online" event). */
+const RETRY_MS = 10_000;
+
+/**
+ * The open vault in the browser (9.1.0): REST v3 like `V3Source`, plus new notes made without a connection. They wait
+ * in the page's memory (the backend duty: no note text in localStorage, IndexedDB or cookies) with a warning not to
+ * close the page, and go to the server with the next successful round, by the same rules as the app's queue
+ * (NativeSource): a name taken meanwhile gives a conflict copy next to it, never an overwrite; no right any more puts
+ * the text in the person's own vault under `Gerettet/`. Existing notes are live (Yjs) and need no queue here.
+ */
+export class BrowserSource extends V3Source {
+  /** Revisions of notes created from the queue in this run (a save based on the queued text uses it). */
+  private readonly created = new Map<string, number>();
+  /** Paths shown for queued notes that ended elsewhere (copy, rescue, removed): told as gone with the next round. */
+  private gone: string[] = [];
+  private flushing: Promise<void> | null = null;
+
+  private get unsent(): Unsent[] {
+    let l = unsentByVault.get(this.vault.id);
+    if (!l) {
+      l = [];
+      unsentByVault.set(this.vault.id, l);
+    }
+    return l;
+  }
+
+  private find(path: string): Unsent | undefined {
+    return this.unsent.find((u) => u.path === path);
+  }
+
+  private drop(u: Unsent, shownAt: string | null): void {
+    const l = this.unsent;
+    const i = l.indexOf(u);
+    if (i >= 0) l.splice(i, 1);
+    if (l.length === 0) unsentByVault.delete(this.vault.id);
+    if (shownAt) this.gone.push(shownAt);
+    unsentChanged();
+  }
+
+  /** New notes of this vault the server does not have yet. */
+  pending(): number {
+    return this.unsent.length;
+  }
+
+  override async save(path: string, content: string, baseRev: number | null): Promise<SaveResult> {
+    const waiting = this.find(path);
+    if (waiting) {
+      waiting.content = content;
+      waiting.failed = false;
+      unsentChanged();
+      return { ok: true, rev: waiting.made?.rev ?? 0, merged: false, queued: true };
+    }
+    // The text was based on the queued create: its base is the revision the server gave it.
+    const base = baseRev === 0 && this.created.has(path) ? (this.created.get(path) ?? null) : baseRev;
+    try {
+      return await super.save(path, content, base);
+    } catch (e) {
+      if (baseRev !== null || !unreachable(e)) throw e;
+      this.unsent.push({ path, content });
+      unsentChanged();
+      return { ok: true, rev: 0, merged: false, queued: true };
+    }
+  }
+
+  override async ensure(path: string, content: string): Promise<{ created: boolean; note: NoteRec; queued?: boolean } | null> {
+    const waiting = this.find(path);
+    const note = (text: string): NoteRec => ({ id: null, path, content: text, rev: 0, updatedAt: new Date().toISOString(), write: true });
+    if (waiting) return { created: false, note: note(waiting.content) };
+    try {
+      return await super.ensure(path, content);
+    } catch (e) {
+      if (!unreachable(e)) throw e;
+      await this.save(path, content, null);
+      return { created: true, queued: true, note: note(content) };
+    }
+  }
+
+  override async remove(note: NoteRec): Promise<boolean> {
+    const waiting = note.id === null ? this.find(note.path) : undefined;
+    if (!waiting) return super.remove(note);
+    this.drop(waiting, null);
+    return true;
+  }
+
+  override async move(note: NoteRec, to: string): Promise<MoveResult | 'conflict'> {
+    const waiting = note.id === null ? this.find(note.path) : undefined;
+    if (!waiting) return super.move(note, to);
+    if (this.find(to)) return 'conflict';
+    waiting.path = to;
+    unsentChanged();
+    return { path: to, rev: 0, updated: 0, skipped: 0, queued: true };
+  }
+
+  override async changes(since: number): Promise<{ rev: number; changes: Change[] }> {
+    if (this.unsent.some((u) => !u.failed)) await this.flush();
+    const gone: Change[] = this.gone.splice(0).map((path) => ({ id: null, path, rev: 0, deleted: true }));
+    try {
+      const r = await super.changes(since);
+      return { rev: r.rev, changes: [...gone, ...r.changes] };
+    } catch (e) {
+      // Still offline with notes waiting: the page keeps showing them (they are in the work area already).
+      if (!unreachable(e) || (gone.length === 0 && this.unsent.length === 0)) throw e;
+      return { rev: since, changes: gone };
+    }
+  }
+
+  override subscribe(onChange: () => void): () => void {
+    const off = super.subscribe(onChange);
+    const retry = window.setInterval(() => {
+      if (this.unsent.some((u) => !u.failed)) onChange();
+    }, RETRY_MS);
+    window.addEventListener('online', onChange);
+    return () => {
+      off();
+      window.clearInterval(retry);
+      window.removeEventListener('online', onChange);
+    };
+  }
+
+  /** Sends the waiting notes in order; one run at a time. */
+  flush(): Promise<void> {
+    this.flushing ??= this.sendAll().finally(() => {
+      this.flushing = null;
+    });
+    return this.flushing;
+  }
+
+  private async sendAll(): Promise<void> {
+    for (;;) {
+      const u = this.unsent.find((x) => !x.failed);
+      if (!u) return;
+      if (!(await this.send(u))) return;
+    }
+  }
+
+  /** One waiting note; false when the server cannot be reached (everything waits for the next round). */
+  private async send(u: Unsent): Promise<boolean> {
+    const v = this.vault;
+    const name = (p: string): string => `„${noteName(p)}“`;
+    if (!u.made) {
+      const sent = u.content;
+      const r = await putNew(v.id, u.path, sent);
+      if (r.ok) {
+        this.created.set(r.path, r.rev);
+        if (u.content === sent) this.drop(u, null);
+        // Typed on while it was on its way: that goes as a normal save on top, with the next step.
+        else u.made = { rev: r.rev };
+        return true;
+      }
+      if (r.copy) {
+        this.say(t('{a} gab es auf dem Server schon. Deine offline angelegte Fassung ist als {b} gesichert.', { a: name(u.path), b: name(r.copy) }));
+        this.drop(u, u.path);
+        return true;
+      }
+      if (later(r.status)) return false;
+      if (r.status === 403 || r.status === 404) {
+        const at = await rescue(v, this.personal, u.path, u.content);
+        if (at) {
+          this.say(t('In „{v}“ darfst du keine Notiz mehr anlegen. Deine offline angelegte Notiz {a} ist als {b} gesichert.', { v: v.name, a: name(u.path), b: keptName(at, v) }));
+          this.drop(u, u.path);
+          return true;
+        }
+      }
+      u.failed = true;
+      unsentChanged();
+      this.say(t('Die offline angelegte Notiz {a} ließ sich nicht auf den Server bringen. Kopiere den Text, bevor du die Seite schließt.', { a: name(u.path) }));
+      return true;
+    }
+    try {
+      const r = await super.save(u.path, u.content, u.made.rev);
+      if (r.ok) {
+        this.created.set(u.path, r.rev);
+        this.drop(u, null);
+        return true;
+      }
+    } catch (e) {
+      if (unreachable(e) || (e instanceof ApiError && later(e.status))) return false;
+    }
+    // Changed meanwhile beyond a merge, or no right any more: the text as a copy (next to it or in the own vault).
+    const at = await keepCopy(v, this.personal, u.path, u.content);
+    if (at) {
+      this.say(t('Dein offline geschriebener Text in {a} ließ sich nicht übernehmen. Er ist als {b} gesichert.', { a: name(u.path), b: keptName(at, v) }));
+      this.drop(u, null);
+      return true;
+    }
+    u.failed = true;
+    unsentChanged();
+    this.say(t('Die offline angelegte Notiz {a} ließ sich nicht auf den Server bringen. Kopiere den Text, bevor du die Seite schließt.', { a: name(u.path) }));
+    return true;
   }
 }

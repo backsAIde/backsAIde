@@ -111,7 +111,7 @@ test('replying: addressed and quoted; sending only after the confirmation, cance
   await page.getByRole('button', { name: 'Antworten', exact: true }).click();
   await expect(page.getByLabel('An', { exact: true })).toHaveValue('bert@example.org');
   await expect(page.getByLabel('Betreff')).toHaveValue('AW: Hallo Anna');
-  await expect(page.getByLabel('Text')).toHaveValue(/> Grüße aus dem Test\./);
+  await expect(page.getByLabel('Text', { exact: true })).toHaveValue(/> Grüße aus dem Test\./);
   posts.length = 0;
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await expect(page.getByText(/Diese Mail jetzt senden\?/)).toBeVisible();

@@ -71,8 +71,9 @@ test('9.0.0 notes page: one top bar with menu, logo and agent; the work area bel
   expect((menu?.x ?? 99)).toBeLessThan(24);
   expect((brand?.x ?? 0)).toBeGreaterThan((menu?.x ?? 0) + (menu?.width ?? 0) - 1);
   expect(brand?.height ?? 0).toBeGreaterThanOrEqual(24);
-  const icon = await page.locator('header.top .brand-icon').boundingBox();
-  expect(Math.round(icon?.width ?? 0)).toBe(40);
+  // 9.1.0 (owner): the word mark of the website (one picture per theme) instead of icon and text.
+  const word = await page.locator('header.top .brand-wort:visible').boundingBox();
+  expect(word?.height ?? 0).toBeGreaterThanOrEqual(30);
   // The middle starts as high as the sidebars, below the top bar (and the test server's banners), and fills the height.
   const tabbar = await page.locator('.tabbar').first().boundingBox();
   const side = await page.locator('.side.left').boundingBox();
@@ -94,6 +95,9 @@ test('9.0.0 notes page: one top bar with menu, logo and agent; the work area bel
   // App audit P2.7: the word "Agent" always shows.
   await expect(agent).toContainText('Agent');
   await expect(agent).toBeVisible();
+  // 9.1.0 (owner's wish): the dot is red while no computer is connected (none is in this test), green when one is.
+  await expect(agent.locator('.dot')).toHaveClass(/\boff\b/);
+  expect(await agent.locator('.dot').evaluate((d) => getComputedStyle(d).backgroundColor)).toBe(await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--danger)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }));
   // 9.0.0 "Papier mit Lila": action buttons are quiet, a 1px frame, 6px corners, no gradient (was: Uiverse pills).
   const pill = await agent.evaluate((b) => { const s = getComputedStyle(b); return { r: parseFloat(s.borderTopLeftRadius), img: s.backgroundImage, frame: parseFloat(s.borderTopWidth) }; });
   expect(pill.r).toBeLessThanOrEqual(8);
@@ -161,7 +165,7 @@ test('7.4.2 full screen: only the cockpit is left, the same button brings everyt
   await page.screenshot({ path: `${shots}cockpit-vollbild-dark.png` });
   // Security review 7.4.2: reminders go, a warning (here a stand-in like "reserve key used") stays in sight.
   await expect(page.locator('.banners > .banner:not(.warn)').first()).toBeHidden();
-  await page.evaluate(() => { const w = document.createElement('div'); w.className = 'banner warn'; w.id = 'test-warn'; w.textContent = 'Warnung'; document.querySelector('.banners')?.append(w); });
+  await page.evaluate(() => { const w = document.createElement('div'); w.className = 'banner warn'; w.id = 'test-warn'; w.textContent = 'Warnung'; let b = document.querySelector('.banners'); if (!b) { b = document.createElement('div'); b.className = 'banners'; document.querySelector('header.top')?.after(b); } b.append(w); });
   await expect(page.locator('#test-warn')).toBeVisible();
   await page.evaluate(() => document.getElementById('test-warn')?.remove());
   await page.getByRole('button', { name: 'Vollbild', exact: true, pressed: true }).click();
@@ -176,9 +180,8 @@ test('narrow screen: the top bar stays, menu at the top left, logo 36 px with it
   await page.getByRole('button', { name: 'Notizen', exact: true }).click();
   const menu = await page.locator('header.top').getByRole('button', { name: 'Menü', exact: true }).boundingBox();
   expect(menu?.x ?? 99).toBeLessThan(16);
-  const icon = await page.locator('header.top .brand-icon').boundingBox();
-  expect(Math.round(icon?.width ?? 0)).toBe(36);
-  await expect(page.locator('header.top .brand-word')).toBeVisible();
+  // 9.1.0: the word mark fits between menu and the buttons on the right.
+  await expect(page.locator('header.top .brand-wort:visible')).toHaveCount(1);
   await expect(page.locator('header.top .agent-btn')).toContainText('Agent');
   // Nothing of the top bar runs out of the window.
   const right = await page.locator('header.top .top-right').boundingBox();

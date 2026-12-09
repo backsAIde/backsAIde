@@ -483,20 +483,20 @@ async function installSkills(): Promise<void> {
 async function putImage(key: string, name: string): Promise<void> {
   const t = tabOf(key);
   if (!name) {
-    b.ui.set('hint', { text: 'Nur Bilder gehen ins Terminal: PNG, JPEG, GIF oder WebP, bis 10 MB.' });
+    b.ui.set('hint', { text: 'Diese Datei geht nicht ins Terminal. Es gehen Bilder (PNG, JPEG, GIF, WebP), PDF, Office-Dateien und Text, bis 10 MB.' });
     return;
   }
   if (!t?.id || t.state !== 'läuft') {
     b.ui.set('hint', { text: 'Keine laufende Sitzung in diesem Reiter.' });
     return;
   }
-  b.ui.set('hint', { text: 'Bild wird abgelegt …' });
+  b.ui.set('hint', { text: 'Datei wird abgelegt …' });
   try {
     const path = await b.terminal.file(t.id);
     const text = typeof path === 'string' ? imageRef(path, t.program === 'claude') : null;
     if (!text) throw new Error('file_put_failed');
     await b.terminal.write(t.id, text);
-    b.ui.set('hint', { text: 'Bild abgelegt, der Pfad steht in der Eingabe.' });
+    b.ui.set('hint', { text: 'Abgelegt, der Pfad steht in der Eingabe.' });
     b.ui.terminal(t.key, 'focus');
   } catch (e) {
     b.ui.set('hint', { text: errorText(msg(e)) });
@@ -677,7 +677,7 @@ function classic(id: string): void {
       break;
     case 'bilder':
       showClassic('terms');
-      b.ui.set('hint', { text: 'Bilder (PNG, JPEG, GIF, WebP, bis 10 MB) in einen Terminal-Reiter ziehen oder mit Strg+V einfügen: Sie landen in ~/arbeit/bilder, der Pfad steht dann in der Eingabe. „+ Claude“ öffnet einen Terminal-Reiter.' });
+      b.ui.set('hint', { text: 'Bilder und Dateien (PDF, Office, Text; bis 10 MB) in einen Terminal-Reiter ziehen oder mit Strg+V einfügen: Bilder landen in ~/arbeit/bilder, Dateien in ~/arbeit/dateien, der Pfad steht dann in der Eingabe. „+ Claude“ öffnet einen Terminal-Reiter.' });
       break;
     case 'ordner':
     case 'umbenennen':
@@ -831,8 +831,12 @@ function onEvent(e: UiEvent): void {
       showTabMenu(false);
       break;
     case 'tab':
-      if (tabOf(e.id)) {
+      // 9.1.0 (owner, phone test 08.12.): a tap on the tab already chosen opens its menu (rename, folder, Claude app);
+      // the extra "…" button is gone.
+      if (tabOf(e.id) && e.id === active) showTabMenu(!tabMenuOpen);
+      else if (tabOf(e.id)) {
         active = e.id;
+        showTabMenu(false);
         draw(true);
       }
       break;

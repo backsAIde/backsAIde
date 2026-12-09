@@ -10,6 +10,32 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.1.0</b> (09.12.2026) : texte depuis une photo, serveur d'essai sur invitation, saisie du cockpit comme dans Claude</summary>
+
+- **Texte depuis une photo** (fonctionne avec Claude Code, désactivé par défaut) : prendre une photo ou choisir une
+  image ; Claude Code sur ton propre ordinateur lit l'écriture manuscrite et imprimée et propose une note avec des
+  dates, créée seulement après ta confirmation. Claude ne lit que cette photo ; le serveur retire d'abord les données
+  de localisation. Nécessite l'agent Rechner 9.1.0.
+- **Serveur d'essai** (désactivé par défaut) : d'autres personnes essaient backsAIde sur ton serveur grâce à un lien
+  d'invitation personnel. Les comptes d'essai expirent, le coffre est réinitialisé après inactivité ; mail, Claude,
+  cockpit, extensions et administration sont bloqués pour eux.
+- **Cockpit des agents sur le téléphone :** saisie comme dans Claude ; « + » joint des images et des fichiers (PDF,
+  Word, Excel, PowerPoint, texte, 10 Mo maximum chacun), un bouton rond envoie et arrête.
+- **Interface :** logotype en haut, des lignes colorées montrent la synchronisation avec le serveur, logo fin sur les
+  écrans d'accueil, de connexion et de verrouillage. Le graphe n'affiche les titres que sur demande. Les bandeaux déjà
+  vus ne reviennent que s'ils changent. Les boutons ont partout de l'espace.
+- **Navigateur :** la touche retour revient pas à pas comme sur le téléphone. De nouvelles notes peuvent être créées
+  hors ligne (gardées seulement dans la page ouverte jusqu'au retour de la connexion). **Android :** prévient une fois,
+  discrètement, quand l'agent Rechner est absent depuis un moment.
+- **Installateurs Linux et Mac derrière ton propre serveur web :** message clair pour un certificat auto-signé, plus de
+  commande certbot pour une simple adresse IP.
+- **Mise à jour depuis 9.0.0 :** installer le serveur par-dessus, les notes restent inchangées. Les administrateurs
+  confirment une fois l'avis de confidentialité complété. Passer l'agent Rechner et l'app Android en 9.1.0. Les manuels
+  de 9.0.0 restent valables. Détails dans `docs/versionen/9.1.0.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>9.0.0</b> (08.12.2026) : nouveau design, cockpit des agents sur le téléphone, une recherche pour tout</summary>
 
 Première publication depuis 8.5.1, contient aussi 8.6.0, 8.7.0 et 8.8.0 (construites seulement en interne).

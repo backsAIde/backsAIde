@@ -67,8 +67,8 @@ button.icon { min-width: 28px; padding: 0 6px; }
 .tabbtn::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--muted); }
 .tabbtn.live::before { background: var(--ok); }
 .tabbtn.wait::before { background: var(--accent); }
-.tab .x, .tab .tmore { color: var(--muted); padding: 0 7px; }
-.tab .x:hover, .tab .tmore:hover { color: var(--text); }
+.tab .x { color: var(--muted); padding: 0 7px; }
+.tab .x:hover { color: var(--text); }
 .usage { color: var(--muted); font-size: 0.88em; white-space: nowrap; }
 .adds { display: flex; gap: 6px; align-items: center; }
 /* The tab menu (actions of the active tab) and the question row under the head. */
@@ -92,11 +92,14 @@ button.icon { min-width: 28px; padding: 0 6px; }
 /* Rows of chips with a label in front (command groups, own commands and agents, the skill matrix). */
 .row { display: flex; gap: var(--space-2); align-items: baseline; }
 .lbl { flex: 0 0 72px; font-size: 0.85em; }
-.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { font-size: 0.85em; min-height: 26px; padding: 0 9px; border-radius: 999px; }
 
 /* 7.1: command groups under the terminal, the question row, the briefing and the log. */
 .cmds, .brief, .log { display: grid; gap: 6px; }
+/* 9.1.0: "gap" does not reach the children of <details> (measured 0 px in Chromium 159), so the groups touched on the
+   phone; the space between them is a margin, as large as the space between wrapped buttons. */
+.cmds > :not(summary) + :not(summary), .brief > :not(summary) + :not(summary), .log > :not(summary) + :not(summary) { margin-top: 6px; }
 .cmds .chips button { font-size: 0.85em; min-height: 26px; padding: 0 9px; }
 .ask { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ask label { font-size: 0.88em; }

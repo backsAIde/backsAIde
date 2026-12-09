@@ -8,6 +8,31 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.1.0</b> (09.12.2026): Text aus Foto, Probe-Server per Einladung, Eingabe im Cockpit wie bei Claude</summary>
+
+- **Text aus Foto** (läuft mit Claude Code, ab Werk aus): Foto aufnehmen oder Bild wählen, Claude Code auf deinem
+  eigenen Rechner erkennt Hand- und Druckschrift und schlägt eine Notiz mit Terminen vor; sie entsteht erst nach deiner
+  Bestätigung. Claude liest nur dieses eine Foto, Ortsangaben entfernt der Server vorher. Braucht den Rechner-Agenten
+  9.1.0.
+- **Probe-Server** (ab Werk aus): Andere probieren backsAIde auf deinem Server über einen persönlichen Einladungslink
+  aus. Testzugänge laufen ab, nach Untätigkeit wird der Tresor zurückgesetzt; Mail, Claude, Cockpit, Erweiterungen und
+  Verwaltung sind für Testpersonen gesperrt.
+- **Agenten-Cockpit am Handy:** Eingabe wie bei Claude; „+“ hängt Bilder und Dateien an (PDF, Word, Excel, PowerPoint,
+  Text, je bis 10 MB), ein runder Knopf sendet und stoppt.
+- **Oberfläche:** Schriftzug oben, farbige Linien zeigen den Abgleich mit dem Server, feines Logo auf Willkommens-,
+  Anmelde- und Sperrbildschirm. Die Vernetzung zeigt Titel nur auf Wunsch. Gesehene Hinweise kommen erst bei einer
+  Änderung wieder. Knöpfe haben überall Abstand.
+- **Browser:** Die Zurück-Taste geht schrittweise zurück wie am Handy. Neue Notizen lassen sich offline anlegen (bis
+  zur Verbindung nur in der offenen Seite). **Android:** meldet einmal leise, wenn der Rechner-Agent länger fehlt.
+- **Installer Linux und Mac hinter eigenem Webserver:** klare Meldung bei selbst ausgestelltem Zertifikat, für reine
+  IP-Adressen kein certbot-Befehl mehr.
+- **Update von 9.0.0:** Server drüberspielen, Notizen bleiben unverändert. Admins bestätigen den ergänzten
+  Datenschutzhinweis einmal neu. Rechner-Agent und Android-App auf 9.1.0 bringen. Die Handbücher von 9.0.0 gelten
+  weiter. Details in `docs/versionen/9.1.0.md`.
+
+</details>
+
+<details>
 <summary><b>9.0.0</b> (08.12.2026): neue Gestaltung, Agenten-Cockpit am Handy, eine Suche für alles</summary>
 
 Erste Veröffentlichung seit 8.5.1, enthält auch 8.6.0, 8.7.0 und 8.8.0 (nur intern gebaut).

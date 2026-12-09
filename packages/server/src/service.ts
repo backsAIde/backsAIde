@@ -32,6 +32,7 @@ import { Directory, type Device, type ServerRole } from './users/directory.js';
 import { CollabService, type CollabOptions } from './collab/service.js';
 import { ChatService } from './app/chat.js';
 import { ApplicationService, ApplyError } from './app/applications.js';
+import { ProbeService } from './app/probe.js';
 import { NewerSqliteError } from './storage/sqlite.js';
 import { COMMUNITY_DB_FILE, CommunityStore } from './storage/community.js';
 import { DEFAULT_QUERY_LIMITS, QueryService, type QueryLimits } from './app/query.js';
@@ -78,6 +79,10 @@ export interface ServiceOptions {
   bases?: Partial<BaseLimits>;
   /** Extension system (6.9): catalogue, sandbox limits, network and terminal for tests. */
   ext?: ExtOptions;
+  /** 9.1.0: probe server (BSA_PROBE=1): invitations, reset after idle time, closed features for testers (app/probe.ts). */
+  probe?: boolean;
+  /** 9.1.0: clock of the probe server (tests). */
+  probeNow?: () => number;
 }
 
 export const EMERGENCY_DELAY_MS = 48 * 60 * 60 * 1000;
@@ -134,6 +139,8 @@ export class Service {
   private readonly vorgangListeners = new Set<(userId: string) => void>();
 
   readonly operator: OperatorStore;
+  /** 9.1.0: the probe server (does nothing unless started with BSA_PROBE=1). */
+  readonly probe: ProbeService;
   /** 8.5.0: the identity key clients check before they send a secret. */
   readonly ausweis: AusweisStore;
   /** 8.5.0: the TLS keys this server answers with (bound Server-Ausweis, CT check). Configured at start (cli.ts). */
@@ -151,6 +158,7 @@ export class Service {
   migrationBlocked: string | null = null;
 
   constructor(private readonly opts: ServiceOptions) {
+    this.probe = new ProbeService(this, opts.probe === true, opts.probeNow);
     this.keys = new KeyService({
       dataDir: opts.dataDir,
       emergencyDelayMs: opts.emergencyDelayMs ?? EMERGENCY_DELAY_MS,
@@ -163,9 +171,9 @@ export class Service {
     // 7.2: the longer idle limit only while the terminal service sees a connected Claude Code terminal of the session.
     this.keys.longIdle = (sid) => this.extInst?.terminal.holdsLive(sid) ?? false;
     // 7.2: no idle limit for a person who switched it off (confirmed), while the admin allows that.
-    this.keys.idleExempt = (userId) => this.usersInst?.idleExempt(userId) ?? false;
+    this.keys.idleExempt = (userId) => !this.probe.isTester(userId) && (this.usersInst?.idleExempt(userId) ?? false);
     // 7.4.2: the longer idle limit an admin granted to the person.
-    this.keys.longIdleGranted = (userId) => this.usersInst?.longIdleGranted(userId) ?? false;
+    this.keys.longIdleGranted = (userId) => !this.probe.isTester(userId) && (this.usersInst?.longIdleGranted(userId) ?? false);
     this.operator = new OperatorStore(opts.dataDir);
     this.ausweis = new AusweisStore(opts.dataDir);
     this.links = new LinkStore(opts.dataDir);
@@ -588,6 +596,8 @@ export class Service {
         // 7.5: expired chat messages go every hour (at the start they went when the vaults were opened).
         this.chatTimer ??= setInterval(() => void this.chat.purgeAll().catch(() => undefined), 3600 * 1000);
         this.chatTimer.unref();
+        // 9.1.0: the probe server's round (expired accesses, idle testers); does nothing unless probe mode is on.
+        this.probe.start();
       } catch (e) {
         this.unlocking = null;
         // A migration that cannot go on keeps the server locked for everybody: said once in the log and in /v2/health.
@@ -795,6 +805,8 @@ export class Service {
 
   private async addTokenNow(label: string, opts: { mcp?: boolean; preapproved?: boolean; userId?: string; replaces?: readonly string[] }): Promise<{ id: string; token: string }> {
     const userId = opts.userId ?? this.users.owner().id;
+    // 9.1.0: testers of a probe server get no Claude connection (closed there, see app/probe.ts).
+    if (opts.mcp && this.probe.isTester(userId)) throw new CryptoError('probe_locked');
     this.assertDeviceRoom(userId, opts.replaces);
     const mfa = await this.users.mfaFor(userId);
     const made = await this.keys.addKey(label, userId, { ...(opts.mcp ? { mcp: true } : {}), ...(opts.preapproved && (mfa.enabled || mfa.required) ? { preapproved: true } : {}) });
@@ -992,6 +1004,8 @@ export class Service {
       bewertung: ratingText(u.bewertung),
       // 9.0.0: hints the person dismissed ("Später") and until when.
       ausgeblendeteHinweise: hintsText(u.hinweise, Date.now()),
+      // 9.1.0: text recognition from photos switched on (and when the notice was confirmed), or off.
+      texterkennung: u.texterkennung ? { eingeschaltet: true, hinweisBestaetigt: u.texterkennung.at, hinweisVersion: u.texterkennung.version } : { eingeschaltet: false },
       // 8.0.0 (review M2): the person's module switches and further MCP servers (names and addresses, never the keys).
       module: { ausgeschaltet: Object.entries(u.modules ?? {}).filter(([, on]) => on === false).map(([id]) => id) },
       weitereMcpServer: (u.mcpServers ?? []).map((s) => ({ name: s.name, adresse: s.url, mitSchluessel: s.token !== undefined })),
@@ -1515,6 +1529,7 @@ export class Service {
   /** Writes the index snapshots and stops their timers (server shutdown, tests). */
   async close(): Promise<void> {
     this.zustandInst?.stop();
+    this.probe.stop();
     if (this.staleTimer) clearInterval(this.staleTimer);
     this.staleTimer = null;
     if (this.chatTimer) clearInterval(this.chatTimer);

@@ -15,6 +15,8 @@ export const ACTIVITY_EVENT = 'bsa-activity';
 export interface IdleInfo {
   minutes: number | null;
   terminals: boolean;
+  /** 9.1.0: a tester of a probe server; their content is reset (the sign-in page says so). */
+  probe?: boolean;
 }
 
 let navigate = (url: string): void => location.replace(url);
@@ -33,6 +35,7 @@ export function endSession(idle: boolean | IdleInfo): void {
   if (typeof idle === 'object') {
     if (idle.minutes !== null) p.set('nach', String(Math.max(1, Math.min(1440, Math.round(idle.minutes)))));
     if (idle.terminals) p.set('terminals', '1');
+    if (idle.probe) p.set('probe', '1');
   }
   const q = p.toString();
   navigate(`${here}${q ? `?${q}` : ''}`);
@@ -45,5 +48,5 @@ export function takeIdleFlag(): IdleInfo | false {
   if (!p.has(IDLE_FLAG)) return false;
   history.replaceState(null, '', location.pathname);
   const n = Number(p.get('nach'));
-  return { minutes: Number.isInteger(n) && n >= 1 && n <= 1440 ? n : null, terminals: p.get('terminals') === '1' };
+  return { minutes: Number.isInteger(n) && n >= 1 && n <= 1440 ? n : null, terminals: p.get('terminals') === '1', ...(p.get('probe') === '1' ? { probe: true } : {}) };
 }

@@ -8,7 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { WebSocket } from 'ws';
 import { execWithInput } from '../ext/term/launch.js';
-import { imageKind } from '../ext/term/files.js';
+import { attachKind, folderOf } from '../ext/term/files.js';
 import { projectFolder, projectList } from '../ext/term/projects.js';
 import { openPipe, openPty, type Pty, type PtyOptions } from '../ext/term/pty.js';
 import { STATUSLINE_JS, statusSettings } from '../ext/term/statusline.js';
@@ -19,7 +19,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { inHomeNet, localNets, macsOf, sendWake } from '../wake.js';
 import { VERSION } from '../version.generated.js';
 import { EDITION, VERSION_LABEL } from '../edition.js';
-import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
+import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, OCR_SETTINGS, OCR_TOOLS, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
 
 /**
  * 7.3: the Rechner-Agent on the person's own computer (`backsaide-server.cjs rechner …`). It connects itself to the
@@ -447,6 +447,14 @@ export async function pairRechner(o: { url: string; code: string; pin?: string |
   return cfg;
 }
 
+/** 9.1.0: the folder of the text recognition jobs in the work folder (one subfolder per job, deleted afterwards). */
+export const OCR_FOLDER = '.ocr';
+
+/** Deletes the folder of a text recognition job with its photo (never fails). */
+async function dropOcrDir(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => undefined);
+}
+
 interface Running {
   pty: Pty;
   /** Output while the server is not reachable (sent when it is back). */
@@ -454,6 +462,8 @@ interface Running {
   exited: { code: number | null } | null;
   /** 8.4.0: a chat session (its input lines are checked here too). */
   chat?: boolean;
+  /** 9.1.0: the own folder of a text recognition job (only its photo); deleted when the session ends. */
+  ocrDir?: string;
 }
 
 /** 8.4.0: output of a chat session goes in pieces of at most this many characters (the server's limit is 1 MiB). */
@@ -529,7 +539,10 @@ export class RechnerAgent {
     this.stopped = true;
     if (this.retry) clearTimeout(this.retry);
     if (this.beat) clearInterval(this.beat);
-    for (const s of this.sessions.values()) s.pty.kill();
+    for (const s of this.sessions.values()) {
+      s.pty.kill();
+      if (s.ocrDir) void dropOcrDir(s.ocrDir);
+    }
     this.sessions.clear();
     this.ws?.close(1000, 'agent stops');
     this.finish(why);
@@ -710,7 +723,7 @@ export class RechnerAgent {
   private async handle(m: ToAgent): Promise<void> {
     switch (m.t) {
       case 'open':
-        return this.open(m.id, m.cols, m.rows, m.token, m.agent, m.project, m.remote ?? null, m.mcp ?? [], m.chat === true, m.resume ?? null);
+        return this.open(m.id, m.cols, m.rows, m.token, m.agent, m.project, m.remote ?? null, m.mcp ?? [], m.chat === true, m.resume ?? null, m.ocr === true);
       case 'in': {
         const s = this.sessions.get(m.id);
         if (!s) return;
@@ -729,6 +742,7 @@ export class RechnerAgent {
         if (!s) return;
         this.sessions.delete(m.id);
         s.pty.kill();
+        if (s.ocrDir) void dropOcrDir(s.ocrDir);
         this.log('Eine Claude-Sitzung wurde im Cockpit geschlossen.');
         return;
       }
@@ -762,7 +776,7 @@ export class RechnerAgent {
     return withCommandGroup((await loadBlocked(this.dir)) ?? (Array.isArray(this.cfg.blocked) ? this.cfg.blocked : DEFAULT_BLOCKED));
   }
 
-  private async open(id: string, cols: number, rows: number, token: string, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], chat = false, resume: string | null = null): Promise<void> {
+  private async open(id: string, cols: number, rows: number, token: string, agent: string | null, project: string | null = null, remote: string | null = null, mcp: McpServerEntry[] = [], chat = false, resume: string | null = null, ocr = false): Promise<void> {
     const refuse = (code: string): void => {
       this.starting.delete(id);
       this.send({ t: 'refused', id, code });
@@ -775,17 +789,30 @@ export class RechnerAgent {
     if (!claude) return refuse('claude_missing');
     const home = this.deps.claudeHome ?? claudeHome();
     if (agent !== null && (!AGENT_NAME.test(agent) || !existsSync(join(home, 'agents', `${agent}.md`)))) return refuse('agent_not_found');
-    let mcpFile: string;
+    // 9.1.0: a text recognition job gets no notes key and no MCP server (and never a project, agent or resume).
+    if (ocr && (!chat || agent !== null || project !== null || resume !== null)) return refuse('rechner_refused');
+    let mcpFile = '';
     let statusFile: string | null = null;
     // 7.6.0: Claude starts in the project folder (made if missing, only inside the work folder, never through a link).
     let cwd = this.cfg.workdir;
+    // 9.1.0 (security review, M1/L1/L2): a text recognition job runs in a fresh folder of its own (`.ocr/<id>`, which
+    // is no project and whose Claude logs are never read), holding only the photo; it is deleted when the job ends.
+    // Leftovers of jobs that a crash or a power cut ended are removed first.
+    const ocrDir = ocr ? join(this.cfg.workdir, OCR_FOLDER, id) : null;
     try {
-      mcpFile = await this.writeMcp(token, mcp);
+      if (ocrDir) {
+        await this.sweepOcr();
+        await rm(ocrDir, { recursive: true, force: true });
+        await mkdir(ocrDir, { recursive: true });
+        cwd = ocrDir;
+      }
+      if (!ocr) mcpFile = await this.writeMcp(token, mcp);
       // 8.4.0: print mode (chat) has no status line.
       if (!chat) statusFile = await this.writeStatusline().catch(() => null);
       await mkdir(this.cfg.workdir, { recursive: true });
       if (project !== null) cwd = await projectFolder(this.cfg.workdir, project);
     } catch {
+      if (ocrDir) void dropOcrDir(ocrDir);
       return refuse(project !== null ? 'bad_project' : 'rechner_refused');
     }
     // 7.7.0: with a name, the session also shows in the Claude app and on claude.ai (Remote Control of Claude Code).
@@ -796,7 +823,10 @@ export class RechnerAgent {
     // 8.4.0: a chat session gets the fixed chat arguments (stream-json both ways, questions about tools on stdio, manual
     // permission mode, only the user settings and backsAIde's MCP servers) and never the status line or Remote Control.
     const resumeArgs = chat && resume !== null && resumeIdOk(resume) ? ['--resume', resume] : [];
-    const args = chat
+    // 9.1.0: a text recognition job may only read (its folder holds only the photo), with no MCP server and no session log.
+    const args = ocr
+      ? [...CLAUDE_CHAT_ARGS.map((x, i, all) => (all[i - 1] === '--setting-sources' ? 'local' : all[i - 1] === '--settings' ? OCR_SETTINGS : x)), ...OCR_TOOLS, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : [])]
+      : chat
       ? [...CLAUDE_CHAT_ARGS, '--mcp-config', mcpFile, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : []), ...(agent ? ['--agent', agent] : []), ...resumeArgs]
       : ['--mcp-config', mcpFile, ...(blocked.length ? ['--disallowedTools', blocked.join(',')] : []), ...(agent ? ['--agent', agent] : []), ...(remote !== null && remoteNameOk(remote) ? ['--remote-control', remote] : []), ...(statusFile ? ['--settings', statusFile] : [])];
     const env = childEnv(process.env, process.platform);
@@ -807,6 +837,7 @@ export class RechnerAgent {
     try {
       pty = chat ? (this.deps.spawnPipe ?? openPipe)(cmd, cmdArgs, { env, cwd }) : (this.deps.spawn ?? openPty)(cmd, cmdArgs, { env, cwd, cols, rows });
     } catch {
+      if (ocrDir) void dropOcrDir(ocrDir);
       return refuse('claude_missing');
     }
     // A Windows console program without a real terminal (node-pty missing) would not work in the cockpit. 8.4.0: a chat
@@ -815,7 +846,7 @@ export class RechnerAgent {
       pty.kill();
       return refuse('pty_missing');
     }
-    const s: Running = { pty, pending: '', exited: null, ...(chat ? { chat: true } : {}) };
+    const s: Running = { pty, pending: '', exited: null, ...(chat ? { chat: true } : {}), ...(ocrDir ? { ocrDir } : {}) };
     this.starting.delete(id);
     this.sessions.set(id, s);
     pty.onData((d) => {
@@ -834,6 +865,7 @@ export class RechnerAgent {
       for (let i = 0; i < d.length && i < 64 * 1024; i += CHAT_PIECE) this.send({ t: 'err', id, d: d.slice(i, i + CHAT_PIECE) });
     });
     pty.onExit((code) => {
+      if (ocrDir) void dropOcrDir(ocrDir);
       if (s.exited || !this.sessions.has(id)) return;
       if (this.send({ t: 'exit', id, code })) this.sessions.delete(id);
       else s.exited = { code };
@@ -884,14 +916,29 @@ export class RechnerAgent {
     return file;
   }
 
-  /** An image from the cockpit into `<work folder>/bilder` (only images by content, never over a file). */
+  /** An image from the cockpit into `<work folder>/bilder`, since 9.1.0 a document into `dateien` (by content, never over a file). */
   private async putImage(id: string, name: string, b64: string): Promise<{ path: string } | { error: string }> {
-    if (!this.sessions.has(id)) return { error: 'not_found' };
+    const session = this.sessions.get(id);
+    if (!session) return { error: 'not_found' };
     // Windows: no device names (CON, NUL, COM1 …), no name ending in a dot or space.
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name) || name.includes('..') || /[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) return { error: 'failed' };
     const bytes = Buffer.from(b64, 'base64');
-    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES || !imageKind(bytes)) return { error: 'not_an_image' };
-    const dir = join(this.cfg.workdir, 'bilder');
+    // 9.1.0: documents too, each by its content; its folder follows from the name the server picked (and must match).
+    const folder = folderOf(name);
+    const kind = attachKind(bytes, name);
+    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES || !kind || !folder || kind.folder !== folder || !name.endsWith(`.${kind.ext}`)) return { error: 'not_an_image' };
+    // 9.1.0: the photo of a text recognition job goes into the job's own folder, nothing else may lie beside it.
+    if (session.ocrDir) {
+      if (folder !== 'bilder') return { error: 'not_an_image' };
+      const file = join(session.ocrDir, name);
+      try {
+        await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
+        return { path: file };
+      } catch {
+        return { error: 'failed' };
+      }
+    }
+    const dir = join(this.cfg.workdir, folder);
     try {
       await mkdir(dir, { recursive: true });
       if ((await lstat(dir)).isSymbolicLink()) return { error: 'failed' };
@@ -908,6 +955,15 @@ export class RechnerAgent {
       return { path: file };
     } catch {
       return { error: 'failed' };
+    }
+  }
+
+  /** 9.1.0: removes folders of text recognition jobs that no running or starting session owns (left by a crash). */
+  private async sweepOcr(): Promise<void> {
+    const base = join(this.cfg.workdir, OCR_FOLDER);
+    for (const f of await readdir(base, { withFileTypes: true }).catch(() => [])) {
+      if (this.sessions.has(f.name) || this.starting.has(f.name)) continue;
+      await rm(join(base, f.name), { recursive: true, force: true }).catch(() => undefined);
     }
   }
 

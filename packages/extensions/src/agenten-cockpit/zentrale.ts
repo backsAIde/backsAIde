@@ -128,7 +128,7 @@ export function skillMatrixHtml(skills: SkillInfo[], used: string[] = []): { htm
 
 /** The rules of a project folder name (same as the server, the helper and the agent). */
 export function projectOk(name: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(name) && !name.includes('..') && !name.endsWith('.') && name.toLowerCase() !== 'bilder' && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(name) && !name.includes('..') && !name.endsWith('.') && !['bilder', 'dateien'].includes(name.toLowerCase()) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
 }
 
 /** A folder name from what the person typed: umlauts spelled out, spaces as dashes, everything else left out. */

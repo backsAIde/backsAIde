@@ -13,6 +13,7 @@ import {
 } from './flows.js';
 import type { FlowPrefs, QuickChoice } from './flows-model.js';
 import { Palette } from './Palette.js';
+import { OcrDialog } from '../app/texterkennung.js';
 import type { NoteRec, VaultInfo } from './source.js';
 import { useWorkspace, type Workspace } from './state.js';
 
@@ -32,7 +33,9 @@ export interface SharedImage {
 
 export type FlowIntent =
   | { kind: 'link'; link: DirectLink }
-  | { kind: 'capture'; text: string; images: SharedImage[]; from: 'share' | 'capture'; target?: string; seen?: string };
+  | { kind: 'capture'; text: string; images: SharedImage[]; from: 'share' | 'capture'; target?: string; seen?: string }
+  /** 9.1.0: text recognition from a photo (the menu). */
+  | { kind: 'ocr' };
 
 interface AskState {
   q: AskRequest;
@@ -71,6 +74,8 @@ export function useFlows(o: {
   const [pick, setPick] = useState<Pick>(null);
   const [confirm, setConfirm] = useState<{ text: string; ok(): void } | null>(null);
   const [capture, setCapture] = useState<Extract<FlowIntent, { kind: 'capture' }> | null>(null);
+  /** 9.1.0: the dialog of the text recognition (Text aus Foto). */
+  const [ocr, setOcr] = useState(false);
   const [link, setLink] = useState<DirectLink | null>(null);
   const [choice, setChoice] = useState<QuickChoice | null>(null);
 
@@ -354,6 +359,7 @@ export function useFlows(o: {
     if (!i || !ws.loaded) return;
     o.onIntentDone();
     if (i.kind === 'capture') setCapture(i);
+    else if (i.kind === 'ocr') setOcr(true);
     else if (linkWrites(i.link)) {
       if (!o.canWrite) say(t('Du kannst in diesem Tresor nur lesen.'));
       else setLink(i.link);
@@ -384,6 +390,8 @@ export function useFlows(o: {
     { id: 'weekly-this', name: t('Wochennotiz dieser Woche öffnen'), run: () => void openPeriodic(new Date(), 'weekly'), when: () => prefs.weekly.enabled },
     { id: 'unique-note', name: t('Neue eindeutige Notiz'), run: () => void uniqueNote(), when: () => o.canWrite },
     { id: 'quick-capture', name: t('Schnell erfassen'), run: () => setCapture({ kind: 'capture', text: '', images: [], from: 'capture' }), when: () => o.canWrite },
+    // 9.1.0: with the Agenten-Cockpit (Claude Code on the person's computer reads the photo).
+    { module: 'cockpit', id: 'texterkennung', name: t('Text aus Foto erkennen'), words: t('Foto Kamera Bild Handschrift Texterkennung OCR'), run: () => setOcr(true), when: () => o.canWrite },
     ...prefs.choices.map((c) => ({ id: `quickadd-${c.id}`, name: `QuickAdd: ${c.name}`, run: () => runChoice(c), when: () => o.canWrite })),
   ] as Command[]).map((c) => ({ ...c, module: 'vorlagen' as const }));
 
@@ -431,6 +439,12 @@ export function useFlows(o: {
             setChoice(null);
             await runCapture(c, text);
           }} />
+      )}
+      {ocr && (
+        <OcrDialog vaultId={ws.source.vault.id} folder={o.newFolder || ''} say={say} onClose={() => setOcr(false)} onSaved={(path) => {
+          setOcr(false);
+          void ws.refresh().catch(() => undefined).then(() => ws.open(path));
+        }} />
       )}
       {capture && (
         <CaptureDialog

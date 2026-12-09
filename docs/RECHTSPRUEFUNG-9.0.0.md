@@ -212,3 +212,27 @@ Vor „fertig“ nachzubessern, **alle drei erledigt in Commit `3ce24f2`** (07.1
 Komfortspeicherung beim eigenen Konto und berichtigen die Beschreibung eines bestehenden Protokolls (gleicher Zweck,
 keine neuen Empfänger, keine neuen Pflichten des Betreibers). Erhöht wurde die Version bisher nur bei Änderungen in der
 Sache für Betreiber (zuletzt 8.5.0); Betreiber müssen nicht neu bestätigen.
+
+## Nachtrag 08.12.2026 abends: Änderungen bis zur Veröffentlichung (f27ef8b..aef2ffb)
+
+Geprüft am Diff, keine neuen Abhängigkeiten (`package.json`, `package-lock.json`, `build.gradle` unverändert).
+
+1. **Offline-Änderungen bestehender Notizen (Android-App, `workspace/source.ts`):** Die Änderung wartet in derselben
+   verschlüsselten Warteschlange (`ops:<Tresor>` im privaten Speicher der App, Schlüssel im Android-Keystore) wie seit
+   6.4 neue, umbenannte und gelöschte Notizen, und geht nur an den eigenen Server. Kein neuer Empfänger, keine neue
+   Datenart, kein Browser-Speicher. `DATENSCHUTZ.md` deckt das schon ab („Änderungen, die noch nicht beim Server
+   sind“). Für 9.1 vorgemerkt: im Satz zur Warteschlange von 6.4 „änderst“ ausdrücklich ergänzen (nur Klarstellung).
+2. **Bedienung (Titelumbruch, Statuszeile, „Notizen“ im Menü, Zurück-Taste, Cockpit-Terminal, Blättertasten):** ohne
+   rechtliche Bedeutung. Barrierefreiheit: Umbruch langer Titel statt Überlauf entspricht WCAG 1.4.10 (Reflow), die
+   Zurück-Taste schließt Dialoge wie erwartet; beides verbessert, nichts verschlechtert.
+3. **Öffentlicher Quelltext (AGPL):** Zwei Testdateien (`cockpit-9.0-design.test.ts`, `tokens-9.0.test.ts`) sind wie
+   die übrigen editionsbezogenen Tests nicht im öffentlichen Export. Tests gehören nicht zu dem, was zum Bauen und
+   Installieren nötig ist; der Export baut vollständig (Export-Lauf mit Neubau der Oberfläche und Einbettung der App
+   ohne Fehler, Leak-Prüfung ohne Treffer).
+4. **Release-Texte:** keine Ankündigungen künftiger Funktionen (Entscheidung des Inhabers), Herstellernamen nur
+   beschreibend, keine Aussagen zu Rechtssicherheit.
+5. **Produkthaftung:** Das neue Produkthaftungsgesetz gilt ab 09.12.2026 und erfasst Software als Produkt. 9.0.0 ist
+   am 08.12.2026 in Verkehr gebracht; spätere Versionen fallen unter das neue Recht. Empfehlung unverändert: eine
+   Produkthaftpflicht prüfen (Entscheidung des Inhabers).
+
+Ergebnis: grün. Keine Änderung an Texten oder Code nötig, `LEGAL_TEXT_VERSION` bleibt.

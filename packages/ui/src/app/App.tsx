@@ -4,14 +4,14 @@ import { endSession, takeIdleFlag } from '../session-end.js';
 import { FEEDBACK_URL, LICENSE_ID, noteName, sourceUrlFor, type ModuleId } from '@backsaide/core';
 import { mod, setModules } from './modules.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ApiError, OTHER_SERVER_EVENT, SERVER_BACK_EVENT, SERVER_OFF_EVENT, api, nativeBridge, onSessionIdle, onSessionLost } from '../api.js';
+import { ApiError, OTHER_SERVER_EVENT, PROBE_LOCKED_EVENT, SERVER_BACK_EVENT, SERVER_OFF_EVENT, api, nativeBridge, onSessionIdle, onSessionLost } from '../api.js';
 import { Confirm, Loading, when, type Say } from '../common.js';
 import { fmtDate, setLang, t, tl, ts } from '../i18n.js';
 import { readSettings, writeSettings, type UserSettings } from '../settings-model.js';
 import { SkillsView } from '../skills.js';
 import { applyAppearance, watchPhoneTheme } from '../theme.js';
 import { Icon, WarnMark } from '../icons.js';
-import { dismissHint, fingerprint, loadSeenHints, orderBanners, seenHint, visibleBanners, type BannerKind, type HintId, type HintSeen } from './hinweise.js';
+import { dismissHint, fingerprint, loadSeenHints, orderBanners, SeenMarks, seenHint, visibleBanners, zustandNotWorse, type BannerKind, type HintId, type HintSeen } from './hinweise.js';
 import { APP_VERSION, isNewer } from '../version.js';
 import type { Command } from '../workspace/commands.js';
 import { native, nativeStore, onNativeEvent } from '../native.js';
@@ -19,7 +19,8 @@ import { parseDirectLink } from '../workspace/flows.js';
 import type { FlowIntent, SharedImage } from '../workspace/Flows66.js';
 import { loadEngine } from '../workspace/engine-loader.js';
 import { putNew, readOps, rescueParked, rescueQueue } from '../workspace/offline.js';
-import { NativeSource, V3Source, type TrashItem, type VaultInfo, type VaultSource } from '../workspace/source.js';
+import { installBrowserBack } from './browser-back.js';
+import { BrowserSource, NativeSource, V3Source, onUnsent, unsentCount, type TrashItem, type VaultInfo, type VaultSource } from '../workspace/source.js';
 import { Workspace, useWorkspace } from '../workspace/state.js';
 import { WorkspaceView, swipeToClose } from '../workspace/Workspace.js';
 import { KeysView, MfaRequired, ReserveMode } from './account.js';
@@ -37,6 +38,7 @@ import { Overview, SyncDot, SyncStatus } from './views.js';
 import { SoloView, parseSolo } from '../ext/solo.js';
 import { TermLink } from '../ext/terminal.js';
 import { IdleWarning, idleNotice, useIdleSignOut } from './idle.js';
+import { ProbeLockedDialog } from './probe.js';
 import { onAutoSignOut } from './auto-signout.js';
 import { NewsDialog, loadUnseenNews, type NewsItem } from './neuigkeiten.js';
 import { RatingDialog, loadRatingDue } from './bewertung.js';
@@ -64,6 +66,8 @@ interface Me {
   modules?: Partial<Record<ModuleId, boolean>>;
   modulesFree?: Partial<Record<ModuleId, boolean>>;
   modulesPending?: boolean;
+  /** 9.1.0: on a probe server; `tester` for everyone but the owner (times of the idle warning and the reset). */
+  probe?: { probe: true; tester: boolean; warnMs: number; resetMs: number; until?: string };
 }
 
 /**
@@ -211,6 +215,7 @@ export function App() {
   const [notesAsk, setNotesAsk] = useState(0);
   // 8.8.0 (phone test): the logo brings everything back to the start (menu and drawers closed, a note in front).
   const [homeAsk, setHomeAsk] = useState(0);
+  const [graphAsk, setGraphAsk] = useState(0);
   const [logoutAsk, setLogoutAsk] = useState<string | null>(null);
   // 8.3.0: release notes the person has not confirmed yet (asked once per opening of the page).
   const [news, setNews] = useState<NewsItem[] | null>(null);
@@ -227,7 +232,7 @@ export function App() {
     setHidden((h) => new Set([...h, k]));
     void dismissHint(k, fp).then((list) => { if (list) setSeen(list); });
   };
-  const putOff = (k: HintId, fp: string): boolean => hidden.has(k) || seenHint(seen, k, fp);
+  const putOff = (k: HintId, fp: string): boolean => hidden.has(k) || seenHint(seen, k, fp, k === 'zustand' ? zustandNotWorse : undefined);
   // 7.5.1 (installer test on a test VM): a paired computer but no agent button, because the Agenten-Cockpit is not on in
   // this vault (restricted mode, no admin release or not switched on), and nothing said so. Asked only while the
   // button is missing, and shown after a few seconds, so it does not flash while the work area still loads.
@@ -385,8 +390,16 @@ export function App() {
   const [autoSignOut, setAutoSignOut] = useState(true);
   useEffect(() => setAutoSignOut(me?.autoAbmeldung !== false), [me]);
   useEffect(() => onAutoSignOut(setAutoSignOut), []);
-  const idle = useIdleSignOut(phase === 'app' && !native && autoSignOut, me?.abmeldungLang === true);
-  const idleWarning = <IdleWarning left={idle.left} onStay={idle.stay} />;
+  // 9.1.0: a tester of a probe server always has the idle limit (in the app too, without a sign-out there).
+  const tester = me?.probe?.tester === true ? me.probe : undefined;
+  const idle = useIdleSignOut(phase === 'app' && (tester ? true : !native && autoSignOut), !tester && me?.abmeldungLang === true, tester, native);
+  const idleWarning = <IdleWarning left={idle.left} onStay={idle.stay} {...(tester ? { probe: tester } : {})} />;
+  const [probeLocked, setProbeLocked] = useState(false);
+  useEffect(() => {
+    const on = (): void => setProbeLocked(true);
+    window.addEventListener(PROBE_LOCKED_EVENT, on);
+    return () => window.removeEventListener(PROBE_LOCKED_EVENT, on);
+  }, []);
 
   // 8.8.0 (security review): every way of closing the menu gives focus back to its button (not to the page body).
   const closeMenu = (): void => {
@@ -416,17 +429,20 @@ export function App() {
 
   const source: VaultSource | null = useMemo(() => {
     if (!vault) return null;
-    const s = native ? new NativeSource(vault) : new V3Source(vault);
+    const s = native ? new NativeSource(vault) : new BrowserSource(vault);
     s.personal = personalOf(me);
     return s;
   }, [vault, native, me]);
-  // Messages of the app's offline queue (conflicts, copies) go to the banner.
+  // Messages of the offline queue (app; 9.1.0 browser: new notes) about conflicts and copies go to the banner.
   useEffect(() => {
-    if (!(source instanceof NativeSource)) return;
+    if (!(source instanceof V3Source)) return;
     source.onNotice(say);
     return () => source.onNotice(null);
   }, [source, say]);
   const ws = useMemo(() => (source ? new Workspace(source) : null), [source]);
+  // 9.1.0: new notes made offline in the browser wait in the page's memory only; the page says so while they wait.
+  const [unsent, setUnsent] = useState(unsentCount);
+  useEffect(() => onUnsent(() => setUnsent(unsentCount())), []);
   // The notes load only once nothing blocks the page any more (second factor to set up, new terms to confirm).
   const blocked = !mfaChecked || (mfa !== null && mfa.required && !mfa.enabled) || reconfirm || (operator !== null && !operator.configured);
   useEffect(() => {
@@ -497,11 +513,14 @@ export function App() {
     ws?.openView('graph');
   };
 
-  // 9.0.0 (phone test): "Notizen" on the notes page brings a note to the front, also when the graph is the open tab. From
-  // another page the notes page comes back as it was (8.8: the cockpit stays in front).
   const showNotes = (): void => {
+    // From another page the notes page comes back as it was (8.8: the cockpit stays in front); on the notes page itself a note comes to the front.
     if (page === 'notes') setNotesAsk((n) => n + 1);
-    else setPage('notes');
+    else {
+      // 9.1.0: the cockpit may stay in front, the graph view does not.
+      setPage('notes');
+      setGraphAsk((n) => n + 1);
+    }
     setMenuOpen(false);
   };
 
@@ -550,6 +569,8 @@ export function App() {
       if (window.__bsaBack === back) window.__bsaBack = undefined;
     };
   }, [page]);
+  // 9.1.0: the browser's back button takes the same steps as the Android back key (browser-back.ts).
+  useEffect(() => (native ? undefined : installBrowserBack()), [native]);
   // 9.1.0: with the menu open the back key closes the menu first (the handlers above did not know about it).
   useEffect(() => {
     if (!menuOpen) return;
@@ -586,13 +607,18 @@ export function App() {
   // 9.0.0 (F1): each banner that can be put off has a fingerprint of what it says; "Später" keeps it on the server.
   const zustandChecks = zustand ? zustandBannerChecks(zustand) : [];
   const fp = {
-    zustand: fingerprint([zustand?.overall, ...zustandChecks.map((c) => `${c.name}=${c.state}`)]),
+    // 9.1.0: counting checks carry their count, so more restarts or failed sign-ins show the banner again.
+    zustand: fingerprint([zustand?.overall, ...zustandChecks.map((c) => `${c.name}=${c.state}${(c.name === 'restarts' || c.name === 'signins') && c.value !== null ? `:${c.value}` : ''}`)]),
     cockpit: fingerprint([rechner?.rechner?.name, vault?.id]),
     mfa: 'off',
-    backup: fingerprint([backupInfo?.lastDownload ?? 'none']),
+    // 9.1.0: each further 30 days without a downloaded backup is a worse situation: the banner shows again.
+    backup: fingerprint([backupInfo?.lastDownload ?? 'none', backupInfo?.lastDownload ? Math.floor((Date.now() - Date.parse(backupInfo.lastDownload)) / (30 * 86_400_000)) : null]),
     offer: fingerprint([backupInfo?.offer?.count, backupInfo?.offer?.days]),
     reserve: 'missing',
     renew: 'old',
+    // 9.1.0: the update banner comes back only for a newer version; the probe banner once per access.
+    update: fingerprint([update]),
+    probe: fingerprint([tester?.until ?? 'open']),
   } satisfies Record<HintId, string>;
   const reserveDue = reserve && !reserve.confirmed && !putOff('reserve', fp.reserve);
   const renewDue = reserve?.renew === true && !putOff('renew', fp.renew);
@@ -627,6 +653,7 @@ export function App() {
     });
   };
   if (otherServer) add('other-server', 'warn', t(OTHER_SERVER_TEXT));
+  if (unsent > 0 && !native) add('unsent', 'warn', t('Noch nicht gespeichert – Seite nicht schließen, bis die Verbindung zurück ist.'));
   // 9.0.0 (app audit P3.1): one short sentence in the app.
   if (serverOff && !otherServer) add('server-off', 'warn', native ? t('Offline. Änderungen bleiben auf dem Handy.') : t('Dein Server antwortet nicht, auch nicht nach dem Aufwecken. Er ist vermutlich ganz aus oder ohne Netz. Deine Änderungen bleiben auf dem Handy und gehen raus, sobald er wieder da ist.'));
   if (reserve?.usedAt) add('reserve-used', 'warn', ts('Dein Reserveschlüssel wurde am {d} benutzt. Warst du das nicht, sperre unter „Schlüssel“ alle fremden Schlüssel und erzeuge einen neuen Reserveschlüssel.', { d: fmtDate(reserve.usedAt) }), <button onClick={() => void api('POST', '/v2/reserve/dismiss').then(() => setReserve({ ...reserve, usedAt: null }))}>{t('Gelesen')}</button>);
@@ -634,12 +661,14 @@ export function App() {
   if (mfa?.resetAt) add('mfa-reset', 'warn', ts('Die Zwei-Faktor-Anmeldung wurde am {d} zurückgesetzt. Warst du das nicht, sperre unter „Schlüssel“ fremde Schlüssel und schalte Zwei-Faktor wieder ein.', { d: fmtDate(mfa.resetAt) }), <button onClick={() => void api('POST', '/v2/mfa/dismiss').then(() => setMfa({ ...mfa, resetAt: null })).catch(() => say(t('Das ging nicht.')))}>{t('Gelesen')}</button>);
   if (zustand && zustandChecks.length > 0 && !putOff('zustand', fp.zustand)) add('zustand', zustand.overall === 'critical' ? 'warn' : 'security', zustandBannerText(zustand), <><button class="primary" onClick={() => { later('zustand'); requestAdminTab('health'); go('admin'); }}>{t('Zustand ansehen')}</button>{laterButton('zustand')}</>);
   if (mfaDue) add('mfa', 'security', ts('Schalte die Zwei-Faktor-Anmeldung ein: Ein gestohlener Schlüssel genügt dann nicht mehr.'), <><button class="primary" onClick={() => go('keys', 'mfa')}>{t('Jetzt einrichten')}</button>{laterButton('mfa')}</>);
-  if (reserveDue) add('reserve', 'security', ts('Du hast noch keinen Reserveschlüssel. Mit ihm kommst du an deinen Server, wenn du alle anderen Schlüssel verloren hast.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erzeugen')}</button>{laterButton('reserve')}</>);
-  if (renewDue) add('renew', 'security', ts('Dein Reserveschlüssel stammt aus einer älteren Version. Bitte erzeuge einen neuen und schreibe ihn auf.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erneuern')}</button>{laterButton('renew')}</>);
-  if (backupDue) add('backup', 'security', <>{backupInfo?.lastDownload ? t('Deine letzte heruntergeladene Sicherung ist vom {d}.', { d: when(backupInfo.lastDownload) }) : t('Du hast noch keine Sicherung heruntergeladen.')} {t('Geht der Server kaputt, bringt sie deine Notizen zurück.')}</>, <><a class="btn primary" href="/v2/backup" download onClick={() => later('backup')}>{t('Sicherung herunterladen')}</a>{laterButton('backup')}</>);
+  // 9.1.0: testers of a probe server see what the server is for; keys, reserve and backups are not their business there.
+  if (tester && !putOff('probe', fp.probe)) add('probe', 'tip', <>{tester.until ? t('Probe-Server: Dein Zugang gilt bis {d}.', { d: fmtDate(Date.parse(tester.until), { day: 'numeric', month: 'long' }) }) : t('Probe-Server.')} {t('Nach {n} Minuten ohne Bedienung wird dein Tresor auf den Beispielinhalt zurückgesetzt. Bitte keine echten Daten ablegen.', { n: Math.round(tester.resetMs / 60_000) })}</>);
+  if (reserveDue && !tester) add('reserve', 'security', ts('Du hast noch keinen Reserveschlüssel. Mit ihm kommst du an deinen Server, wenn du alle anderen Schlüssel verloren hast.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erzeugen')}</button>{laterButton('reserve')}</>);
+  if (renewDue && !tester) add('renew', 'security', ts('Dein Reserveschlüssel stammt aus einer älteren Version. Bitte erzeuge einen neuen und schreibe ihn auf.'), <><button class="primary" onClick={() => go('keys', 'reserve')}>{t('Jetzt erneuern')}</button>{laterButton('renew')}</>);
+  if (backupDue && !tester) add('backup', 'security', <>{backupInfo?.lastDownload ? t('Deine letzte heruntergeladene Sicherung ist vom {d}.', { d: when(backupInfo.lastDownload) }) : t('Du hast noch keine Sicherung heruntergeladen.')} {t('Geht der Server kaputt, bringt sie deine Notizen zurück.')}</>, <><a class="btn primary" href="/v2/backup" download onClick={() => later('backup')}>{t('Sicherung herunterladen')}</a>{laterButton('backup')}</>);
   if (settled && !agentOn && rechner?.rechner && vault && !putOff('cockpit', fp.cockpit)) add('cockpit', 'tip', t('Dein Rechner „{name}“ ist gekoppelt, aber das Agenten-Cockpit ist in diesem Tresor noch nicht eingeschaltet. Erst dann erscheint oben der Agent.', { name: rechner.rechner.name }), <><button class="primary" onClick={() => { later('cockpit'); requestSettingsTab('extensions'); go('settings'); }}>{t('Zeigen, was fehlt')}</button>{laterButton('cockpit')}</>);
   if (backupInfo?.offer && !putOff('offer', fp.offer)) add('offer', 'tip', offerText(backupInfo.offer), <><button class="primary" onClick={() => { later('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('delete', o).then(say); }}>{t('Ja, löschen')}</button><button class="link" onClick={() => { later('offer'); const o = backupInfo.offer; if (o) void answerBackupOffer('later', o).then(say); }}>{t('Später')}</button></>);
-  if (update) add('update', 'tip', <>{t('Neue Version {v} verfügbar (du hast {a}).', { v: update, a: APP_VERSION })} {native ? t('Öffne die Adresse deines Servers im Browser, hänge /download an und lade die neue App.') : <a href="/download">{t('Zum Download')}</a>}</>);
+  if (update && !putOff('update', fp.update)) add('update', 'tip', <>{t('Neue Version {v} verfügbar (du hast {a}).', { v: update, a: APP_VERSION })} {native ? t('Öffne die Adresse deines Servers im Browser, hänge /download an und lade die neue App.') : <a href="/download">{t('Zum Download')}</a>}</>);
   const { shown, more } = visibleBanners(orderBanners(hints), allHints);
 
   return (
@@ -656,6 +685,8 @@ export function App() {
                 <button role="menuitem" onClick={showNotes}>{t('Notizen')}</button>
                 <button role="menuitem" onClick={() => go('overview')}>{t('Übersicht')}</button>
                 {mod('graph') && <button role="menuitem" onClick={openGraph}>{t('Vernetzung')}</button>}
+                {/* 9.1.0: text recognition from a photo (Claude Code on the person's computer), also in the app. */}
+                {mod('cockpit') && vault?.access !== 'read' && <button role="menuitem" data-menu-ocr="" onClick={() => { showNotes(); setIntent({ kind: 'ocr' }); }}>{t('Text aus Foto')}</button>}
                 <button role="menuitem" onClick={() => go('trash')}>{t('Papierkorb')}</button>
                 {mod('skills') && <button role="menuitem" onClick={() => go('skills')}>{t('Skills')}</button>}
                 <hr />
@@ -691,6 +722,8 @@ export function App() {
           {agentButton}
         </div>
       </header>
+      {/* 9.1.0: banners in sight for a few seconds count as seen (until their content changes). */}
+      <SeenMarks list={shown.flatMap((h) => (h.key in fp ? [{ id: h.key as HintId, fp: fp[h.key as HintId] }] : []))} />
       {(banner || shown.length > 0) && (
         <div class="banners">
           {/* 7.4.4: only the × closes the message, so its text can be selected and copied. */}
@@ -701,9 +734,9 @@ export function App() {
       <div class={`body ${page === 'notes' ? 'work' : 'wide'}`}>
         {page === 'notes' && ws && (
           <WorkspaceView key={ws.source.vault.id} ws={ws} settings={settings} onSettings={saveSettings} readOnly={false} say={say} appCommands={appCommands} findCommands={findCommands}
-            agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} onAgentAvailable={setAgentOn}
+            agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} graphAsk={graphAsk} onAgentAvailable={setAgentOn}
             vaults={vaults}
-            intent={intent && (intent.kind === 'capture' || linkVault === ws.source.vault.id) ? intent : null}
+            intent={intent && (intent.kind === 'capture' || intent.kind === 'ocr' || linkVault === ws.source.vault.id) ? intent : null}
             onIntentDone={() => { setIntent(null); setLinkVault(null); }}
             onSwitchVault={(id, i) => { switchVault(id); setIntent(i); }} />
         )}
@@ -717,7 +750,7 @@ export function App() {
             {page === 'settings' && <Settings key={jump} settings={settings} onChange={saveSettings} vault={vault} onLogout={() => void logout()} say={say} admin={isAdmin} />}
             {page === 'about' && <AboutView onHome={() => setPage('notes')} onLegal={(d) => { setLegalDoc(d); setPage('legal'); }} />}
             {page === 'legal' && <LegalView doc={legalDoc} onDoc={setLegalDoc} onBack={() => setPage('notes')} />}
-            {page === 'admin' && me && <AdminView key={jump} isAdmin={isAdmin} isOwner={isOwner} me={me.user.id} say={say} />}
+            {page === 'admin' && me && <AdminView key={jump} isAdmin={isAdmin} isOwner={isOwner} me={me.user.id} say={say} probe={me.probe?.probe === true} />}
           </main>
         )}
       </div>
@@ -740,6 +773,7 @@ export function App() {
       {news && <NewsDialog items={news} onClose={() => setNews(null)} />}
       {rating && <RatingDialog onClose={() => setRating(false)} />}
       {idleWarning}
+      {probeLocked && <ProbeLockedDialog onClose={() => setProbeLocked(false)} />}
     </div>
   );
 }

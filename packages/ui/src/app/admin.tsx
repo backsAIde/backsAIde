@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, api } from '../api.js';
 import { Confirm, Hint, Tabs, useConfirm, usePrompt, when, type Say } from '../common.js';
 import { qrSvg } from '../qr.js';
+import { AdminInvites } from './probe.js';
 import { useShareOrigin } from '../public-origin.js';
 import type { VaultInfo } from '../workspace/source.js';
 import { IdleOptOutPolicy } from './auto-signout.js';
@@ -49,7 +50,7 @@ function errText(e: unknown): string {
   return m ? t(m) : t('Das ging nicht ({s}).', { s: e.status });
 }
 
-export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isOwner: boolean; me: string; say: Say }) {
+export function AdminView({ isAdmin, isOwner, me, say, probe = false }: { isAdmin: boolean; isOwner: boolean; me: string; say: Say; probe?: boolean }) {
   // 7.5.0: the banner of the self-monitoring opens the page on "Zustand".
   // 8.6.0: or the search; a tab the person does not have falls back to the first one (the request is always taken).
   const [tab, setTab] = useState<AdminTab>(() => {
@@ -60,6 +61,8 @@ export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isO
   const [applications, reloadApplications] = useApplicationCount(isAdmin);
   const tabs: { id: AdminTab; label: string }[] = [
     ...(isAdmin ? [{ id: 'overview' as const, label: t('Übersicht') }, { id: 'users' as const, label: t('Benutzer') }, { id: 'devices' as const, label: t('Geräte') }] : []),
+    // 9.1.0: invitations of a probe server (owner only).
+    ...(probe && isOwner ? [{ id: 'invites' as const, label: t('Einladungen') }] : []),
     // 7.5: applications to join, with the number of open ones.
     ...(isAdmin ? [{ id: 'applications' as const, label: applications ? `${t('Bewerbungen')} (${applications})` : t('Bewerbungen') }] : []),
     // 7.5.0: backup centre and self-monitoring.
@@ -83,6 +86,7 @@ export function AdminView({ isAdmin, isOwner, me, say }: { isAdmin: boolean; isO
         {tab === 'health' && <ZustandPanel say={say} onTab={setTab} />}
         {tab === 'applications' && <AdminApplications say={say} onChange={reloadApplications} />}
         {tab === 'modules' && <AdminModules say={say} />}
+        {tab === 'invites' && probe && isOwner && <AdminInvites say={say} />}
       </div>
     </section>
   );

@@ -95,7 +95,8 @@ test('hints: "Später" goes to the server (GET/POST /v3/me/hinweise), never into
     globalThis.fetch = old;
   }
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ['GET /v3/me/hinweise', 'POST /v3/me/hinweise']);
-  assert.deepEqual(calls[1]?.body, { id: 'backup', fingerprint: 'none' });
+  // 9.1.0: kept until the content changes (seen or "Später" alike).
+  assert.deepEqual(calls[1]?.body, { id: 'backup', fingerprint: 'none', days: null });
 });
 
 test('hints: an older server without the endpoint shows every banner', async () => {

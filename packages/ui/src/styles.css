@@ -224,6 +224,10 @@ button:disabled, button:disabled:hover, a.btn[aria-disabled='true'] {
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 /* Buttons placed one after another in running text or a cell keep a gap as well. */
 :where(p, li, td, dd) > :is(button:not(.link), a.btn) + :is(button:not(.link), a.btn) { margin-inline-start: var(--space-2); }
+/* 9.1.0: a button right after a key or code on the same line ("Kopieren") does not touch it either. */
+:where(code, kbd) + :is(button:not(.link), a.btn) { margin-inline-start: var(--space-2); }
+/* 9.1.0: the button row at the end of a form without a grid keeps its distance from what stands above it. */
+.flow-settings > .actions { margin-top: var(--space-3); }
 
 /* Fields: one look for every kind of text field, choice and text area. */
 input:where([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], [type='tel'], [type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week'], :not([type])), select, textarea {
@@ -297,6 +301,7 @@ input[type='color'] { width: 40px; height: 36px; padding: 0; border: 1px solid v
 /* The agent button: a status dot for the person's computer (green connected, grey not), always with text in the tooltip. */
 .agent-btn .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
 .agent-btn .dot.on { width: 8px; height: 8px; background: var(--ok); }
+.agent-btn .dot.off { width: 8px; height: 8px; background: var(--danger); }
 /* Claude runs on the server instead: a ring in the accent colour. */
 .agent-btn .dot.srv { width: 9px; height: 9px; background: transparent; box-shadow: inset 0 0 0 2px var(--accent); }
 .search { flex: 1 1 200px; max-width: 520px; }
@@ -617,13 +622,24 @@ header.top { grid-template-columns: minmax(0, 1fr) auto; }
 .top .brand { font-size: 25px; gap: 10px; letter-spacing: -0.01em; }
 .top .brand-icon { width: 40px; height: 40px; border-radius: 10px; }
 .brand-word { white-space: nowrap; }
+/* 9.1.0 (owner's wish 08.12.): "AI" stands out in the word mark by size too. */
+/* 9.1.0: the word mark picture fills the room the top bar leaves it (at most 52 px high), kept in proportion. */
+/* 9.1.0 (owner's wish 08.12.): the word mark takes all the room between the menu and the buttons, centred. */
+.top-left { flex: 1 1 auto; }
+.top-left > .brand, .top-left > .brand-group { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+.top .brand { padding: 0; max-width: 100%; border: 0; background: none; }
+.brand-wort { display: block; width: 100%; height: auto; max-height: 56px; object-fit: contain; }
+.brand-wort--dunkel { display: none; }
+:root[data-theme='dark'] .brand-wort--dunkel { display: block; }
+:root[data-theme='dark'] .brand-wort--hell { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .brand-wort--dunkel { display: block; }
+  :root[data-theme='auto'] .brand-wort--hell { display: none; }
+}
 .top .menu-btn, .top .notes-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 /* Counter-check 20: the logo button is a real target (at least 24 px, 44 px on touch). */
 .top .brand { min-height: 40px; min-width: 40px; }
 /* The app's connection dot (no footer there). */
-.sync-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; margin-inline: var(--space-1); }
-.sync-dot.on { background: var(--ok); }
-.sync-dot.bad { background: var(--danger); }
 /* P2.7 (app): the agent button always says "Agent", the dot beside it. */
 .agent-btn { display: inline-flex; align-items: center; gap: 6px; padding-inline: var(--space-3); }
 .agent-word { white-space: nowrap; font-weight: 600; }
@@ -688,7 +704,7 @@ header.top { grid-template-columns: minmax(0, 1fr) auto; }
 /* workspace.css paints the old picture tile on `.logo-card`; the text logo has none. */
 button.logo-card { background: none; }
 button.logo-card:hover { background: var(--surface-2); }
-.logo-card .logo-icon { width: 72px; height: 72px; border-radius: 18px; background: var(--logo-tile); box-shadow: var(--shadow-pop); }
+.logo-card .logo-icon { width: 81px; height: 90px; }
 .logo-card .logo-word { font: 800 30px/1.1 var(--font-ui); letter-spacing: -0.01em; }
 .logo-card .logo-sub { font-size: var(--fs-sm); color: var(--muted); letter-spacing: 0.02em; }
 .page > .logo-card { justify-self: start; padding-inline: 0; }

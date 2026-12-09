@@ -14,9 +14,9 @@ import { decrypt, encrypt } from './crypto/envelope.js';
 /**
  * Version of the terms the operator confirmed. 6.1 (2026-11-18): operator's duty and liability for further
  * users (legal check 6.0). A server whose operator confirmed an older version asks the
- * owner once to confirm the new one (`needsReconfirm`).
+ * owner once to confirm the new one (`needsReconfirm`). 9.1.0 (2026-12-09): Text aus Foto in the privacy notice.
  */
-export const LEGAL_TEXT_VERSION = '2026-11-30-entwurf';
+export const LEGAL_TEXT_VERSION = '2026-12-09-entwurf';
 
 export interface OperatorPublic {
   kind: 'person' | 'company';
