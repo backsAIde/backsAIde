@@ -7,7 +7,7 @@ import { exportFolder } from '../src/umzug/stream.js';
 import { muBoot } from './support/mu-boot.js';
 
 /**
- * 9.1.1 (Sonar S8786, review bericht-redos.md): folder parameters, merge/extract, Vorgang history and the extension
+ * 9.1.1 (super-linear regex review): folder parameters, merge/extract, Vorgang history and the extension
  * `notes.list` call ran regular expressions that backtracked quadratically on crafted input, on the server's main
  * thread. Every case runs on a worst-case input of at least 50k characters and must stay far below the old times
  * (seconds); the expected results on normal input were recorded from the code BEFORE the fix.

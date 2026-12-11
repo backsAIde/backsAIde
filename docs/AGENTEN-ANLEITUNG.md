@@ -26,7 +26,7 @@ gleichen Stand bekommt.
 **Neu in 7.3: Claude rechnet auf deinem eigenen PC.** Mit dem Rechner-Agenten läuft Claude Code für deine
 Cockpit-Sitzungen auf deinem Rechner, der Server reicht nur die Ein- und Ausgabe weiter. So bremsen sich mehrere
 Personen nicht gegenseitig aus, und ein kleiner Server wie der Pi bleibt frei. So geht es:
-1. Paket `backsAIde-Rechner-7.4.0-windows.zip` entpacken und `Installieren.vbs` doppelklicken (Node.js ist dabei;
+1. `backsAIde-Rechner-<Version>-Setup.exe` ausführen (seit 9.1.2 ein normaler Installer; Node.js ist dabei;
    nötig ist nur Claude Code, angemeldet mit deinem eigenen Claude-Konto). Unten rechts erscheint das backsAIde-Symbol.
 2. In backsAIde unter Menü › Schlüssel › Gerät verbinden auf „Rechner für den Agenten“ und „Koppel-Text kopieren“ klicken.
 3. Rechtsklick auf das Symbol › „Koppeln …“: Der Text ist eingefügt, das Fenster zeigt den Server-Namen. Stimmt er,

@@ -49,8 +49,9 @@ export function createHttpServer(service: Service, extraHandler?: Handler, tls?:
       socket.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n', () => socket.destroy());
       return;
     }
+    // 9.1.2: says why, as the REST answers do, so the computer agent can tell "locked" from a proxy whose backend is gone.
     if (service.isLocked) {
-      socket.end('HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: 26\r\n\r\n{"error":"server_locked"}\n');
       return;
     }
     try {

@@ -157,7 +157,7 @@ export const linkScanners = { wikiHits, mdLinkHits, footRefHits };
 const TAG = /(^|[\s(,;])#([\p{L}\p{N}\p{M}_\-/]+)/gu;
 const TASK = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s?(.*)$/;
 // 9.1.1: the text may neither start nor end with a blank, so the lazy text no longer rescans a long blank run at every
-// step (ReDoS, Sonar S8786: "# a" + many blanks + "b" took hours). Same headings; an empty text is `undefined`, not ''.
+// step (ReDoS: "# a" + many blanks + "b" took hours). Same headings; an empty text is `undefined`, not ''.
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*?)(?<![ \t]))?(?:[ \t]+#+)?[ \t]*$/;
 const BLOCK_ID = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/;
 const FOOT_DEF = /^\[\^([^\]\s]+)\]:/;

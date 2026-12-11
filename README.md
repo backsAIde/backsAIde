@@ -8,11 +8,29 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.1.2</b> (10.12.2026): Rechner-Agent für Windows mit normalem Installer</summary>
+
+- **Warum der Umbau:** Der Rechner-Agent für Windows wurde **ausschließlich wegen der vielen Fehlermeldungen und
+  Fehlalarme von Virenschutzprogrammen** umgebaut. Sie hielten den bisherigen Installer (ein Skript, das PowerShell
+  startet) fälschlich für Schadsoftware und entfernten Teile des Agenten. An den Funktionen ändert sich nichts.
+- **Neu:** ein normaler Installer `backsAIde-Rechner-9.1.2-Setup.exe`. Er installiert nur für deinen Benutzer, ohne
+  Administratorrechte, mit Eintrag unter Apps und im Startmenü. Entfernen über Windows-Einstellungen › Apps. Das
+  Programm ist noch nicht digital signiert; Windows kann beim ersten Start warnen („Weitere Informationen“, „Trotzdem
+  ausführen“).
+- **Nach einem Server-Neustart** sagt der Agent jetzt klar, dass der Server gesperrt ist (Sprechblase am Symbol), statt
+  „nicht erreichbar“. Nach der Anmeldung verbindet er sich von selbst.
+- **Behoben:** Die Handy-App fand Änderungen ohne Netz in manchen Telefonsprachen nicht wieder.
+- **Update von 9.1.1:** Server drüberspielen, Notizen bleiben unverändert. Rechner-Agent: neuen Installer ausführen,
+  er räumt die alte Fassung weg, die Kopplung bleibt. Handbücher neu. Details in `docs/versionen/9.1.2.md`.
+
+</details>
+
+<details>
 <summary><b>9.1.1</b> (09.12.2026): Sicherheitsupdate, bitte einspielen</summary>
 
 - **Server per präparierter Notiz einfrieren (ReDoS) behoben:** Sehr lange, gezielt gebaute Zeilen konnten den Server
   für alle blockieren, auch nach jedem Neustart. 34 Suchmuster in Server, Abfragen und Import arbeiten jetzt linear,
-  14 im Browser und in Erweiterungen ebenso. Gefunden bei der Durchsicht aller 531 Befunde von SonarQube Cloud.
+  14 im Browser und in Erweiterungen ebenso. Gefunden bei einer externen Code-Prüfung.
 - **Härtung:** WebSocket-Pfade geprüft wie normale Anfragen, Mail-Schutz erkennt NAT64-Adressen, Installer für Linux
   und Mac prüfen Node.js gegen eine feste Prüfsumme und laden nur über HTTPS.
 - **Behoben:** Neulade-Schleife der Anmeldeseite nach Ablauf einer Sitzung, Speicherfehler gemeinsamer Notizen werden

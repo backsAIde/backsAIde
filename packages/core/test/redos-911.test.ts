@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LinkResolver, docsFromTexts, extractMeta, makeHost, parseBase, parseDql, renameTag, runBase, runDql, taskAssignees, toggleTask } from '../src/index.js';
 
 /**
- * 9.1.1 (Sonar S8786, review bericht-redos.md): regular expressions in note indexing, tag rename, Bases/Dataview,
+ * 9.1.1 (super-linear regex review): regular expressions in note indexing, tag rename, Bases/Dataview,
  * assignments, link index and task toggle backtracked quadratically on crafted input, so one note or one query could
  * block the server for minutes to hours. Every case runs on the worst-case input of the review (at least 50k characters
  * in total) and must stay far below the old times (seconds); the expected results on normal input were recorded from

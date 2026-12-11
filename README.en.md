@@ -8,11 +8,28 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.1.2</b> (10.12.2026): computer agent for Windows with a normal installer</summary>
+
+- **Why the rebuild:** the computer agent for Windows was rebuilt **solely because of the many error messages and
+  false alarms from antivirus programs**. They wrongly took the previous installer (a script that starts PowerShell)
+  for malware and removed parts of the agent. Its features stay the same.
+- **New:** a normal installer `backsAIde-Rechner-9.1.2-Setup.exe`. It installs for your user only, without
+  administrator rights, with an entry under Apps and in the Start menu. Remove it in Windows Settings › Apps. The
+  program is not digitally signed yet; Windows may warn on the first start (“More info”, “Run anyway”).
+- **After a server restart** the agent now says clearly that the server is locked (balloon at its icon) instead of
+  “not reachable”. After you sign in it reconnects by itself.
+- **Fixed:** in some phone languages the phone app did not find changes made offline again.
+- **Update from 9.1.1:** install the server over the old one, notes stay unchanged. Computer agent: run the new
+  installer, it removes the old version, the pairing stays. New handbooks. Details in `docs/versionen/9.1.2.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.1.1</b> (09.12.2026): security update, please install</summary>
 
 - **Fixed: freezing the server with a crafted note (ReDoS).** Very long, specially built lines could block the server
   for everyone, again after every restart. 34 patterns in the server, queries and import now run in linear time, 14 in
-  the browser and extensions too. Found while going through all 531 findings of SonarQube Cloud.
+  the browser and extensions too. Found in an external code review.
 - **Hardening:** WebSocket paths are checked like normal requests, the mail guard recognises NAT64 addresses, the
   Linux and Mac installers check Node.js against a fixed checksum and download over HTTPS only.
 - **Fixed:** the sign-in page reloading in a loop after a session expired, failed saves of shared notes are retried,

@@ -10,12 +10,32 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.1.2</b> (10.12.2026) : agent Windows avec un installateur classique</summary>
+
+- **Pourquoi cette refonte :** l'agent pour Windows a été refait **uniquement à cause des nombreux messages d'erreur
+  et fausses alertes des antivirus**. Ils prenaient à tort l'ancien installateur (un script qui lance PowerShell) pour
+  un logiciel malveillant et supprimaient des parties de l'agent. Les fonctions restent les mêmes.
+- **Nouveau :** un installateur classique `backsAIde-Rechner-9.1.2-Setup.exe`. Il installe pour ton seul utilisateur,
+  sans droits d'administrateur, avec une entrée dans Applications et le menu Démarrer. Désinstallation dans Paramètres
+  Windows › Applications. Le programme n'est pas encore signé numériquement ; Windows peut avertir au premier lancement
+  (« Informations complémentaires », « Exécuter quand même »).
+- **Après un redémarrage du serveur**, l'agent indique clairement que le serveur est verrouillé (bulle sur l'icône) au
+  lieu de « injoignable ». Après ta connexion, il se reconnecte tout seul.
+- **Corrigé :** dans certaines langues du téléphone, l'application ne retrouvait pas les modifications faites hors
+  ligne.
+- **Mise à jour depuis 9.1.1 :** installer le serveur par-dessus, les notes restent inchangées. Agent : lancer le
+  nouvel installateur, il retire l'ancienne version, l'appairage reste. Nouveaux manuels. Détails dans
+  `docs/versionen/9.1.2.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>9.1.1</b> (09.12.2026) : mise à jour de sécurité, à installer</summary>
 
 - **Corrigé : bloquer le serveur avec une note piégée (ReDoS).** Des lignes très longues, construites exprès,
   pouvaient bloquer le serveur pour tout le monde, même après chaque redémarrage. 34 motifs dans le serveur, les
-  requêtes et l'import tournent désormais en temps linéaire, 14 dans le navigateur et les extensions aussi. Trouvé en
-  passant en revue les 531 constats de SonarQube Cloud.
+  requêtes et l'import tournent désormais en temps linéaire, 14 dans le navigateur et les extensions aussi. Trouvé lors
+  d'une revue de code externe.
 - **Renforcement :** les chemins WebSocket sont vérifiés comme les requêtes normales, la protection du courriel
   reconnaît les adresses NAT64, les installeurs Linux et Mac vérifient Node.js avec une somme fixe et ne téléchargent
   qu'en HTTPS.

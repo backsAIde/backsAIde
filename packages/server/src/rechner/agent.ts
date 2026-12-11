@@ -1,10 +1,11 @@
 import { mcpServersConfig, type McpServerEntry } from '@backsaide/core';
 import { randomBytes } from 'node:crypto';
-import { constants, existsSync, statSync } from 'node:fs';
+import { appendFileSync, constants, existsSync, statSync } from 'node:fs';
 import { lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { delimiter, join, resolve } from 'node:path';
+import { format } from 'node:util';
 import { homedir, hostname } from 'node:os';
 import { WebSocket } from 'ws';
 import { execWithInput } from '../ext/term/launch.js';
@@ -77,7 +78,7 @@ export const COMMAND_TOOLS = ['Bash', 'PowerShell', 'Monitor'] as const;
 /** 8.2: Claude Code's tools blocked unless the person allows them at pairing (8.6.0: all command tools). */
 export const DEFAULT_BLOCKED: readonly string[] = COMMAND_TOOLS;
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
-/** 8.6.0: the tray menu entry that switches commands (same text in rechner-tray.ps1 and in the cockpit). */
+/** 8.6.0: the tray menu entry that switches commands (same text in the Windows symbol RechnerApp.cs and in the cockpit). */
 export const COMMANDS_MENU = 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)';
 const isCommandTool = (n: string): boolean => COMMAND_TOOLS.some((c) => c.toLowerCase() === n.toLowerCase());
 
@@ -282,6 +283,16 @@ export function checkUrl(u: string): string {
   return `${url.protocol}//${url.host}`;
 }
 
+/** Security review 9.1.2: server text for the log as one line without control characters (the symbol shows log lines). */
+export function oneLine(s: string): string {
+  return s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+}
+
+/** 9.1.2: how much of a refused connection's answer is read (the reason is a short JSON). */
+const REFUSAL_MAX = 4096;
+/** 9.1.2: the largest answer a call reads; a longer one ends the call with an error. */
+const CALL_MAX = 1024 * 1024;
+
 /** One HTTP call to the server (pinned when the server has no public certificate), with the answer's headers. */
 export async function call(base: string, pin: string | null, method: string, path: string, headers: Record<string, string>, body?: string): Promise<{ status: number; text: string; headers: IncomingHttpHeaders }> {
   const url = new URL(path, base);
@@ -290,7 +301,13 @@ export async function call(base: string, pin: string | null, method: string, pat
   return new Promise((ok, fail) => {
     const r = req(url, { method, headers: { ...headers, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, agent: false, timeout: 30_000, ...tls }, (res) => {
       const parts: Buffer[] = [];
-      res.on('data', (c: Buffer) => parts.push(c));
+      let size = 0;
+      res.on('data', (c: Buffer) => {
+        size += c.length;
+        // Security review 9.1.2: a hostile answer cannot fill the memory.
+        if (size > CALL_MAX) { fail(new Error('answer too large')); r.destroy(); return; }
+        parts.push(c);
+      });
       res.on('end', () => ok({ status: res.statusCode ?? 0, text: Buffer.concat(parts).toString('utf8'), headers: res.headers }));
       res.on('error', fail);
     });
@@ -384,8 +401,16 @@ export async function checkAusweis(base: string, pin: string | null, expected: s
   return { verdict: 'ok', fingerprint: expected ?? claimed, pin: https && bound ? tls : pin, bound };
 }
 
-/** 8.5.0: the words in the log line the tray watches for to say the server is probably off (rechner-tray.ps1). */
+/** 8.5.0: the words in the log line the Windows symbol watches for to say the server is probably off (RechnerApp.cs). */
 export const SERVER_OFF_MARK = 'nicht nach dem Aufwecken';
+
+/**
+ * 9.1.2 (found 10.12.2026): a server that restarted stays locked until someone signs in and refuses the agent with 503.
+ * The agent took that for "off", sent wake packets and said "probably off". Now it says what to do; the symbol watches
+ * for these words (RechnerApp.cs).
+ */
+export const SERVER_LOCKED_MARK = 'Server ist gesperrt';
+const LOCKED_TEXT = `Der ${SERVER_LOCKED_MARK} (zum Beispiel nach einem Neustart). Bitte einmal in backsAIde anmelden, dann verbindet sich der Agent von selbst.`;
 
 /** 8.5.0: the text for a failed identity check; nothing was sent in every case. */
 export const AUSWEIS_FAIL = 'Das ist nicht dein backsAIde-Server: Er kann den gespeicherten Server-Ausweis nicht vorweisen. Es wurde nichts gesendet. Prüfe die Adresse und dein Netz (fremdes WLAN?) und vergleiche den Ausweis in backsAIde unter Einstellungen › Über.';
@@ -502,6 +527,7 @@ export class RechnerAgent {
   private wokeAt = 0;
   private lastWake = 0;
   private offWarned = false;
+  private lockedSaid = false;
   /** 8.5.0: the TLS key the last identity check saw; every request with the key goes only there. */
   private pin: string | null = null;
   private readonly log: (line: string) => void;
@@ -587,11 +613,14 @@ export class RechnerAgent {
     this.ws = ws;
     ws.on('unexpected-response', (_req, res) => {
       const parts: Buffer[] = [];
+      let size = 0;
       res.on('error', () => this.later());
-      res.on('data', (c: Buffer) => parts.push(c));
+      // Security review 9.1.2: only the start of a refusal is read (a hostile answer cannot fill the memory).
+      res.on('data', (c: Buffer) => { if (size < REFUSAL_MAX) { parts.push(c); size += c.length; } });
       res.on('end', () => {
         const text = Buffer.concat(parts).toString('utf8');
         if (res.statusCode === 401 || res.statusCode === 403) this.fatal(text.includes('totp_required') ? 'Der Server verlangt einen Code: bitte neu koppeln.' : 'Der Server nimmt den Schlüssel dieses Rechners nicht mehr an (widerrufen?). Bitte neu koppeln.');
+        else if (res.statusCode === 503) void this.lockedOrLater(text);
         else this.later();
       });
     });
@@ -634,6 +663,7 @@ export class RechnerAgent {
       this.wokeAt = 0;
       this.lastWake = 0;
       this.offWarned = false;
+      this.lockedSaid = false;
       void this.learnWake();
     });
     ws.on('message', (data: Buffer, isBinary: boolean) => {
@@ -694,12 +724,33 @@ export class RechnerAgent {
     }
   }
 
-  private later(): void {
+  /**
+   * 9.1.2: a 503 on connecting. A locked server says `server_locked`; a server before 9.1.2 answers without a body, so
+   * then its public health answer is asked. Anything else (a proxy whose backend is gone) is "not reachable" as before.
+   */
+  private async lockedOrLater(body: string): Promise<void> {
+    let locked = body.includes('server_locked');
+    if (!locked && !body) try {
+      const r = await call(this.cfg.url, this.pin, 'GET', '/v2/health', {});
+      locked = r.status === 200 && (JSON.parse(r.text) as { locked?: unknown }).locked === true;
+    } catch {
+      // no answer: as before
+    }
+    if (!locked) return this.later();
+    if (!this.lockedSaid) {
+      this.lockedSaid = true;
+      this.log(LOCKED_TEXT);
+    }
+    this.later(true);
+  }
+
+  private later(awake = false): void {
     if (this.stopped || this.retry) return;
-    this.wake();
+    // A locked server is awake: no wake packets, no "probably off".
+    if (!awake) this.wake();
     const wait = this.deps.retryMs ? this.deps.retryMs(this.attempt) : Math.min(60_000, 2000 * 2 ** Math.min(this.attempt, 5));
     this.attempt++;
-    if (this.attempt === 1) this.log('Server nicht erreichbar, neuer Versuch läuft …');
+    if (this.attempt === 1 && !awake) this.log('Server nicht erreichbar, neuer Versuch läuft …');
     // 8.4.2 (Linux test server, 29.11.2026): this timer keeps the agent alive while the server is away. It was unref'd, so an
     // agent without running sessions ended silently after "neuer Versuch läuft" and never came back. stop() clears it.
     this.retry = setTimeout(() => {
@@ -762,7 +813,7 @@ export class RechnerAgent {
         this.send({ t: 'projects', req: m.req, names: await projectList(this.cfg.workdir), cmds: commandsBlocked(await this.blockedNow()) ? 'blocked' : 'allowed' });
         return;
       case 'bye':
-        this.log(`Der Server beendet die Verbindung: ${m.why}`);
+        this.log(`Der Server beendet die Verbindung: ${oneLine(m.why)}`);
         return;
     }
   }
@@ -1014,6 +1065,30 @@ export class RechnerAgent {
   }
 }
 
+/** 9.1.2: console.log/console.error of the agent go to the end of `file` (UTF-8, one line each, formatted as the
+ * console does), never to a pipe. */
+export function logToFile(file: string): void {
+  console.log = console.error = console.warn = (...a: unknown[]): void => {
+    try { appendFileSync(file, `${format(...a)}\r\n`, 'utf8'); } catch { /* a full or locked disk must not stop the agent */ }
+  };
+}
+
+/** 9.1.2: calls `onGone` once when the process `pid` no longer exists (checked every `everyMs`). */
+export function watchParent(pid: number, onGone: () => void, everyMs = 5000): NodeJS.Timeout {
+  const t = setInterval(() => {
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      // EPERM: it exists, but belongs to someone else (cannot happen for our own symbol, keep running).
+      if ((e as NodeJS.ErrnoException).code === 'EPERM') return;
+      clearInterval(t);
+      onGone();
+    }
+  }, everyMs);
+  t.unref();
+  return t;
+}
+
 /**
  * `rechner koppeln <server address> <code> [--pin <fingerprint>] [--name <name>] [--ordner <folder>] [--max <n>]
  *  [--erlauben <Tool,...>] [--sperren <Tool,...>]` (8.2: commands are blocked unless allowed here; 8.6.0: Bash,
@@ -1028,6 +1103,10 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
     const i = args.indexOf(`--${name}`);
     return i >= 0 ? args[i + 1] : undefined;
   };
+  // 9.1.2: the Windows symbol (a plain program) starts the agent without a console and without cmd; the agent appends
+  // its own output to this file instead of a shell redirect (from the first line on, also "not paired yet").
+  const logFile = sub === 'start' ? opt('protokoll') : undefined;
+  if (logFile) logToFile(logFile);
   if (sub === 'koppeln') {
     const url = args[1];
     const code = args[2];
@@ -1114,6 +1193,10 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
   const quit = (): void => agent.stop('beendet');
   process.on('SIGINT', quit);
   process.on('SIGTERM', quit);
+  // 9.1.2: started by the Windows symbol, the agent ends with it (also when the symbol crashed or was ended by an
+  // update), so the symbol never has to look for or stop other processes.
+  const symbol = Number(opt('symbol'));
+  if (Number.isInteger(symbol) && symbol > 0) watchParent(symbol, quit);
   console.log(`backsAIde Rechner-Agent ${VERSION_LABEL}. Beenden über das Symbol unten rechts (oder Strg+C); laufende Claude-Sitzungen enden dann.`);
   await agent.start();
   const why = await agent.done;

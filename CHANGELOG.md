@@ -8,10 +8,39 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.2] – 10.12.2026
+
+Fehlerbehebung für den Rechner-Agenten unter Windows. Details: `docs/versionen/9.1.2.md`.
+
+### Behoben
+- **Virenschutz blockierte den Rechner-Agenten:** Kaspersky meldete den Installer `Installieren.vbs` und das
+  Einspielen als Schadsoftware-Verhalten (`PDM:Trojan.Win32.Generic`) und entfernte Teile des Agenten. Ursache war die
+  Kette VBS → versteckte PowerShell mit `-ExecutionPolicy Bypass` → Autostart-Eintrag, wie sie auch Schadsoftware nutzt.
+  Ein erster Ersatz, ein Programm, das sich selbst installiert, wurde ebenso gemeldet (Muster „Dropper“; bei VirusTotal
+  auch Microsoft `Wacatac.B!ml`). Jetzt:
+  - Ein normaler Installer `backsAIde-Rechner-<Version>-Setup.exe` (Inno Setup 7): installiert für den eigenen
+    Benutzer, ohne Administratorrechte, Eintrag unter Apps, Startmenü, Häkchen „Mit
+    Windows starten“. Entfernen über Windows-Einstellungen › Apps.
+  - `backsAIde Rechner.exe` ist nur noch das Symbol im Infobereich (C#, gebaut mit dem Compiler, der in Windows
+    enthalten ist). Es läuft mit den normalen Rechten der Person, kopiert sich nicht, sucht und beendet keine fremden
+    Prozesse und startet nichts über `cmd`, PowerShell oder wscript.
+  - Der Agent schreibt sein Protokoll selbst (`rechner start --protokoll <Datei>`) und beendet sich, wenn sein Symbol
+    nicht mehr läuft (`--symbol <Prozess>`).
+  - Ein Update über 7.4 bis 9.1.1 entfernt die alte Installation in `%LOCALAPPDATA%\Programs\backsAIde-Rechner` und
+    ihre Verknüpfungen; läuft sie noch, bittet der Installer, das alte Symbol zu beenden. Die Kopplung
+    (`%APPDATA%\backsAIde-Rechner`) und der Arbeitsordner bleiben unberührt.
+- **Rechner-Agent nach einem Server-Neustart:** Ein neu gestarteter Server bleibt gesperrt, bis sich jemand anmeldet,
+  und weist den Agenten ab. Der Agent hielt das für „Server aus“, schickte Weckpakete und meldete „vermutlich ganz aus
+  oder ohne Netz“. Jetzt fragt er beim Server nach, erkennt die Sperre und sagt einmal: „Der Server ist gesperrt …
+  Bitte einmal in backsAIde anmelden“; das Symbol zeigt dazu eine Sprechblase. Nach der Anmeldung verbindet er sich
+  von selbst.
+- Handy-App: Die Offline-Warteschlange benannte ihre Dateien mit den Ziffern der Telefonsprache (z. B. arabische
+  Ziffern) und fand sie danach nicht wieder. Jetzt immer mit ASCII-Ziffern.
+
 ## [9.1.1] – 09.12.2026
 
-Sicherheitsupdate nach einer vollständigen Durchsicht aller 531 Befunde von SonarQube Cloud (kostenfreie Prüfung des
-öffentlichen Quelltexts), jeder einzeln von Hand geprüft, Fehlalarme eingeschlossen. Details: `docs/versionen/9.1.1.md`.
+Sicherheitsupdate nach einer vollständigen externen Code-Prüfung des öffentlichen Quelltexts, jeder Befund einzeln
+von Hand geprüft, Fehlalarme eingeschlossen. Details: `docs/versionen/9.1.1.md`.
 
 ### Sicherheit
 - **Server einfrieren über eine präparierte Notiz (ReDoS):** 34 reguläre Ausdrücke in Kern, Server und Import brauchten

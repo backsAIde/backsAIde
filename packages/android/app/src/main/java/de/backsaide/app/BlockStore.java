@@ -125,7 +125,7 @@ final class BlockStore {
         // Never again a number of an item that was dropped or cleared: a round in flight drops "up to" its last number.
         long seq = Math.max(seqs.length == 0 ? 1 : seqs[seqs.length - 1] + 1, Math.max(highest.getOrDefault(list, 0L) + 1, System.currentTimeMillis() * 1000));
         highest.put(list, seq);
-        writeFile(new File(d, String.format("%016d", seq)), sealer.seal(v, utf8("bsa:l:" + list + ":" + seq)));
+        writeFile(new File(d, String.format(java.util.Locale.ROOT, "%016d", seq)), sealer.seal(v, utf8("bsa:l:" + list + ":" + seq)));
         remember("l:" + list);
         return seq;
     }
@@ -135,7 +135,7 @@ final class BlockStore {
         File d = listDir(list);
         List<Item> out = new ArrayList<>();
         for (long seq : seqs(d)) {
-            byte[] raw = readFile(new File(d, String.format("%016d", seq)));
+            byte[] raw = readFile(new File(d, String.format(java.util.Locale.ROOT, "%016d", seq)));
             if (raw != null) out.add(new Item(seq, new String(sealer.open(raw, utf8("bsa:l:" + list + ":" + seq)), StandardCharsets.UTF_8)));
         }
         return out;
@@ -150,13 +150,13 @@ final class BlockStore {
     synchronized void dropUpTo(String list, long upTo) throws Exception {
         checkName(list);
         File d = listDir(list);
-        for (long seq : seqs(d)) if (seq <= upTo && !new File(d, String.format("%016d", seq)).delete()) throw new IOException("delete failed");
+        for (long seq : seqs(d)) if (seq <= upTo && !new File(d, String.format(java.util.Locale.ROOT, "%016d", seq)).delete()) throw new IOException("delete failed");
     }
 
     synchronized void clear(String list) throws Exception {
         checkName(list);
         File d = listDir(list);
-        for (long seq : seqs(d)) new File(d, String.format("%016d", seq)).delete();
+        for (long seq : seqs(d)) new File(d, String.format(java.util.Locale.ROOT, "%016d", seq)).delete();
         d.delete();
         forget("l:" + list);
     }

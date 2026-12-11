@@ -510,8 +510,9 @@ Danach erscheint oben der Knopf **„✦ Agent“**. Ein grüner Punkt daran hei
 dort.
 
 **Den eigenen Rechner koppeln (Rechner-Agent, Windows):**
-1. Paket `backsAIde-Rechner-<Version>-windows.zip` entpacken, `Installieren.vbs` doppelklicken. Unten rechts erscheint
-   das backsAIde-Symbol. Nötig ist nur Claude Code, angemeldet mit deinem eigenen Claude-Konto.
+1. `backsAIde-Rechner-<Version>-Setup.exe` ausführen (seit 9.1.2 ein normaler Installer für deinen Benutzer,
+   ohne Administratorrechte). Unten rechts erscheint das backsAIde-Symbol. Entfernen: Windows-Einstellungen ›
+   Apps › „backsAIde Rechner“. Nötig ist nur Claude Code, angemeldet mit deinem eigenen Claude-Konto.
 2. In backsAIde: Menü, Schlüssel, „Gerät verbinden“, „Rechner für den Agenten“, „Koppel-Text kopieren“.
 3. Rechtsklick auf das Symbol, „Koppeln …“. Der Text ist eingefügt, das Fenster zeigt den Server-Namen. Stimmt er,
    bestätigen. Seit 7.5.1 verbindet sich der Agent danach sofort neu, auch wenn er vorher mit einem anderen Server lief.

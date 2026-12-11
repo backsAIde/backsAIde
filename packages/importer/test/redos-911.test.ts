@@ -8,7 +8,7 @@ import { convertLogseq } from '../src/formats.js';
 import { readTar } from '../src/tar.js';
 import { buildIndexes, rewriteLinks } from '../src/links.js';
 
-// 9.1.1: Sonar S8786 (super-linear regex) in the importer. Worst-case inputs from the review must finish fast,
+// 9.1.1: super-linear regex in the importer. Worst-case inputs from the review must finish fast,
 // and normal inputs must give exactly the output of 9.1.0 (GOLDEN was recorded with the 9.1.0 code).
 
 const LIMIT_MS = 250;

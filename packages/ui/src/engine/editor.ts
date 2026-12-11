@@ -98,7 +98,7 @@ export function linkCompletions(host: EditorHost) {
     const done = (text: string) => (view: EditorView, _c: Completion, from: number, to: number): void => {
       view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length + (closed ? 2 : 0) } });
     };
-    // 9.1.1: only the end of the line matters; a link name is never this long (ReDoS on giant lines, S8786).
+    // 9.1.1: only the end of the line matters; a link name is never this long (ReDoS on giant lines).
     const wiki = /(!?)\[\[([^\]|\n]*)$/.exec(before.slice(-500));
     if (wiki) {
       const typed = wiki[2] ?? '';

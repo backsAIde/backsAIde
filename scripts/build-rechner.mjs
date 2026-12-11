@@ -1,12 +1,14 @@
 // 7.3: the package of the Rechner-Agent for Windows (x64): the server bundle (it holds the "rechner" command), node-pty
 // for a real terminal (MIT, Microsoft; installed from npm without running its install scripts, only the prebuilt
-// Windows x64 parts are kept) and a short guide. 7.4: Node.js, the tray symbol and the one click installer instead of .cmd files. Needs dist/backsaide-server.cjs (npm run build:server).
+// Windows x64 parts are kept) and a short guide. 9.1.2: with Node.js and the symbol (C#), packed by Inno Setup into
+// backsAIde-Rechner-<version>-Setup.exe. Builds on Windows only. Needs dist/backsaide-server.cjs (npm run build:server).
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { editionLabel, editionOf, editionSuffix } from './edition.mjs';
 import { legalFileFor } from './public-edition.mjs';
 
+if (process.platform !== 'win32') throw new Error('Der Rechner-Agent für Windows wird unter Windows gebaut (C#-Compiler von Windows).');
 const NODE_PTY = '1.1.0';
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (!existsSync('dist/backsaide-server.cjs')) throw new Error('dist/backsaide-server.cjs fehlt: erst npm run build:server');
@@ -25,8 +27,7 @@ const npmDir = join(stage, 'npm');
 mkdirSync(npmDir, { recursive: true });
 writeFileSync(join(npmDir, 'package.json'), '{"name":"stage","version":"0.0.0","private":true}');
 const npmArgs = ['install', `node-pty@${NODE_PTY}`, '--ignore-scripts', '--no-audit', '--no-fund', '--omit=dev'];
-if (process.platform === 'win32') execFileSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', 'npm', ...npmArgs], { cwd: npmDir, stdio: 'inherit' });
-else execFileSync('npm', npmArgs, { cwd: npmDir, stdio: 'inherit' });
+execFileSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', 'npm', ...npmArgs], { cwd: npmDir, stdio: 'inherit' });
 const src = join(npmDir, 'node_modules', 'node-pty');
 const dst = join(out, 'node_modules', 'node-pty');
 for (const part of ['package.json', 'LICENSE', 'lib', join('deps', 'winpty', 'LICENSE')]) cpSync(join(src, part), join(dst, part), { recursive: true });
@@ -72,20 +73,18 @@ mkdirSync(join(out, 'node'), { recursive: true });
 for (const f of ['node.exe', 'LICENSE']) cpSync(join(nodeRoot, f), join(out, 'node', f));
 rmSync(nodeStage, { recursive: true, force: true });
 
-// 7.4: no console windows: the symbol in the notification area (PowerShell + Windows Forms, started hidden by a VBS)
-// starts the agent and pairs it; one click installs. PowerShell 5.1 reads UTF-8 only with a BOM.
+// 9.1.2: the symbol in the notification area is one plain Windows program, built with the C# compiler of the .NET
+// Framework that ships with every Windows 10/11, and installing is done by an Inno Setup installer. The VBS/PowerShell
+// chain of 7.4 to 9.1.1, and a first program that installed itself, were blocked by security suites as malware.
 const win = join('packages', 'server', 'rechner-windows');
-const psScripts = ['rechner-tray.ps1', 'install.ps1'];
-for (const f of psScripts) writeFileSync(join(out, f), '﻿' + crlf(readFileSync(join(win, f), 'utf8')));
-// The scripts run hidden, so a syntax error would fail silently on the user's PC. Windows PowerShell also treats
-// typographic quotes („ “ ‘ ’) as string delimiters. Parse both with the real parser and stop the build on any error.
-if (process.platform === 'win32') {
-  for (const f of psScripts) {
-    const errs = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$e=$null; [void][Management.Automation.Language.Parser]::ParseFile('${join(process.cwd(), out, f).replace(/'/g, "''")}',[ref]$null,[ref]$e); $e | ForEach-Object { \"$($_.Extent.StartLineNumber): $($_.Message)\" }`]).toString().trim();
-    if (errs) throw new Error(`${f} does not parse in Windows PowerShell:\n${errs}`);
-  }
-} else console.warn('Warning: PowerShell scripts not parsed (only possible on Windows).');
-for (const f of ['backsAIde Rechner.vbs', 'Installieren.vbs', 'Deinstallieren.vbs']) writeFileSync(join(out, f), crlf(readFileSync(join(win, f), 'utf8')));
+const csc = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+if (!existsSync(csc)) throw new Error(`C#-Compiler fehlt: ${csc}`);
+const numeric = `${version.split(/[^0-9.]/)[0].split('.').concat(['0', '0', '0']).slice(0, 3).join('.')}.0`;
+const csSource = join(stage, 'RechnerApp.cs');
+writeFileSync(csSource, readFileSync(join(win, 'RechnerApp.cs'), 'utf8').replace('AssemblyVersion("0.0.0.0")', `AssemblyVersion("${numeric}")`));
+execFileSync(csc, ['/nologo', '/target:winexe', '/optimize+', '/codepage:65001', `/out:${join(out, 'backsAIde Rechner.exe')}`,
+  '/r:System.Web.Extensions.dll', '/r:System.Core.dll',
+  '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', csSource], { stdio: 'inherit' });
 writeFileSync(join(out, 'LIESMICH.txt'), '﻿' + crlf(`backsAIde Rechner-Agent ${editionLabel(version, edition)} (Windows)
 =========================================
 
@@ -97,9 +96,11 @@ Voraussetzung
   (Node.js ist im Paket enthalten, im Ordner "node".)
 
 Einrichten (einmal, ohne Konsole)
-1. ZIP entpacken und "Installieren.vbs" doppelklicken. Der Agent landet in
-   %LOCALAPPDATA%\Programs\backsAIde-Rechner, startet mit Windows und zeigt sich als
-   Symbol unten rechts im Infobereich (lila = verbunden, grau = aus).
+1. "backsAIde-Rechner-${version}${editionSuffix(edition)}-Setup.exe" ausführen und den Schritten folgen. Der Agent
+   wird nur für deinen Benutzer installiert (ohne Administratorrechte), startet mit Windows
+   (Häkchen im Installer) und zeigt sich als
+   Symbol unten rechts im Infobereich (lila = verbunden, grau = aus). Er läuft mit deinen
+   normalen Rechten.
 2. In backsAIde: Menü > Schlüssel > Gerät verbinden > "Rechner für den Agenten" und
    "Koppel-Text kopieren".
 3. Rechtsklick auf das Symbol > "Koppeln ...". Der Text ist eingefügt, das Fenster zeigt den
@@ -124,11 +125,20 @@ Sicherheit, bitte lesen
   dein Konto) und liegt mit Windows geschützt in %APPDATA%\backsAIde-Rechner.
 
 Entfernen
-- "Deinstallieren.vbs" im Programmordner (%LOCALAPPDATA%\\Programs\\backsAIde-Rechner)
-  doppelklicken; es bietet an, vorher vom Server zu trennen (Schlüssel widerrufen). Widerrufen geht auch in backsAIde unter Menü > Schlüssel > Geräte.
+- Windows-Einstellungen > Apps > "backsAIde Rechner" > Deinstallieren. Kopplung und
+  Arbeitsordner bleiben. Die Schlüssel dieses Rechners widerrufst du vorher im Symbol mit
+  "Entkoppeln ..." oder in backsAIde unter Menü > Schlüssel > Geräte.
 `));
 
-const zip = join('dist', `${name}.zip`);
-rmSync(zip, { force: true });
-execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Compress-Archive -Path '${out}' -DestinationPath '${zip}' -CompressionLevel Optimal`], { stdio: 'inherit' });
-console.log(`Rechner-Agent: ${zip}`);
+// The installer (Inno Setup 7, free: https://jrsoftware.org). BSA_ISCC names ISCC.exe when it is not in a usual place.
+const isccCandidates = [process.env.BSA_ISCC, join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 7', 'ISCC.exe'),
+  join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Inno Setup 7', 'ISCC.exe'), join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Inno Setup 7', 'ISCC.exe')];
+const iscc = isccCandidates.find((f) => f && existsSync(f));
+if (!iscc) throw new Error('Inno Setup 7 (ISCC.exe) fehlt: installieren von https://jrsoftware.org/isdl.php oder BSA_ISCC setzen');
+const setup = join('dist', `backsAIde-Rechner-${version}${editionSuffix(edition)}-Setup.exe`);
+rmSync(setup, { force: true });
+rmSync(join('dist', `${name}.zip`), { force: true });
+execFileSync(iscc, ['/Q', `/DAppVer=${version}`, `/DNumVer=${numeric}`, `/DSuffix=${editionSuffix(edition)}`, `/DSrc=${resolve(out)}`, `/O${resolve('dist')}`,
+  resolve(join(win, 'rechner-setup.iss'))], { stdio: 'inherit' });
+if (!existsSync(setup)) throw new Error(`${setup} wurde nicht gebaut`);
+console.log(`Rechner-Agent: ${setup}`);

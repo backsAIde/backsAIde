@@ -64,7 +64,7 @@ export function composed(content: string, template: string | null, vars: { fromT
     if (name === 'content') return content;
     return formatDate(vars.date, f ?? 'YYYY-MM-DD');
   });
-  return hasContent ? fill : `${fill.trimEnd()}\n\n${content}`; // 9.1.1: trimEnd, not /\s*$/ (ReDoS, S8786)
+  return hasContent ? fill : `${fill.trimEnd()}\n\n${content}`; // 9.1.1: trimEnd, not /\s*$/ (ReDoS)
 }
 
 /**

@@ -765,13 +765,22 @@ LICENSE-Dateien; keine GPL, AGPL, EPL oder SSPL.
 Nicht mitgeliefert, nur optional: `node-pty` (MIT, Microsoft) kann der Admin selbst neben dem Server installieren, dann
 nutzt das Terminal es; sonst `script` aus util-linux (Teil des Betriebssystems, nicht von uns geliefert).
 
-**Rechner-Agent (seit 7.3, nur im Paket `backsAIde-Rechner-<Version>-windows.zip`):** Dort ist `node-pty` 1.1.0
+**Rechner-Agent (seit 7.3, nur im Windows-Paket, seit 9.1.2 `backsAIde-Rechner-<Version>-Setup.exe`):** Dort ist `node-pty` 1.1.0
 mitgeliefert, unverändert aus npm, nur die fertigen Windows-x64-Teile (Copyright (c) 2012-2015 Christopher Jeffrey,
 (c) 2016 Daniel Imms, (c) 2018 - present Microsoft Corporation; Lizenz MIT, Text in `node_modules/node-pty/LICENSE` im
 Paket). Darin enthalten: winpty (MIT, Copyright (c) 2011-2016 Ryan Prichard, Text in
 `node_modules/node-pty/deps/winpty/LICENSE`) sowie ConPTY-Dateien (`conpty.dll`, `OpenConsole.exe`) von Microsoft, die
 node-pty unter seiner MIT-Lizenz mitliefert. Geprüft am 22.11.2026 an den LICENSE-Dateien des Pakets; keine GPL, AGPL,
 EPL oder SSPL. Offen: eine eigene Lizenzdatei für die ConPTY-Dateien liegt dem npm-Paket nicht bei.
+
+**Seit 9.1.2 ist das Paket ein Installer, gebaut mit Inno Setup 7** (Copyright (C) 1997-2026 Jordan Russell,
+Portions Copyright (C) 2000-2026 Martijn Laan; https://jrsoftware.org). Die Inno-Setup-Lizenz erlaubt die Nutzung für
+jeden Zweck, auch kommerziell, wenn die Urheberhinweise und Webadressen im Installer erhalten bleiben (das tut der
+unveränderte Installer von selbst). Eine bezahlte Lizenz erbittet der Hersteller nur von Firmen und Selbstständigen mit
+mehr als 5.000 US-Dollar Jahresumsatz aus der Arbeit; backsAIde hat keine Einnahmen. Inno Setup wird nur zum Bauen
+benutzt, im Installer steckt sein Installationsteil. Geprüft am 10.12.2026 an `license.txt` und der Seite zu
+kommerziellen Lizenzen. Das Symbol `backsAIde Rechner.exe` ist eigener Code unter der AGPL und nutzt nur Bibliotheken
+von Windows (.NET Framework), die nicht mitgeliefert werden.
 
 **Seit 7.4 liegt im selben Paket Node.js v24.20.0** (`node/node.exe`, unverändert aus dem offiziellen Archiv
 `node-v24.20.0-win-x64.zip` von nodejs.org, SHA-256 im Bauskript festgehalten). Lizenz: MIT (Copyright Node.js

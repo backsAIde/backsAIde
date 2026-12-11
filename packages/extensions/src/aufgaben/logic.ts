@@ -22,7 +22,7 @@ export interface Task {
   recurrence?: string;
 }
 
-// 9.1.1: (?!\s) after the blank runs, so they are never given back on a line with U+2028 (ReDoS, S8786).
+// 9.1.1: (?!\s) after the blank runs, so they are never given back on a line with U+2028 (ReDoS).
 const LINE = /^(\s*)([-*+]|\d+[.)])\s+\[(.)\]\s+(?!\s)(.*)$/u;
 const SIGN = /(📅|🛫|⏳|✅|🔁)️?/gu;
 

@@ -10,12 +10,30 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.1.2</b> (10.12.2026): agente para Windows con un instalador normal</summary>
+
+- **Por qué el cambio:** el agente para Windows se rehízo **únicamente por los numerosos mensajes de error y falsas
+  alarmas de los antivirus**. Tomaban por error el instalador anterior (un script que inicia PowerShell) por software
+  malicioso y eliminaban partes del agente. Las funciones no cambian.
+- **Nuevo:** un instalador normal `backsAIde-Rechner-9.1.2-Setup.exe`. Instala solo para tu usuario, sin derechos de
+  administrador, con entrada en Aplicaciones y en el menú Inicio. Se quita en Configuración de Windows › Aplicaciones.
+  El programa aún no tiene firma digital; Windows puede avisar en el primer inicio («Más información», «Ejecutar de
+  todas formas»).
+- **Tras reiniciar el servidor**, el agente indica claramente que el servidor está bloqueado (globo en el icono) en
+  lugar de «no accesible». Al iniciar sesión se vuelve a conectar solo.
+- **Corregido:** en algunos idiomas del teléfono, la app no volvía a encontrar los cambios hechos sin conexión.
+- **Actualizar desde 9.1.1:** instalar el servidor encima, las notas no cambian. Agente: ejecutar el nuevo instalador,
+  retira la versión anterior y el emparejamiento se mantiene. Manuales nuevos. Detalles en `docs/versionen/9.1.2.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.1.1</b> (09.12.2026): actualización de seguridad, instálala</summary>
 
 - **Corregido: bloquear el servidor con una nota manipulada (ReDoS).** Líneas muy largas, construidas a propósito,
   podían bloquear el servidor para todos, también tras cada reinicio. 34 patrones en el servidor, las consultas y la
-  importación funcionan ahora en tiempo lineal, 14 en el navegador y las extensiones también. Encontrado al revisar
-  los 531 hallazgos de SonarQube Cloud.
+  importación funcionan ahora en tiempo lineal, 14 en el navegador y las extensiones también. Encontrado en una
+  revisión de código externa.
 - **Refuerzo:** las rutas WebSocket se comprueban como las peticiones normales, la protección del correo reconoce
   direcciones NAT64, los instaladores de Linux y Mac comprueban Node.js con una suma fija y solo descargan por HTTPS.
 - **Corregido:** la página de inicio de sesión que se recargaba en bucle tras caducar una sesión, los fallos al

@@ -244,10 +244,11 @@ def kap_cockpit(pf):
     s += tipp("If the cockpit does not ask for a code, your two-factor sign-in is off. Switch it on: Menu, Keys, tab “Two-factor”.")
     s += h2('Computer agent: Claude on your own PC')
     s += p("With the computer agent, Claude Code runs on your Windows PC, controlled from the cockpit. Claude then works with your files and programs. All you need is Claude Code, signed in with your Claude account.")
-    s += schritte("Unpack the package " + k('backsAIde-Rechner-…-windows.zip') + " and double-click " + k('Installieren.vbs') + ". The backsAIde icon appears at the bottom right.",
+    s += schritte("Run " + k('backsAIde-Rechner-…-Setup.exe') + " and follow the steps (no administrator rights needed). The backsAIde icon appears at the bottom right.",
                   "In backsAIde: <b>Menu, Keys, “Connect device”, “Computer for the agent”, “Copy pairing text”</b>.",
                   "Right-click the icon, " + ui('Koppeln …', 'pair') + ". The text is already pasted. Below it is the tick box " + ui('Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash). Ohne Haken bleibt das gesperrt.', 'Claude may run commands on this PC (PowerShell and Bash). Without the tick this stays blocked.') + ". Set it only if Claude shall start programs on your PC (more on this below). If the server name shown is right, " + ui('Verbinden', 'connect') + ".")
     s += p("A green dot on the “Agent” button means: your computer is connected.")
+    s += tipp("After a restart your server is locked until you sign in once. The agent notices this (since 9.1.2) and shows a balloon at its icon: " + ui('Dein backsAIde-Server ist gesperrt … Bitte einmal in backsAIde anmelden', 'your backsAIde server is locked … please sign in to backsAIde once') + ". Sign in, and the agent reconnects by itself.")
     s += h3('The menu at the icon')
     s += p("The menu at the icon is in German only. These are the entries:")
     s += ul("<b>Status:</b> shows whether the agent is running.",

@@ -32,7 +32,7 @@ export function speakableText(md: string): string {
   s = s.replace(/^[ \t]{0,3}#{1,6}[ \t]+([^\n]*)$/gm, (_m, h: string) => `${trimEnd(h, ' \t#')}.`);
   s = s.replace(/^[ \t]*[-*+][ \t]+\[[ xX/-]\][ \t]+/gm, '');
   s = s.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, '');
-  s = s.replace(/^[ \t]*(?:\|[ \t]*)?:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*(?:\|[ \t]*)?$/gm, ''); // 9.1.1: unambiguous tail (ReDoS, S8786)
+  s = s.replace(/^[ \t]*(?:\|[ \t]*)?:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*(?:\|[ \t]*)?$/gm, ''); // 9.1.1: unambiguous tail (ReDoS)
   s = s.replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_m, row: string) => `${row.split('|').map((c) => c.trim()).filter(Boolean).join(', ')}.`);
   s = s.replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, '');
   s = s.replace(/`([^`\n]*)`/g, '$1');

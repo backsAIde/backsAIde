@@ -230,10 +230,11 @@ def kap_cockpit(pf):
     s += tipp('Fragt das Cockpit nicht nach einem Code, ist deine Zwei-Faktor-Anmeldung aus. Schalte sie ein: Menü, Schlüssel, Reiter „Zwei-Faktor“.')
     s += h2('Rechner-Agent: Claude auf deinem eigenen PC')
     s += p('Mit dem Rechner-Agenten läuft Claude Code auf deinem Windows-PC, gesteuert aus dem Cockpit. Claude arbeitet dann mit deinen Dateien und Programmen. Du brauchst nur Claude Code, angemeldet mit deinem Claude-Konto.')
-    s += schritte('Paket ' + k('backsAIde-Rechner-…-windows.zip') + ' entpacken und ' + k('Installieren.vbs') + ' doppelklicken. Unten rechts erscheint das backsAIde-Symbol.',
+    s += schritte(k('backsAIde-Rechner-…-Setup.exe') + ' ausführen und den Schritten folgen (Administratorrechte braucht es nicht). Unten rechts erscheint das backsAIde-Symbol.',
                   'In backsAIde: <b>Menü, Schlüssel, „Gerät verbinden“, „Rechner für den Agenten“, „Koppel-Text kopieren“</b>.',
                   'Rechtsklick auf das Symbol, <b>„Koppeln …“</b>. Der Text ist schon eingefügt. Darunter steht der Haken <b>„Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash). Ohne Haken bleibt das gesperrt.“</b> Setze ihn nur, wenn Claude bei dir Programme starten soll (mehr dazu unten). Stimmt der angezeigte Server-Name, „Verbinden“.')
     s += p('Ein grüner Punkt am Knopf „Agent“ heißt: dein Rechner ist verbunden.')
+    s += tipp('Nach einem Neustart ist dein Server gesperrt, bis du dich einmal anmeldest. Der Agent erkennt das (seit 9.1.2) und zeigt am Symbol die Sprechblase <b>„Dein backsAIde-Server ist gesperrt … Bitte einmal in backsAIde anmelden“</b>. Melde dich an, dann verbindet sich der Agent von selbst wieder.')
     s += h3('Das Menü am Symbol')
     s += ul('<b>Status:</b> zeigt, ob der Agent läuft.',
             '<b>Koppeln …</b> und <b>Entkoppeln …</b>',

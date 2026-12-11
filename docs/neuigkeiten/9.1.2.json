@@ -1,0 +1,17 @@
+{
+  "version": "9.1.2",
+  "date": "2026-12-10",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Rechner-Agent für Windows: Virenschutzprogramme hielten den alten Installer fälschlich für Schadsoftware. Jetzt gibt es einen normalen Installer (backsAIde-Rechner-…-Setup.exe), der Agent steht unter Apps und läuft mit deinen normalen Rechten. Die Kopplung bleibt.",
+    "Rechner-Agent: Ist dein Server nach einem Neustart noch gesperrt, sagt der Agent das jetzt klar (bitte einmal in backsAIde anmelden) statt „Server nicht erreichbar“.",
+    "Handy-App: Die Warteschlange für Änderungen ohne Netz benennt ihre Dateien jetzt in jeder Telefonsprache gleich."
+  ],
+  "en": [
+    "Computer agent for Windows: antivirus programs wrongly took the old installer for malware. There is now a normal installer (backsAIde-Rechner-…-Setup.exe); the agent is listed under Apps and runs with your normal rights. The pairing is kept.",
+    "Computer agent: if your server is still locked after a restart, the agent now says so clearly (please sign in to backsAIde once) instead of “server not reachable”.",
+    "Phone app: the queue for changes made offline now names its files the same way in every phone language."
+  ]
+}

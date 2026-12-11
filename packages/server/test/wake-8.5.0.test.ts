@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createSocket } from 'node:dgram';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { RechnerAgent, SERVER_OFF_MARK, loadConfig, type AgentConfig } from '../src/rechner/agent.js';
+import { RechnerAgent, SERVER_LOCKED_MARK, SERVER_OFF_MARK, loadConfig, oneLine, type AgentConfig } from '../src/rechner/agent.js';
 import { magicPacket, sendWake, wakeInfo } from '../src/wake.js';
 
 /**
@@ -73,8 +74,73 @@ test('the agent wakes a sleeping server and, when it stays away, says it is prob
 });
 
 test('the tray watches for exactly the words the agent writes when the server stays off', async () => {
-  const tray = await readFile(join(import.meta.dirname, '../rechner-windows/rechner-tray.ps1'), 'utf8');
-  assert.ok(tray.includes(`-match '${SERVER_OFF_MARK}'`), 'rechner-tray.ps1 matches SERVER_OFF_MARK');
+  // 9.1.2: the symbol is the C# program RechnerApp.cs (was rechner-tray.ps1).
+  const tray = await readFile(join(import.meta.dirname, '../rechner-windows/RechnerApp.cs'), 'utf8');
+  assert.ok(tray.includes(`ServerOffMark = "${SERVER_OFF_MARK}";`), 'RechnerApp.cs knows SERVER_OFF_MARK');
+  assert.ok(tray.includes('st.Contains(Program.ServerOffMark)'), 'and watches for it');
+});
+
+/** 9.1.2: the agent against a server that answers the connection with `upgrade` and /v2/health with `locked`. */
+async function againstServer(upgrade: string, locked: boolean | null): Promise<{ lines: string[]; sent: string[][]; health: number }> {
+  const { agent, lines, sent } = await agentFor(['aa:bb:cc:dd:ee:05']);
+  const port = Number(new URL((agent as unknown as { cfg: AgentConfig }).cfg.url).port);
+  let health = 0;
+  const srv = createHttpServer((req, res) => {
+    if (req.url === '/v2/health' && locked !== null) {
+      health++;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, locked }));
+    } else res.writeHead(404).end();
+  });
+  srv.on('upgrade', (_req, socket) => socket.end(upgrade));
+  await new Promise<void>((r) => srv.listen(port, '127.0.0.1', r));
+  void agent.start();
+  await new Promise((r) => setTimeout(r, 900));
+  agent.stop();
+  await new Promise((r) => srv.close(() => r(undefined)));
+  return { lines, sent, health };
+}
+
+const LOCKED_503 = 'HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: 26\r\n\r\n{"error":"server_locked"}\n';
+const BARE_503 = 'HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: 0\r\n\r\n';
+
+const saysLocked = ({ lines, sent }: { lines: string[]; sent: string[][] }): void => {
+  assert.equal(sent.length, 0, 'no wake packet to a server that is awake');
+  assert.equal(lines.filter((l) => l.includes(SERVER_LOCKED_MARK)).length, 1, lines.join('\n'));
+  assert.ok(lines.some((l) => l.includes('in backsAIde anmelden')), lines.join('\n'));
+  assert.ok(!lines.some((l) => l.includes('nicht erreichbar') || l.includes(SERVER_OFF_MARK)), lines.join('\n'));
+};
+
+test('9.1.2: a locked server says so on connecting; the agent wakes nothing and says once to sign in', async () => {
+  // Exactly what http.ts answers every upgrade while locked; no second question needed.
+  const http = await readFile(join(import.meta.dirname, '../src/http.ts'), 'utf8');
+  assert.ok(http.includes(LOCKED_503.replace(/\r/g, '\\r').replace(/\n/g, '\\n')), 'the test sends what the server sends');
+  const r = await againstServer(LOCKED_503, null);
+  saysLocked(r);
+  assert.equal(r.health, 0);
+  const tray = await readFile(join(import.meta.dirname, '../rechner-windows/RechnerApp.cs'), 'utf8');
+  assert.ok(tray.includes(`ServerLockedMark = "${SERVER_LOCKED_MARK}";`) && tray.includes('Program.ServerLockedMark'), 'the symbol watches for it');
+  assert.ok(tray.includes('Regex.Escape(Program.ServerLockedMark)'), 'and shows the line as status');
+});
+
+test('9.1.2: a server before 9.1.2 (503 without a reason) is asked through /v2/health', async () => {
+  const r = await againstServer(BARE_503, true);
+  saysLocked(r);
+  assert.ok(r.health >= 2, `the agent asked the health answer (${r.health})`);
+});
+
+test('9.1.2: a 503 of a proxy whose backend is gone is "not reachable", not "locked"', async () => {
+  const { lines } = await againstServer('HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: 11\r\n\r\nBad Gateway', true);
+  assert.ok(!lines.some((l) => l.includes(SERVER_LOCKED_MARK)), lines.join('\n'));
+  assert.ok(lines.some((l) => l.includes('nicht erreichbar')), lines.join('\n'));
+});
+
+test('9.1.2 security review: a huge refusal is read only at its start; server text reaches the log as one line', async () => {
+  const junk = 'x'.repeat(8 * 1024 * 1024);
+  const body = `{"error":"server_locked"}${junk}`;
+  const r = await againstServer(`HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\ncontent-length: ${body.length}\r\n\r\n${body}`, null);
+  saysLocked(r);
+  const bel = String.fromCharCode(7), ls = String.fromCharCode(0x2028), crlf = String.fromCharCode(13, 10);
+  assert.equal(oneLine(`weg${crlf}12:00 Server ist gesperrt${ls}x${bel}`), 'weg 12:00 Server ist gesperrt x ');
 });
 
 test('in a foreign network (hotel Wi-Fi) no wake packet goes out (security review 8.5.0, finding 11)', async () => {

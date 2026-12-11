@@ -4,7 +4,7 @@ import { parseTasks } from '../src/agenten-cockpit/zentrale.js';
 import { parseQuery, parseTask } from '../src/aufgaben/logic.js';
 import { tableAt } from '../src/tabellen/logic.js';
 
-/** 9.1.1: SonarCloud S8786 (super-linear regex) in the bundled extensions; same results, linear on the worst case. */
+/** 9.1.1: super-linear regex in the bundled extensions; same results, linear on the worst case. */
 
 const LIMIT = 250;
 const timed = (f: () => unknown): number => {

@@ -44,12 +44,13 @@ test('the agent tells the server whether commands are blocked; anything else is 
 });
 
 test('the tray menu has one entry for both, with the owner\'s text, and switches the whole group', () => {
-  const tray = readFileSync(fileURLToPath(new URL('../rechner-windows/rechner-tray.ps1', import.meta.url)), 'utf8');
+  // 9.1.2: the symbol is the C# program RechnerApp.cs (was rechner-tray.ps1).
+  const tray = readFileSync(fileURLToPath(new URL('../rechner-windows/RechnerApp.cs', import.meta.url)), 'utf8');
   assert.equal(COMMANDS_MENU, 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)');
-  assert.ok(tray.includes(`ToolStripMenuItem '${COMMANDS_MENU}'`));
-  assert.ok(!tray.includes("'Claude darf Befehle ausführen (Bash)'"), 'the old entry is gone');
-  const t = /function Test-BashBlocked \{([\s\S]*?)\n\}/.exec(tray.replace(/\r\n/g, '\n'))?.[1] ?? '';
-  assert.match(t, /'Bash', 'PowerShell', 'Monitor'/, 'any command tool in the list means blocked');
+  assert.ok(tray.includes(`CommandsMenu = "${COMMANDS_MENU}";`));
+  assert.ok(tray.includes('new ToolStripMenuItem(Program.CommandsMenu)'));
+  assert.ok(!tray.includes('"Claude darf Befehle ausführen (Bash)"'), 'the old entry is gone');
+  assert.match(tray, /s == "Bash" \|\| s == "PowerShell" \|\| s == "Monitor"/, 'any command tool in the list means blocked');
 });
 
 test('review 8.6.0: the cap of 40 names never cuts off a command tool; a damaged list keeps commands blocked', async () => {
