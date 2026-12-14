@@ -719,7 +719,7 @@ export class TerminalService {
   private input(s: Session, d: string): void {
     const chat = s.chat;
     if (!chat) return s.pty?.write(d);
-    const r = chatInput(d, (id) => (chat.open.has(id) ? { input: chat.open.get(id) } : null));
+    const r = chatInput(d, (id) => chat.open.get(id) ?? null);
     for (const why of r.refused) this.log(s, 'terminal.chat_refused', why);
     for (const id of r.answered) chat.answered(id);
     if (r.lines.length) s.pty?.write(`${r.lines.join('\n')}\n`);

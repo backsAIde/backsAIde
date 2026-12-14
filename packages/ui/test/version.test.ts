@@ -14,3 +14,12 @@ test('isNewer treats unparsable versions as not newer', () => {
   assert.equal(isNewer('x', '2.0.0'), false);
   assert.equal(isNewer('', '2.0.0'), false);
 });
+
+test('9.1.7: versionLabel marks an internal build with "I" before the edition', async () => {
+  const { APP_INTERN, versionLabel } = await import('../src/version.js');
+  assert.equal(versionLabel('9.1.7', 'ja', true), '9.1.7 I J/A');
+  assert.equal(versionLabel('9.1.7', 'standard', true), '9.1.7 I');
+  assert.equal(versionLabel('9.1.7', 'standard'), '9.1.7');
+  assert.equal(versionLabel('9.1.7', 'ja', 'yes'), '9.1.7 J/A');
+  assert.equal(APP_INTERN, false);
+});

@@ -31,6 +31,9 @@ export const JA_ONLY = [
   'packages/extensions/test/cockpit-8.4-ui.test.ts',
   'packages/extensions/test/edition-8.4.test.ts',
   'packages/extensions/test/befehle-8.6.0-ja.test.ts',
+  'packages/extensions/test/cockpit-9.1.3.test.ts',
+  'packages/extensions/test/cockpit-9.1.3-regeln-gleich.test.ts',
+  'packages/extensions/test/cockpit-9.1.8-ton.test.ts',
   'packages/ui/test/face-brand-8.4.test.ts',
   'packages/ui/test/voice-8.4.1.test.ts',
   'packages/extensions/test/public-edition-8.4.2.test.ts', // compares both editions, needs J/A

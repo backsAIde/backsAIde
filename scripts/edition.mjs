@@ -22,8 +22,15 @@ export function editionOf(env = process.env) {
 /** The part of a file name that marks the edition ("-JA", nothing for standard). */
 export const editionSuffix = (edition) => (edition === 'ja' ? '-JA' : '');
 
-/** The version as people see it ("8.4.0" or "8.4.0 J/A"). */
-export const editionLabel = (version, edition) => (edition === 'ja' ? `${version} J/A` : version);
+/**
+ * 9.1.7 (owner, 12.12.2026): an internal build carries "I" after its number wherever people see it ("9.1.7 I",
+ * "9.1.7 I J/A"); the technical version stays x.y.z (update manifest, Android versionCode). Switch: BACKSAIDE_INTERN=1.
+ * Releases are built without it and count on without gaps from the last public number.
+ */
+export const internOf = (env = process.env) => String(env.BACKSAIDE_INTERN ?? '').trim() === '1';
+
+/** The version as people see it ("8.4.0", "8.4.0 J/A", "9.1.7 I J/A"). */
+export const editionLabel = (version, edition, intern = false) => `${version}${intern ? ' I' : ''}${edition === 'ja' ? ' J/A' : ''}`;
 
 const JA_BLOCK = /\/\* bsa-edition:ja \*\/[\s\S]*?\/\* \/bsa-edition:ja \*\//g;
 

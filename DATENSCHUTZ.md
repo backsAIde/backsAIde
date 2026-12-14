@@ -1,6 +1,6 @@
 # Datenschutzhinweis zur Software backsAIde
 
-Entwurf, Stand 09.12.2026 (zuletzt ergänzt um Text aus Foto, gesehene Hinweise, die Meldung der App zum Rechner-Agenten und Offline-Notizen im Browser in 9.1, davor um die Reihenfolge mehrerer Rechner im Agenten-Cockpit in 8.7.0, davor um die Abmeldung nach 10 Minuten in 8.4.1, davor um automatisches Update, Lebenszeichen und Alarm, „Was ist neu“ und den Heimnetz-Schalter des Agenten-Cockpits in 8.3, davor um den Tresor-Chat mit Anwesenheit und Löschfrist in 7.5, davor um Vorgänge, Bilder für Claude, die längere Abmeldezeit mit Claude-Terminal und die abschaltbare automatische Abmeldung in 7.2, davor um Agenten-Cockpit, Vorlesen und Übermittlung an Anthropic in 7.1, davor um die Erweiterungen in 6.9, davor um das Teilen an die App und Schnell erfassen in 6.6, davor um den Arbeitsbereich auf dem Server, die zuletzt geöffneten Notizen und die Rettungskopien in 6.5, davor um die Offline-Warteschlange und die Installationskennung der App 6.4, davor um die Android-App 6.3 mit Offline-Kopie und das Abschalten der Anwesenheit; davor um Programm-Update, Einrichtung per Installer, Import, Ersteinrichtung mit Einrichtungscode, Sicherung, Handy-Verbindung per QR-Code und Betrieb nur im Heimnetz), noch nicht anwaltlich geprüft.
+Entwurf, Stand 14.12.2026 (zuletzt ergänzt um die wählbare Vorlesestimme und die Online-Stimmen in 9.1.3, davor um Text aus Foto, gesehene Hinweise, die Meldung der App zum Rechner-Agenten und Offline-Notizen im Browser in 9.1, davor um die Reihenfolge mehrerer Rechner im Agenten-Cockpit in 8.7.0, davor um die Abmeldung nach 10 Minuten in 8.4.1, davor um automatisches Update, Lebenszeichen und Alarm, „Was ist neu“ und den Heimnetz-Schalter des Agenten-Cockpits in 8.3, davor um den Tresor-Chat mit Anwesenheit und Löschfrist in 7.5, davor um Vorgänge, Bilder für Claude, die längere Abmeldezeit mit Claude-Terminal und die abschaltbare automatische Abmeldung in 7.2, davor um Agenten-Cockpit, Vorlesen und Übermittlung an Anthropic in 7.1, davor um die Erweiterungen in 6.9, davor um das Teilen an die App und Schnell erfassen in 6.6, davor um den Arbeitsbereich auf dem Server, die zuletzt geöffneten Notizen und die Rettungskopien in 6.5, davor um die Offline-Warteschlange und die Installationskennung der App 6.4, davor um die Android-App 6.3 mit Offline-Kopie und das Abschalten der Anwesenheit; davor um Programm-Update, Einrichtung per Installer, Import, Ersteinrichtung mit Einrichtungscode, Sicherung, Handy-Verbindung per QR-Code und Betrieb nur im Heimnetz), noch nicht anwaltlich geprüft.
 
 **Kurzfassung:** Das Programm sendet von sich aus keine Daten an den Rechteinhaber oder an Dritte. Es gibt keine Telemetrie, keine Nutzungsstatistik, keine Lizenz-Abfrage über das Internet und keine Werbung. Eine Abfrage bei GitHub gibt es nur, wenn du selbst in den Einstellungen auf "Nach Update suchen" drückst oder als Besitzer des Servers das automatische Update mit deiner Einwilligung einschaltest (seit 8.3, standardmäßig aus, siehe unten). Ebenso nur mit deiner ausdrücklichen Einwilligung schickt der Server Lebenszeichen und Alarme an einen Überwachungsdienst, den du selbst einträgst (seit 8.3, standardmäßig aus).
 
@@ -45,9 +45,15 @@ Entwurf, Stand 09.12.2026 (zuletzt ergänzt um Text aus Foto, gesehene Hinweise,
   Verwaltung das Protokoll. Was im Terminal geschieht (zum Beispiel die Anmeldung bei Claude Code),
   bleibt im Systemkonto der Person auf dem Server (unter Linux ein eigenes Konto je Person) und erreicht den Browser nur
   als Bildschirmausgabe. Startest du dort Claude Code, gelten für das, was Claude liest, die Bedingungen von Anthropic.
-  **Vorlesen (seit 7.1):** Der Text wird auf deinem Gerät gesprochen, nur mit Stimmen, die Browser oder Handy als
-  installiert und ohne Internet melden; backsAIde schickt ihn weder an den Server noch an Dritte. Online-Stimmen werden
-  nicht benutzt. Was die Sprachausgabe des Geräts selbst mit dem Text macht, regelt ihr Hersteller. Diktat übernimmt das Diktat-
+  **Vorlesen (seit 7.1):** Der Text wird auf deinem Gerät gesprochen; backsAIde schickt ihn weder an den Server noch
+  an Dritte. Ab Werk nur mit Stimmen, die Browser oder Handy als installiert und ohne Internet melden. Seit 9.1.3
+  kannst du eine Stimme auswählen; gespeichert wird nur ihr Name auf deinem Gerät (eine Einstellung wie das Design,
+  kein Inhalt, kein Personenbezug; § 25 Abs. 2 Nr. 2 TDDDG). **Online-Stimmen (seit 9.1.3, Schalter, ab Werk aus):**
+  Schaltest du sie ein, kann das Gerät Stimmen benutzen, die über das Internet sprechen. Dann geht der vorgelesene Text
+  von deinem Gerät direkt an den Anbieter dieser Stimme (meist Google, auch außerhalb der EU), nicht über backsAIde; es
+  gelten dessen Bedingungen. Der Hinweis steht direkt am Schalter. Die Handy-App benutzt die Sprachausgabe, die du im
+  Handy eingestellt hast (z. B. Google, VoxSherpa, SherpaTTS). Was die Sprachausgabe des Geräts selbst mit dem Text
+  macht, regelt ihr Hersteller. Diktat übernimmt das Diktat-
   Programm deines Geräts; backsAIde nimmt selbst nichts auf.
   **Agenten-Cockpit (seit 7.1):** Claude Code im Cockpit bekommt Zugriff auf deine Notizen mit deinen Rechten. Dafür legt
   der Server für dich einen eigenen Schlüssel „Agenten-Cockpit“ an (in deiner Geräteliste, widerrufbar) und speichert

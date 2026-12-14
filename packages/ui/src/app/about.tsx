@@ -4,7 +4,7 @@ import { Loading, useConfirm } from '../common.js';
 import { fmtDate, locale, t, tl } from '../i18n.js';
 import { ApiError, api, nativeBridge } from '../api.js';
 import { COUNTRIES, joinPhone, vatHint } from '../countries.js';
-import { APP_EDITION, APP_VERSION, versionLabel } from '../version.js';
+import { APP_EDITION, APP_INTERN, APP_VERSION, versionLabel } from '../version.js';
 import type { LegalDoc, Operator } from './types.js';
 import { LogoCard, Name, branded } from './brand.js';
 import { AllNewsDialog } from './neuigkeiten.js';
@@ -34,7 +34,7 @@ export function AboutView({ onHome, onLegal }: { onHome(): void; onLegal?(d: Leg
     <section class="page">
       <LogoCard small onHome={onHome} />
       <h2>{branded(t('Über backsAIde und Export'))}</h2>
-      <p><Name /> {versionLabel(APP_VERSION, APP_EDITION)} · <button class="link" onClick={() => setNews(true)}>{t('Was ist neu')}</button></p>
+      <p><Name /> {versionLabel(APP_VERSION, APP_EDITION, APP_INTERN)} · <button class="link" onClick={() => setNews(true)}>{t('Was ist neu')}</button></p>
       {/* 9.0.0 (app audit P1.2): the legal texts at the top of this page, in the app as in the browser. */}
       {onLegal && (
         <p class="legal-links">

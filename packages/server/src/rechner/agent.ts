@@ -20,7 +20,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { inHomeNet, localNets, macsOf, sendWake } from '../wake.js';
 import { VERSION } from '../version.generated.js';
 import { EDITION, VERSION_LABEL } from '../edition.js';
-import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, LOG_UUID, OCR_SETTINGS, OCR_TOOLS, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
+import { AGENT_NAME, CLAUDE_CHAT_ARGS, chatInput, COMMAND_TOOLS, isCommandTool, LOG_UUID, OCR_SETTINGS, OCR_TOOLS, parseToAgent, remoteNameOk, resumeIdOk, RECHNER_LABEL_PREFIX, RECHNER_MAX_FRAME, RECHNER_PATH, RECHNER_PROTOCOL, type FromAgent, type ToAgent } from './protocol.js';
 
 /**
  * 7.3: the Rechner-Agent on the person's own computer (`backsaide-server.cjs rechner …`). It connects itself to the
@@ -68,19 +68,13 @@ export interface AgentConfig {
   blocked: string[];
 }
 
-/**
- * 8.6.0: Claude Code's tools that run commands on this computer, always blocked or allowed together (one switch
- * "Befehle"). Names as in Claude Code's tools reference (2.1.335): `Bash`, `PowerShell` (Windows; a Bash deny rule turns
- * it off only with Git Bash installed and without CLAUDE_CODE_USE_POWERSHELL_TOOL=1) and `Monitor` (runs a command in
- * the background, "as Bash does").
- */
-export const COMMAND_TOOLS = ['Bash', 'PowerShell', 'Monitor'] as const;
+/** 8.6.0: the command tools (defined in protocol.ts, so session rules use the same list). */
+export { COMMAND_TOOLS };
 /** 8.2: Claude Code's tools blocked unless the person allows them at pairing (8.6.0: all command tools). */
 export const DEFAULT_BLOCKED: readonly string[] = COMMAND_TOOLS;
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
 /** 8.6.0: the tray menu entry that switches commands (same text in the Windows symbol RechnerApp.cs and in the cockpit). */
 export const COMMANDS_MENU = 'Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)';
-const isCommandTool = (n: string): boolean => COMMAND_TOOLS.some((c) => c.toLowerCase() === n.toLowerCase());
 
 /**
  * 8.6.0: one command tool in a list means all of them (a list from before 8.6.0 with only "Bash" blocks PowerShell too).
@@ -780,8 +774,9 @@ export class RechnerAgent {
         if (!s) return;
         if (!s.chat) return s.pty.write(m.d);
         // 8.4.0: the same input check as the server's (it alone knows the open questions): this computer never takes a
-        // permission mode change or lasting permission rules, whatever the server sends.
-        const r = chatInput(m.d, () => ({ input: {} }));
+        // permission mode change or lasting permission rules, whatever the server sends. 9.1.3: allow rules for this
+        // session only pass in their checked form (the server alone knows which rules Claude offered).
+        const r = chatInput(m.d, () => ({ input: {}, rules: 'any' }));
         if (r.lines.length) s.pty.write(`${r.lines.join('\n')}\n`);
         return;
       }

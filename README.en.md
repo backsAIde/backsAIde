@@ -8,6 +8,22 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.1.3</b> (14.12.2026): choose the reading voice, word mark</summary>
+
+- **Choose the reading voice:** Settings › General › Reading voice, with a sample. “Automatic” uses the voice set in
+  your device's speech output.
+- **Phone app:** reads aloud with the speech engine set on the phone. So free voices such as Piper through VoxSherpa
+  (Play Store) or SherpaTTS (F-Droid) work too, without internet.
+- **Online voices** with a switch, off by default. When it is on, the text read aloud goes to the voice's provider
+  (usually Google); see `DATENSCHUTZ.md`.
+- **Word mark:** sign-in and setup pages show “AI” at full size with its gradient; on a computer the head stands large
+  above it. The “Notes” button shows a notebook.
+- **Update from 9.1.2:** install the server over the old one, notes stay unchanged. Bring the Android app and the
+  computer agent to 9.1.3. The 9.1.2 handbooks still apply. Details in `docs/versionen/9.1.3.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.1.2</b> (10.12.2026): computer agent for Windows with a normal installer</summary>
 
 - **Why the rebuild:** the computer agent for Windows was rebuilt **solely because of the many error messages and

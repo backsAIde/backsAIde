@@ -189,6 +189,84 @@ function chatControl(r: Obj): Obj | null {
   return null;
 }
 
+/** 9.1.3: one permission rule of Claude Code ("Bash" with "git status:*"). */
+export interface SessionRule {
+  toolName: string;
+  ruleContent?: string;
+}
+
+/**
+ * 8.6.0: Claude Code's tools that run commands on this computer, always blocked or allowed together (one switch
+ * "Befehle"). Names as in Claude Code's tools reference (2.1.335): `Bash`, `PowerShell` (Windows; a Bash deny rule turns
+ * it off only with Git Bash installed and without CLAUDE_CODE_USE_POWERSHELL_TOOL=1) and `Monitor` (runs a command in
+ * the background, "as Bash does"). Here (not in agent.ts, which imports this file) so session rules use the same list.
+ */
+export const COMMAND_TOOLS = ['Bash', 'PowerShell', 'Monitor'] as const;
+/** Whether a tool name is one of the command tools, compared without case. */
+export const isCommandTool = (n: string): boolean => COMMAND_TOOLS.some((c) => c.toLowerCase() === n.toLowerCase());
+
+/**
+ * A rule for a command tool always needs its content, never the whole tool, and never a content that starts a shell,
+ * an interpreter or a program that runs other programs (security review 9.1.3, 1-3; 14.12.: also with path, quotes
+ * or file ending, "C:\Windows\System32\cmd.exe", "python.exe:*", and the Windows script hosts).
+ */
+const SHELLS = new Set(['sudo', 'runas', 'doas', 'env', 'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh', 'fish', 'dash', 'ksh', 'csh', 'tcsh', 'busybox', 'wsl', 'node', 'npx', 'deno', 'bun', 'py', 'perl', 'ruby', 'php', 'iex', 'invoke-expression', 'start-process', 'start', 'call', 'cscript', 'wscript', 'mshta', 'rundll32', 'regsvr32', 'xargs', 'eval', 'exec', 'source', 'nohup', 'timeout', 'nice', 'setsid', 'stdbuf']);
+/**
+ * The parts of the program a rule content starts, as the shell finds it: quotes dropped, split at "/" and "\" (also
+ * "cmd/c"), each without ":…" and file ending, lower case. The last part is the program itself.
+ */
+function firstProgram(c: string): string[] {
+  const s = c.trimStart();
+  const q = /^["'`]/.test(s) ? s.charAt(0) : '';
+  const end = q ? s.indexOf(q, 1) : -1;
+  const word = q ? s.slice(1, end < 0 ? undefined : end) : (s.split(/\s/, 1)[0] ?? '');
+  return word.split(/[\\/]/).map((w) => (w.split(':', 1)[0] ?? '').replace(/\.(?:exe|cmd|bat|com|ps1)$/i, '').toLowerCase());
+}
+const startsCode = (p: string): boolean => SHELLS.has(p) || /^python[0-9.]*w?$/.test(p);
+
+/** 9.1.3: whether one rule may be offered or sent for a session (shared by question and answer). */
+function ruleOk(toolName: string, c: string | undefined): boolean {
+  // Format characters and line separators too (\p{Cf}: right-to-left marks, zero-width spaces; \p{Zl}, \p{Zp}): the
+  // person must see exactly what is allowed.
+  if (c !== undefined && (c.length === 0 || c.length > 1000 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(c))) return false;
+  if (!isCommandTool(toolName)) return true;
+  if (c === undefined || /^[\s*:]*$/.test(c)) return false;
+  // A plain program name only (no wildcard, no "A=1 prog", no "&"), and not one that starts other code.
+  const parts = firstProgram(c);
+  return /^[a-z0-9][a-z0-9._+-]*$/.test(parts[parts.length - 1] ?? '') && !parts.some(startsCode);
+}
+
+/**
+ * 9.1.3: the allow rules in a list of Claude Code permission updates (`permission_suggestions` of a question, or
+ * `updatedPermissions` of an answer): only `addRules` with behavior allow; a rule only with a plain tool name and, for
+ * command tools, a content; at most 20. `session`: the update must name the session as destination (an answer), else
+ * any destination is read (Claude's suggestions name a settings file; backsAIde always applies them to the session).
+ * Anything else in the list (other update types, deny rules, directories, modes) is left out.
+ */
+export function sessionRules(list: unknown, session = false): SessionRule[] {
+  if (!Array.isArray(list)) return [];
+  const out: SessionRule[] = [];
+  for (const u of list.slice(0, 20)) {
+    if (!isObj(u) || u.type !== 'addRules' || u.behavior !== 'allow' || !Array.isArray(u.rules)) continue;
+    if (session && u.destination !== 'session') continue;
+    for (const r of u.rules.slice(0, 20)) {
+      if (!isObj(r) || typeof r.toolName !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(r.toolName)) continue;
+      const c = r.ruleContent;
+      if ((c !== undefined && typeof c !== 'string') || !ruleOk(r.toolName, c)) continue;
+      if (out.length < 20) out.push(c === undefined ? { toolName: r.toolName } : { toolName: r.toolName, ruleContent: c });
+    }
+  }
+  return out;
+}
+
+const sameRule = (a: SessionRule, b: SessionRule): boolean => a.toolName === b.toolName && a.ruleContent === b.ruleContent;
+
+/**
+ * What the check knows about an open question: its tool input, and the rules Claude offered with it (`rules`; the
+ * Rechner-Agent cannot know them and passes 'any': it then checks only the form of session rules).
+ */
+export type OpenAsk = { input: unknown; rules?: SessionRule[] | 'any' };
+
 /** What one input line of a chat session became: the clean line to pass on (and the question it answers), or why not. */
 export type ChatLine = { ok: true; line: string; answers?: string } | { ok: false; why: string };
 
@@ -196,14 +274,15 @@ export type ChatLine = { ok: true; line: string; answers?: string } | { ok: fals
  * 8.4.0: checks one input line of a chat session (one JSON object) and rebuilds it from the allowed fields only:
  * - a message of the person (`type: user`, role user, text or text and image blocks);
  * - the answer to a question about tool use that Claude asked and nobody answered yet (`open(request_id)` gives the
- *   question's tool input, used when an allowing answer leaves `updatedInput` out); `updatedPermissions` never passes,
- *   so a page cannot write lasting permission rules;
+ *   question's tool input, used when an allowing answer leaves `updatedInput` out); `updatedPermissions` passes only as
+ *   allow rules for this session that Claude offered with the question (9.1.3, see sessionRules), so a page can never
+ *   write lasting permission rules or rules of its own;
  * - an interrupt of the running turn, a model, permission mode or effort change within narrow limits (see chatControl).
  * Everything else (other control requests such as bypassPermissions, other settings, an `initialize` with hooks,
  * unknown types) is refused. Checked by the server and again by the Rechner-Agent (which cannot know the open questions and passes
  * an `open` that knows every id).
  */
-export function chatLine(text: string, open: (requestId: string) => { input: unknown } | null): ChatLine {
+export function chatLine(text: string, open: (requestId: string) => OpenAsk | null): ChatLine {
   if (text.length > MAX_TERM_INPUT) return { ok: false, why: 'too_large' };
   let m: unknown;
   try {
@@ -237,6 +316,14 @@ export function chatLine(text: string, open: (requestId: string) => { input: unk
       const input = a.updatedInput === undefined ? asked.input : a.updatedInput;
       if (!isObj(input)) return { ok: false, why: 'bad_response' };
       answer = { behavior: 'allow', updatedInput: input };
+      // 9.1.3: "für diese Sitzung erlauben": allow rules for this session only, and only rules Claude itself offered
+      // with this question (server) or rules of the right form (Rechner-Agent). Never a lasting rule in a settings file.
+      // Anything else is left out, as before 9.1.3: the answer then allows this one use only.
+      const wanted = sessionRules(a.updatedPermissions, true);
+      const offered = asked.rules;
+      if (wanted.length && offered && (offered === 'any' || wanted.every((w) => offered.some((o) => sameRule(o, w))))) {
+        answer.updatedPermissions = [{ type: 'addRules', rules: wanted, behavior: 'allow', destination: 'session' }];
+      }
     } else if (a.behavior === 'deny') {
       answer = { behavior: 'deny', message: typeof a.message === 'string' ? a.message.slice(0, 2000) : 'Abgelehnt.', ...(a.interrupt === true ? { interrupt: true } : {}) };
     } else return { ok: false, why: 'bad_response' };
@@ -252,7 +339,7 @@ export function chatLine(text: string, open: (requestId: string) => { input: unk
 }
 
 /** 8.4.0: all lines of one input of a chat session (blank lines skipped): the clean lines, the answered questions, the refusals. */
-export function chatInput(text: string, open: (requestId: string) => { input: unknown } | null): { lines: string[]; answered: string[]; refused: string[] } {
+export function chatInput(text: string, open: (requestId: string) => OpenAsk | null): { lines: string[]; answered: string[]; refused: string[] } {
   const out = { lines: [] as string[], answered: [] as string[], refused: [] as string[] };
   for (const raw of text.split('\n')) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;

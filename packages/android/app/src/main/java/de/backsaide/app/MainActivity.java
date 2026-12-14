@@ -540,13 +540,19 @@ public class MainActivity extends Activity implements Bridge.Host {
     /** 7.1: reading aloud; the engine starts with the first use. */
     private Speaker speaker;
 
-    @Override public int speak(String text, String lang) {
-        Speaker s;
-        synchronized (this) {
-            if (speaker == null) speaker = new Speaker(this);
-            s = speaker;
-        }
-        return s.speak(text, lang);
+    /** 7.1: reads aloud; 9.1.8: with the voice the person chose in the settings; 9.1.9: online voices only when allowed. */
+    @Override public int speak(String text, String lang, String voice, boolean online) {
+        return speakerNow().speak(text, lang, voice, online);
+    }
+
+    /** 9.1.8: the voices for the voice choice in the settings; 9.1.9: online ones only when allowed. */
+    @Override public java.util.List<String[]> voices(String lang, boolean online) {
+        return speakerNow().voices(lang, online);
+    }
+
+    private synchronized Speaker speakerNow() {
+        if (speaker == null) speaker = new Speaker(this);
+        return speaker;
     }
 
     @Override public synchronized void stopSpeak() {

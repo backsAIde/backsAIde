@@ -44,8 +44,13 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         default void print(String title) { }
         /** 6.8: an export of the page (checked by {@link ExportFile}) into the system's "save as" dialog; false: not possible. */
         default boolean saveFile(ExportFile f) { return false; }
-        /** 7.1: reads text aloud with an offline voice; {@link Speaker} statuses. */
-        default int speak(String text, String lang) { return Speaker.UNAVAILABLE; }
+        /**
+         * 7.1: reads text aloud; {@link Speaker} statuses. 9.1.8: with the voice the person chose (name from
+         * {@link #voices}); null: the voice set on the phone.
+         */
+        default int speak(String text, String lang, String voice, boolean online) { return Speaker.UNAVAILABLE; }
+        /** 9.1.8: the voices for the language: name, country, quality, online; 9.1.9: online ones only when allowed. */
+        default java.util.List<String[]> voices(String lang, boolean online) { return new java.util.ArrayList<>(); }
         default void stopSpeak() { }
         /**
          * 8.6.0: shows the system prompt (finger, face or the phone's PIN) that unlocks {@code signer} and signs the
@@ -92,7 +97,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             return;
         }
         // 7.1: "speak" waits for the speech engine at its first use; it must not hold up the store's queue.
-        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak") || op.startsWith("finger");
+        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak") || op.equals("voices") || op.startsWith("finger");
         (net ? pool : serial).execute(() -> {
             JSONObject r;
             try {
@@ -232,7 +237,17 @@ final class Bridge implements WebViewCompat.WebMessageListener {
                 text = text.replaceAll("[\\p{Cntrl}&&[^\\n]]|[<>&]", " ");
                 String lang = str(m, "lang").matches("[a-z]{2}") ? str(m, "lang") : "de";
                 if (text.trim().isEmpty()) return r.put("status", 400).put("error", "text");
-                return r.put("status", host.speak(text, lang));
+                // 9.1.8: the chosen voice, only a plain name; anything else reads with the best voice.
+                String voice = Speaker.voiceNameOk(str(m, "voice")) ? str(m, "voice") : null;
+                // 9.1.9: online voices only when the page says the person switched them on (exactly true).
+                return r.put("status", host.speak(text, lang, voice, m.optBoolean("online", false)));
+            }
+            case "voices": {
+                // 9.1.8: the voices for the voice choice in the settings (names only, nothing of the person).
+                String lang = str(m, "lang").matches("[a-z]{2}") ? str(m, "lang") : "de";
+                org.json.JSONArray list = new org.json.JSONArray();
+                for (String[] v : host.voices(lang, m.optBoolean("online", false))) list.put(new JSONObject().put("name", v[0]).put("country", v[1]).put("quality", Integer.parseInt(v[2])).put("online", "1".equals(v[3])));
+                return r.put("voices", list);
             }
             case "stopSpeak":
                 host.stopSpeak();

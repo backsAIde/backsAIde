@@ -2550,6 +2550,23 @@ export const EN: Record<string, string> = {
   "Foto, Kamera, Handschrift, Texterkennung, OCR, Claude": "photo, camera, handwriting, text recognition, OCR, Claude",
   // 9.1.0: text recognition from a photo, security review.
   "Die Texterkennung wurde abgebrochen, weil sie ausgeschaltet wurde.": "The text recognition was stopped because it was switched off.",
+  // 9.1.8 reading voice
+  'Vorlesestimme': 'Reading voice',
+  'Gilt für das Vorlesen auf diesem Gerät. Ohne Online-Stimmen bleibt der Text auf dem Gerät.': 'Used for reading aloud on this device. Without online voices the text stays on the device.',
+  // 9.1.9 online voices
+  'online': 'online',
+  'Online-Stimmen erlauben (klingen besser)': 'Allow online voices (they sound better)',
+  'Achtung: Mit einer Online-Stimme geht der vorgelesene Text über das Internet an den Anbieter der Stimme (meist Google). Ohne Internet liest sie nicht.': 'Note: with an online voice the text read aloud goes over the internet to the voice’s provider (usually Google). Without internet it does not read.',
+  'Stimme': 'Voice',
+  'Automatisch (Stimme aus den Handy-Einstellungen)': 'Automatic (voice set on the device)',
+  'Keine deutsche Stimme ohne Internet gefunden. Am Handy: Einstellungen, Text-in-Sprache, „Sprachdienste von Google“ wählen und Deutsch herunterladen.': 'No German voice that works without the internet was found. On a phone: Settings, Text-to-speech, choose “Speech Services by Google” and download German.',
+  'Hallo, ich bin deine Vorlesestimme. So klinge ich, wenn ich dir vorlese.': 'Hello, I am your reading voice. This is how I sound when I read to you.',
+  'Hörprobe': 'Sample',
+  'Stopp': 'Stop',
+  'sehr gut': 'very good',
+  'gut': 'good',
+  'einfach': 'basic',
+  'Stimme {n}': 'Voice {n}',
 };
 
 /** 7.4.5: English of the legal wording (see `tl` in i18n.ts); language files never replace it. */

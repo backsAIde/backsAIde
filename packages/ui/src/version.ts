@@ -18,7 +18,11 @@ declare const __APP_EDITION__: string;
 /** 8.4.0: the edition of this page ("ja": backsAIde J/A; set by the build from BACKSAIDE_EDITION; "standard" in tests). */
 export const APP_EDITION: 'standard' | 'ja' = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'ja' ? 'ja' : 'standard';
 
-/** 8.4.0: a version as people see it: "8.4.0 J/A" for the J/A edition, else the plain number. */
-export function versionLabel(version: string, edition: unknown): string {
-  return edition === 'ja' ? `${version} J/A` : version;
+declare const __APP_INTERN__: boolean;
+/** 9.1.7: true in an internal build (BACKSAIDE_INTERN=1); false in tests and releases. */
+export const APP_INTERN: boolean = typeof __APP_INTERN__ === 'boolean' && __APP_INTERN__;
+
+/** 8.4.0: a version as people see it: "8.4.0 J/A" for the J/A edition, else the plain number; 9.1.7: "9.1.7 I" internal. */
+export function versionLabel(version: string, edition: unknown, intern: unknown = false): string {
+  return `${version}${intern === true ? ' I' : ''}${edition === 'ja' ? ' J/A' : ''}`;
 }

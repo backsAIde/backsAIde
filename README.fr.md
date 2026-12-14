@@ -10,6 +10,23 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.1.3</b> (14.12.2026) : voix de lecture au choix, logotype</summary>
+
+- **Voix de lecture au choix :** Réglages › Général › Voix de lecture, avec un extrait à écouter. « Automatique »
+  prend la voix réglée dans la synthèse vocale de ton appareil.
+- **App mobile :** elle lit avec la synthèse vocale réglée sur le téléphone. Des voix libres comme Piper via VoxSherpa
+  (Play Store) ou SherpaTTS (F-Droid) fonctionnent donc aussi, sans Internet.
+- **Voix en ligne** avec un interrupteur, désactivé par défaut. S'il est activé, le texte lu part chez le fournisseur
+  de la voix (le plus souvent Google) ; voir `DATENSCHUTZ.md`.
+- **Logotype :** les pages de connexion et de configuration affichent « AI » en pleine taille avec son dégradé ; sur
+  ordinateur, la tête s'affiche en grand au-dessus. Le bouton « Notes » montre un carnet.
+- **Mise à jour depuis 9.1.2 :** installer le serveur par-dessus, les notes restent inchangées. Passer l'app Android
+  et l'agent Windows en 9.1.3. Les manuels de 9.1.2 restent valables. Détails dans `docs/versionen/9.1.3.md` (en
+  allemand).
+
+</details>
+
+<details>
 <summary><b>9.1.2</b> (10.12.2026) : agent Windows avec un installateur classique</summary>
 
 - **Pourquoi cette refonte :** l'agent pour Windows a été refait **uniquement à cause des nombreux messages d'erreur

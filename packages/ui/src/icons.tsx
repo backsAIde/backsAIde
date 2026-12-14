@@ -58,6 +58,7 @@ import arrowLeftSvg from 'lucide-static/dist/esm/icons/arrow-left.mjs';
 import arrowRightSvg from 'lucide-static/dist/esm/icons/arrow-right.mjs';
 import chatSvg from 'lucide-static/dist/esm/icons/message-circle.mjs';
 import bookmarkSvg from 'lucide-static/dist/esm/icons/bookmark.mjs';
+import notebookSvg from 'lucide-static/dist/esm/icons/notebook-pen.mjs';
 import treeSvg from 'lucide-static/dist/esm/icons/list-tree.mjs';
 import checkSquareSvg from 'lucide-static/dist/esm/icons/square-check.mjs';
 import undoSvg from 'lucide-static/dist/esm/icons/undo-2.mjs';
@@ -120,6 +121,8 @@ const SVG = {
   'arrow-right': arrowRightSvg,
   chat: chatSvg,
   bookmark: bookmarkSvg,
+  // 9.1.5 (owner, 12.12.): the top-bar button to the notes; "files" looked like "copy" on a phone.
+  notebook: notebookSvg,
   tree: treeSvg,
   'check-square': checkSquareSvg,
   undo: undoSvg,

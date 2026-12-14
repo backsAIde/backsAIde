@@ -3,6 +3,27 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.3",
+    "date": "2026-12-14",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Vorlesestimme wählbar: Unter Einstellungen › Allgemein › Vorlesestimme suchst du dir eine Stimme deines Geräts aus und hörst sie vorher an. „Automatisch“ nimmt die Stimme, die du in der Sprachausgabe deines Handys oder Computers eingestellt hast.",
+      "Handy-App: Sie liest mit der Sprachausgabe vor, die du im Handy eingestellt hast. So kannst du bessere Stimmen nutzen, zum Beispiel die freien Piper-Stimmen über die App VoxSherpa (Play Store) oder SherpaTTS (F-Droid); sie laufen ohne Internet.",
+      "Online-Stimmen (Schalter, Voreinstellung aus): Sie klingen oft natürlicher. Der vorgelesene Text geht dann über das Internet an den Anbieter der Stimme (meist Google).",
+      "Anmelde- und Einrichtungsseiten zeigen den Schriftzug wie die obere Leiste („AI“ mit Farbverlauf); am Computer steht der Kopf groß darüber.",
+      "Der Knopf „Notizen“ oben rechts zeigt jetzt ein Notizbuch; das alte Symbol sah auf dem Handy aus wie „Kopieren“."
+    ],
+    "en": [
+      "Choose the reading voice: under Settings › General › Reading voice you pick a voice of your device and listen to it first. “Automatic” uses the voice set in your phone's or computer's speech output.",
+      "Phone app: it reads aloud with the speech engine set on your phone. So you can use better voices, for example the free Piper voices through the app VoxSherpa (Play Store) or SherpaTTS (F-Droid); they work without internet.",
+      "Online voices (switch, off by default): they often sound more natural. The text read aloud then goes over the internet to the voice's provider (usually Google).",
+      "Sign-in and setup pages show the word mark as in the top bar (“AI” with its gradient); on a computer the head stands large above it.",
+      "The “Notes” button at the top right now shows a notebook; the old icon looked like “copy” on the phone."
+    ]
+  },
+  {
     "version": "9.1.2",
     "date": "2026-12-10",
     "kind": [

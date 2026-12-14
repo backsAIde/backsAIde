@@ -291,7 +291,7 @@ input[type='color'] { width: 40px; height: 36px; padding: 0; border: 1px solid v
 .top button.cur { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
 .brand { display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: none; font: 700 var(--fs-lg) var(--font-ui); color: var(--text); padding: 0 var(--space-1); min-height: 0; }
 .brand-icon { width: 26px; height: 26px; border-radius: 7px; flex: none; }
-.brand-word b, .logo-card .logo-word b { font-weight: 800; background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand-word b { font-weight: 800; background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* The name in running text: "AI" in the themed accent. */
 .brand-name { white-space: nowrap; }
 .brand-name .ai { color: var(--accent); font-weight: 700; }
@@ -704,8 +704,23 @@ header.top { grid-template-columns: minmax(0, 1fr) auto; }
 /* workspace.css paints the old picture tile on `.logo-card`; the text logo has none. */
 button.logo-card { background: none; }
 button.logo-card:hover { background: var(--surface-2); }
-.logo-card .logo-icon { width: 81px; height: 90px; }
-.logo-card .logo-word { font: 800 30px/1.1 var(--font-ui); letter-spacing: -0.01em; }
+/* 9.1.3 (owner's wish 11.12.): the word mark picture of the top bar (head, letters, "AI" with its gradient) instead of
+   the head and a text imitation; one picture per theme, as in the top bar. */
+.logo-card .logo-wort { width: min(300px, 80vw); height: auto; }
+/* 9.1.8 (owner's wish 12.12.): on a computer the head stands alone and large above the letters; a phone keeps the
+   word mark picture ("on the phone it is right"). Hidden pictures are display: none, so they take no room. */
+.logo-card .logo-kopf-gross { width: 150px; height: auto; }
+.logo-card.is-small .logo-kopf-gross { width: 96px; }
+.logo-card .logo-wort.logo-desk { width: 260px; }
+@media (max-width: 760px) { .logo-card .logo-desk { display: none !important; } }
+@media (min-width: 761px) { .logo-card .logo-phone { display: none !important; } }
+.logo-card .brand-wort--dunkel { display: none; }
+:root[data-theme='dark'] .logo-card .brand-wort--dunkel { display: block; }
+:root[data-theme='dark'] .logo-card .brand-wort--hell { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .logo-card .brand-wort--dunkel { display: block; }
+  :root[data-theme='auto'] .logo-card .brand-wort--hell { display: none; }
+}
 .logo-card .logo-sub { font-size: var(--fs-sm); color: var(--muted); letter-spacing: 0.02em; }
 .page > .logo-card { justify-self: start; padding-inline: 0; }
 .login { text-align: left; }

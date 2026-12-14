@@ -9,7 +9,7 @@ import { launchMode, terminalCommand } from '../src/ext/term/launch.js';
 import { openPipe } from '../src/ext/term/pty.js';
 import { emptyState } from '../src/ext/store.js';
 import { loadConfig, pairRechner, RechnerAgent, type AgentConfig, type AgentSecrets } from '../src/rechner/agent.js';
-import { agentKnowsChat, CLAUDE_CHAT_ARGS, chatInput, chatLine, parseFromAgent, parseToAgent } from '../src/rechner/protocol.js';
+import { agentKnowsChat, CLAUDE_CHAT_ARGS, chatInput, chatLine, parseFromAgent, parseToAgent, sessionRules } from '../src/rechner/protocol.js';
 import { extBoot, type ExtBooted, type TestExtension, type Who } from './support/ext-boot.js';
 
 /**
@@ -145,6 +145,47 @@ describe('input check and protocol', () => {
     assert.deepEqual(many.refused, ['not_json']);
   });
 
+  test('9.1.3: "für diese Sitzung erlauben" passes only allow rules Claude offered, only for the session', () => {
+    const offered = sessionRules([
+      { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' },
+      { type: 'addRules', rules: [{ toolName: 'Bash' }, { toolName: 'Bash', ruleContent: '*' }, { toolName: 'Read' }], behavior: 'allow', destination: 'localSettings' },
+      { type: 'addRules', rules: [{ toolName: 'Write' }], behavior: 'deny', destination: 'session' },
+      { type: 'setMode', mode: 'bypassPermissions', destination: 'session' },
+      { type: 'addDirectories', directories: ['C:/'], destination: 'session' },
+    ]);
+    // Never a whole command tool, never deny rules, modes or directories.
+    assert.deepEqual(offered, [{ toolName: 'Bash', ruleContent: 'git status:*' }, { toolName: 'Read' }]);
+    const open = (id: string) => (id === 'req-1' ? { input: { command: 'git status' }, rules: offered } : null);
+    const send = (perms: unknown, o: (id: string) => ReturnType<typeof open> | { input: unknown; rules: 'any' } = open) => {
+      const r = chatLine(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'req-1', response: { behavior: 'allow', updatedPermissions: perms } } }), o);
+      assert.ok(r.ok);
+      return JSON.parse(r.line).response.response as Record<string, unknown>;
+    };
+    const rule = (rules: unknown, destination = 'session') => [{ type: 'addRules', rules, behavior: 'allow', destination }];
+    assert.deepEqual(send(rule([{ toolName: 'Bash', ruleContent: 'git status:*' }])).updatedPermissions, rule([{ toolName: 'Bash', ruleContent: 'git status:*' }]));
+    // A rule Claude did not offer, a lasting destination or a wider rule: the answer allows this one use only.
+    assert.equal(send(rule([{ toolName: 'Bash', ruleContent: 'rm:*' }])).updatedPermissions, undefined);
+    assert.equal(send(rule([{ toolName: 'Bash', ruleContent: 'git status:*' }], 'userSettings')).updatedPermissions, undefined);
+    assert.equal(send(rule([{ toolName: 'Bash', ruleContent: 'git status:*' }, { toolName: 'Write' }])).updatedPermissions, undefined);
+    assert.equal(send(rule([{ toolName: 'Bash' }])).updatedPermissions, undefined);
+    assert.equal(send([{ type: 'setMode', mode: 'bypassPermissions', destination: 'session' }]).updatedPermissions, undefined);
+    // No rules known (a question from before 9.1.3): once only.
+    assert.equal(send(rule([{ toolName: 'Read' }]), () => ({ input: {} }) as never).updatedPermissions, undefined);
+    // The Rechner-Agent cannot know the offer: it checks the form only, the same limits apply.
+    const agent = () => ({ input: {}, rules: 'any' as const });
+    assert.deepEqual(send(rule([{ toolName: 'Read' }]), agent).updatedPermissions, rule([{ toolName: 'Read' }]));
+    assert.equal(send(rule([{ toolName: 'PowerShell', ruleContent: ' * ' }]), agent).updatedPermissions, undefined);
+    assert.equal(send(rule([{ toolName: 'Bash', ruleContent: 'git status:*' }], 'projectSettings'), agent).updatedPermissions, undefined);
+    // Security review 9.1.3: Monitor runs commands too; names without case; no shell or interpreter start; no
+    // invisible format characters in what the person reads.
+    const rlo = String.fromCharCode(0x202e);
+    for (const bad of [{ toolName: 'Monitor' }, { toolName: 'bash' }, { toolName: 'POWERSHELL', ruleContent: '' }, { toolName: 'Bash', ruleContent: 'powershell:*' }, { toolName: 'PowerShell', ruleContent: 'pwsh -c:*' }, { toolName: 'Bash', ruleContent: 'python3:*' }, { toolName: 'Bash', ruleContent: 'sudo rm:*' }, { toolName: 'Bash', ruleContent: `git status${rlo}:*` }]) {
+      assert.equal(send(rule([bad]), agent).updatedPermissions, undefined, JSON.stringify(bad));
+    }
+    assert.deepEqual(send(rule([{ toolName: 'Monitor', ruleContent: 'npm run dev:*' }]), agent).updatedPermissions, rule([{ toolName: 'Monitor', ruleContent: 'npm run dev:*' }]));
+    assert.deepEqual(send(rule([{ toolName: 'Bash', ruleContent: 'shellcheck:*' }]), agent).updatedPermissions, rule([{ toolName: 'Bash', ruleContent: 'shellcheck:*' }]));
+  });
+
   test('model, permission mode and effort: only within the limits, rebuilt from the allowed fields', () => {
     const open = () => null;
     const sent = (request: unknown): unknown => {
@@ -199,7 +240,7 @@ describe('the line buffer', () => {
     assert.equal(c.push('stant"}\n'), '{"type":"assistant"}\n');
     assert.equal(c.push('kein json\n'), '{"type":"backsaide_text","text":"kein json"}\n');
     c.push('{"type":"control_request","request_id":"q1","request":{"subtype":"can_use_tool","input":{"a":1}}}\n');
-    assert.deepEqual(c.open.get('q1'), { a: 1 });
+    assert.deepEqual(c.open.get('q1'), { input: { a: 1 }, rules: [] });
     const replay = c.replay();
     assert.ok(!replay.includes('stream_event'));
     assert.ok(replay.startsWith('{"type":"system","subtype":"init"'));

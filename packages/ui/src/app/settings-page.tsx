@@ -7,7 +7,7 @@ import { api, nativeBridge } from '../api.js';
 import { Hint, Tabs, useConfirm, type Say } from '../common.js';
 import { prefsOf, type UserSettings, type VaultPrefs } from '../settings-model.js';
 import { ACCENTS, DEFAULT_ACCENT, DEFAULT_APPEARANCE, SURFACE, contrast, type Appearance } from '../theme.js';
-import { APP_EDITION, APP_VERSION, versionLabel } from '../version.js';
+import { APP_EDITION, APP_INTERN, APP_VERSION, versionLabel } from '../version.js';
 import { DEFAULT_HOTKEYS, effectiveHotkeys, eventHotkey, hotkeyLabel, normalizeHotkey } from '../workspace/commands.js';
 import type { VaultInfo } from '../workspace/source.js';
 import { LockSetting } from './account.js';
@@ -18,6 +18,7 @@ import { UmzugSection } from '../export/UmzugSection.js';
 import { ExtensionsSettings } from './extensions.js';
 import { LanguageSettings } from './languages.js';
 import { OcrSetting } from './texterkennung.js';
+import { Reader, allowOnlineVoices, chooseVoice, chosenVoice, deviceVoices, onlineVoices, type VoiceChoice } from './speech.js';
 
 export type SettingsTab = 'general' | 'vault' | 'flows' | 'extensions' | 'modules' | 'hotkeys' | 'data' | 'import' | 'update' | 'session';
 
@@ -93,7 +94,7 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
   };
   const [serverVersion, setServerVersion] = useState('');
   // 8.4.0: with the server's edition ("8.4.0 J/A").
-  useEffect(() => void api<{ version?: string; edition?: string }>('GET', '/v2/health').then((r) => setServerVersion(r.version ? versionLabel(r.version, r.edition) : t('älter als 2.0.6'))).catch(() => setServerVersion(t('nicht erreichbar'))), []);
+  useEffect(() => void api<{ version?: string; edition?: string; intern?: boolean }>('GET', '/v2/health').then((r) => setServerVersion(r.version ? versionLabel(r.version, r.edition, r.intern) : t('älter als 2.0.6'))).catch(() => setServerVersion(t('nicht erreichbar'))), []);
   const custom = a.accent ?? DEFAULT_ACCENT.light;
   const light = contrast(custom, SURFACE.light);
   // 9.0.0: the default has its own dark shade; measure the colour that is really shown there.
@@ -102,7 +103,7 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
   const ratio = (n: number): string => n.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return (
     <>
-      <p class="muted">{t('App-Version {a} · Server-Version {s}', { a: versionLabel(APP_VERSION, APP_EDITION), s: serverVersion || '…' })}</p>
+      <p class="muted">{t('App-Version {a} · Server-Version {s}', { a: versionLabel(APP_VERSION, APP_EDITION, APP_INTERN), s: serverVersion || '…' })}</p>
       <h3>{t('Aussehen')}</h3>
       <div class="field"><span id="lbl-mode">{t('Helligkeit')}</span>
         <div class="seg" role="group" aria-labelledby="lbl-mode">{(['auto', 'light', 'dark'] as const).map((m) => <button key={m} class={a.mode === m ? 'on' : ''} aria-pressed={a.mode === m} onClick={() => set({ mode: m })}>{{ auto: t('Automatisch'), light: t('Hell'), dark: t('Dunkel') }[m]}</button>)}</div></div>
@@ -127,6 +128,54 @@ export function GeneralSettings({ appearance: a, onChange }: { appearance: Appea
       <div class="actions"><button class="link" onClick={() => void reset()}>{t('Auf Standardwerte zurücksetzen')}</button></div>
       {askResetEl}
       <LockSetting />
+      <VoiceSetting />
+    </>
+  );
+}
+
+/**
+ * 9.1.8 (owner, 12.12.: "the voice is terrible"): which of the device's own voices reads aloud, with
+ * a sample. Only voices that need no network are listed; the choice stays on this device.
+ */
+export function VoiceSetting() {
+  const [voices, setVoices] = useState<VoiceChoice[] | null>(null);
+  const [voice, setVoice] = useState(chosenVoice());
+  const [online, setOnline] = useState(onlineVoices());
+  const [reader] = useState(() => new Reader(() => undefined));
+  useEffect(() => () => reader.stop(), [reader]);
+  // 9.1.9: the list follows the switch for online voices.
+  useEffect(() => {
+    setVoices(null);
+    void deviceVoices().then(setVoices, () => setVoices([]));
+  }, [online]);
+  const switchOnline = (on: boolean): void => {
+    reader.stop();
+    allowOnlineVoices(on);
+    // An online voice chosen before means nothing without the switch: back to automatic.
+    if (!on) pick('');
+    setOnline(onlineVoices());
+  };
+  const pick = (name: string): void => {
+    chooseVoice(name);
+    setVoice(chosenVoice());
+  };
+  return (
+    <>
+      <h3>{t('Vorlesestimme')}</h3>
+      <Hint>{t('Gilt für das Vorlesen auf diesem Gerät. Ohne Online-Stimmen bleibt der Text auf dem Gerät.')}</Hint>
+      <label class="check"><input type="checkbox" checked={online} onChange={(e) => switchOnline(e.currentTarget.checked)} /> {t('Online-Stimmen erlauben (klingen besser)')}</label>
+      {online && <p class="tiny muted" role="status">{t('Achtung: Mit einer Online-Stimme geht der vorgelesene Text über das Internet an den Anbieter der Stimme (meist Google). Ohne Internet liest sie nicht.')}</p>}
+      <div class="field"><label for="voice-pick">{t('Stimme')}</label>
+        <select id="voice-pick" value={voice} disabled={voices === null} onChange={(e) => pick(e.currentTarget.value)}>
+          <option value="">{t('Automatisch (Stimme aus den Handy-Einstellungen)')}</option>
+          {(voices ?? []).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+        </select>
+      </div>
+      {voices !== null && voices.length === 0 && <p class="tiny muted">{t('Keine deutsche Stimme ohne Internet gefunden. Am Handy: Einstellungen, Text-in-Sprache, „Sprachdienste von Google“ wählen und Deutsch herunterladen.')}</p>}
+      <div class="actions">
+        <button onClick={() => void reader.read(t('Hallo, ich bin deine Vorlesestimme. So klinge ich, wenn ich dir vorlese.'))}>{t('Hörprobe')}</button>
+        <button class="link" onClick={() => reader.stop()}>{t('Stopp')}</button>
+      </div>
     </>
   );
 }

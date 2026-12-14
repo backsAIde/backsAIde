@@ -8,6 +8,27 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.3] – 14.12.2026
+
+Vorlesestimme, Schriftzug und Sitzungsfreigaben. Enthält alles, was seit 9.1.2 intern entstanden ist. Notizen,
+Anhänge und Tresore bleiben unverändert. Details: `docs/versionen/9.1.3.md`.
+
+### Neu
+- **Vorlesestimme wählbar** (Einstellungen › Allgemein › Vorlesestimme) mit Hörprobe. „Automatisch“ nimmt die Stimme,
+  die in der Sprachausgabe des Geräts eingestellt ist.
+- **Handy-App** liest mit der im Handy eingestellten Sprachausgabe, z. B. freie Piper-Stimmen über VoxSherpa oder
+  SherpaTTS (ohne Internet). Sprachcodes „deu“ und Stimmennamen mit Leerzeichen/Klammern werden erkannt.
+- **Online-Stimmen** per Schalter (Voreinstellung aus); ist er an, geht der vorgelesene Text an den Anbieter der Stimme.
+
+### Geändert
+- **Schriftzug:** Anmelde-, Willkommens- und Einrichtungsseiten zeigen die Schriftzug-Grafik der oberen Leiste („AI“
+  gleich groß und mit Farbverlauf); am Computer steht der Kopf groß darüber.
+- **Kopfleiste:** Der Knopf „Notizen“ zeigt ein Notizbuch statt des Symbols, das auf dem Handy wie „Kopieren“ aussah.
+- **Eingabeprüfung für Chats (Server und Rechner-Agent):** Eine Freigabe darf Erlauben-Regeln für die laufende Sitzung
+  mitschicken, aber nur solche, die Claude mit genau dieser Frage selbst vorgeschlagen hat, nur mit Ziel „Sitzung“,
+  nie für ein ganzes Befehlswerkzeug. Alles andere wird wie bisher entfernt.
+- **Aufgeräumt:** Liste der Befehlswerkzeuge an einer Stelle, nicht mehr benutzte Funktionen entfernt.
+
 ## [9.1.2] – 10.12.2026
 
 Fehlerbehebung für den Rechner-Agenten unter Windows. Details: `docs/versionen/9.1.2.md`.

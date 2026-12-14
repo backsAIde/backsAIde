@@ -11,11 +11,17 @@ import type { ComponentChildren } from 'preact';
  * every page. The text stays readable at any size (in the 84 KB picture it was tiny), and the small symbol is there at
  * once; until it has loaded, its tile shows in the brand colour. `small` is kept for callers; both look the same now.
  */
-export function LogoCard({ onHome }: { onHome(): void; small?: boolean }) {
+export function LogoCard({ onHome, small }: { onHome(): void; small?: boolean }) {
   return (
-    <button type="button" class="logo-card" aria-label="backsAIde, zur Startseite" onClick={onHome}>
-      <img class="logo-icon" src="./logo-kopf.svg" alt="" width={81} height={90} decoding="async" />
-      <span class="logo-word" aria-hidden="true">backs<b>AI</b>de</span>
+    <button type="button" class={`logo-card${small ? ' is-small' : ''}`} aria-label="backsAIde, zur Startseite" onClick={onHome}>
+      {/* 9.1.3 (owner's wish 11.12.): on a phone the word mark picture of the top bar, as before. 9.1.8 (owner's wish
+          12.12.): on a computer the head stands alone, large, above the letters (the same pictures cut apart by their
+          viewBox; the letters keep the gradient "AI"). styles.css shows one set per screen width. */}
+      <img class="logo-wort logo-phone brand-wort--dunkel" src="./logo-wort.svg" alt="" width={300} height={49} decoding="async" loading="lazy" />
+      <img class="logo-wort logo-phone brand-wort--hell" src="./logo-wort-hell.svg" alt="" width={300} height={49} decoding="async" loading="lazy" />
+      <img class="logo-kopf-gross logo-desk" src="./logo-kopf.svg" alt="" width={126} height={140} decoding="async" />
+      <img class="logo-wort logo-desk brand-wort--dunkel" src="./logo-schrift.svg" alt="" width={260} height={50} decoding="async" loading="lazy" />
+      <img class="logo-wort logo-desk brand-wort--hell" src="./logo-schrift-hell.svg" alt="" width={260} height={50} decoding="async" loading="lazy" />
       <span class="logo-sub" aria-hidden="true">your private Second Brain</span>
     </button>
   );

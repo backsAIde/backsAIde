@@ -8,6 +8,22 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.1.3</b> (14.12.2026): Vorlesestimme wählbar, Schriftzug</summary>
+
+- **Vorlesestimme wählbar:** Einstellungen › Allgemein › Vorlesestimme, mit Hörprobe. „Automatisch“ nimmt die Stimme,
+  die in der Sprachausgabe deines Geräts eingestellt ist.
+- **Handy-App:** liest mit der im Handy eingestellten Sprachausgabe vor. So gehen auch freie Stimmen wie Piper über
+  VoxSherpa (Play Store) oder SherpaTTS (F-Droid), ohne Internet.
+- **Online-Stimmen** per Schalter, ab Werk aus. Ist er an, geht der vorgelesene Text an den Anbieter der Stimme (meist
+  Google); siehe `DATENSCHUTZ.md`.
+- **Schriftzug:** Anmelde- und Einrichtungsseiten zeigen „AI“ gleich groß und mit Farbverlauf; am Computer steht der
+  Kopf groß darüber. Der Knopf „Notizen“ zeigt ein Notizbuch.
+- **Update von 9.1.2:** Server drüberspielen, Notizen bleiben unverändert. Android-App und Rechner-Agent auf 9.1.3
+  bringen. Handbücher von 9.1.2 gelten weiter. Details in `docs/versionen/9.1.3.md`.
+
+</details>
+
+<details>
 <summary><b>9.1.2</b> (10.12.2026): Rechner-Agent für Windows mit normalem Installer</summary>
 
 - **Warum der Umbau:** Der Rechner-Agent für Windows wurde **ausschließlich wegen der vielen Fehlermeldungen und

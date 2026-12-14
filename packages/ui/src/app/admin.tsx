@@ -163,6 +163,8 @@ interface OverviewData {
   version: string;
   /** 8.4.0: "ja" for backsAIde J/A (older servers send nothing). */
   edition?: string;
+  /** 9.1.7: true for an internal build ("9.1.7 I"). */
+  intern?: boolean;
   startedAt: string;
   platform: string;
   node: string;
@@ -205,7 +207,7 @@ function ServerOverview({ onTab }: { onTab(t: AdminTab): void }) {
   return (
     <div class="overview">
       <div class="stat-grid">
-        <div class="stat"><span class="stat-label">{t('Version')}</span><span class="stat-value">{versionLabel(d.version, d.edition)}</span><span class="muted tiny">{t('läuft seit {s}', { s: since(d.startedAt) })} · {d.platform}</span></div>
+        <div class="stat"><span class="stat-label">{t('Version')}</span><span class="stat-value">{versionLabel(d.version, d.edition, d.intern)}</span><span class="muted tiny">{t('läuft seit {s}', { s: since(d.startedAt) })} · {d.platform}</span></div>
         <div class={`stat ${diskLow ? 'warn' : ''}`}><span class="stat-label">{t('Speicherplatz frei')}</span><span class="stat-value">{d.disk ? gb(d.disk.free) : '–'}</span><span class="muted tiny">{d.disk ? `${t('von {n}', { n: gb(d.disk.total) })}${diskLow ? t(', wird knapp') : ''}` : t('nicht lesbar')}</span></div>
         <div class="stat"><span class="stat-label">{t('Arbeitsspeicher frei')}</span><span class="stat-value">{gb(d.memory.free)}</span><span class="muted tiny">{t('von {n}', { n: gb(d.memory.total) })}</span></div>
         <button class="stat" onClick={() => onTab('users')}><span class="stat-label">{t('Personen')}</span><span class="stat-value">{d.people}</span><span class="muted tiny">{t('höchstens {n}', { n: d.maxMembers })}</span></button>

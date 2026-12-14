@@ -15,6 +15,8 @@
  * `seq` counts the characters delivered so far; HTTP rounds read the lines after a position.
  */
 
+import { sessionRules, type OpenAsk } from '../../rechner/protocol.js';
+
 const KEEP_MAX = 2 * 1024 * 1024;
 const LIVE_MAX = 1024 * 1024;
 const LINE_MAX = 8 * 1024 * 1024;
@@ -47,8 +49,11 @@ export function withoutImages(v: unknown, depth = 0): unknown {
 
 export class ChatStream {
   seq = 0;
-  /** Questions about tool use Claude asked and nobody answered yet: request id → the tool's input. */
-  readonly open = new Map<string, unknown>();
+  /**
+   * Questions about tool use Claude asked and nobody answered yet: request id → the tool's input and (9.1.3) the allow
+   * rules Claude offered with it, the only ones "für diese Sitzung erlauben" may send back.
+   */
+  readonly open = new Map<string, OpenAsk>();
   private partial = '';
   private skipping = false;
   private entries: Entry[] = [];
@@ -152,7 +157,7 @@ export class ChatStream {
       return this.add(text, 'init');
     }
     if (o.type === 'control_request' && typeof o.request_id === 'string' && typeof req === 'object' && req !== null && req.subtype === 'can_use_tool') {
-      this.open.set(o.request_id, req.input);
+      this.open.set(o.request_id, { input: req.input, rules: sessionRules(req.permission_suggestions) });
       return this.add(text, 'ask', o.request_id);
     }
     if (o.type === 'control_cancel_request' && typeof o.request_id === 'string') {

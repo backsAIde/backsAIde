@@ -8,7 +8,7 @@ import { isNonce, isTlsPin } from '../../ausweis.js';
 import { isLinkToken } from '../../mail/links.js';
 import { SlidingLimit } from '../../throttle.js';
 import { disposition, exportsRunning } from '../../umzug/stream.js';
-import { EDITION, VERSION } from '../../version.generated.js';
+import { EDITION, INTERN, VERSION } from '../../version.generated.js';
 import { streamExport } from '../../export.js';
 import { BackupError, RESTORE_MAX_BYTES, answerOffer, backupBusy, backupFileName, backupOffer, readConfig, readStatus, streamBackup, writeConfig } from '../../backup.js';
 import { clientAddress, isSecure } from '../../netinfo.js';
@@ -86,7 +86,7 @@ export function v2Routes(env: V2Env): Route[] {
       method: 'GET', path: '/v2/health', public: true,
       run: ({ res, service, url }) => {
         const t = env.selfTls();
-        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint, publicUrl: env.publicOrigin?.() ?? null, ...(service.probe.enabled ? { probe: true } : {}) });
+        json(res, 200, { ok: true, locked: service.isLocked, setup: service.awaitingSetup, ...(service.migrationBlocked ? { migrationBlocked: true } : {}), protocol: 2, api: 3, version: VERSION, edition: EDITION, ...(INTERN ? { intern: true } : {}), ...(isOwnProbe(url.searchParams.get('selbsttest')) ? { selbsttest: true } : {}), operator: service.operator.publicData()?.name ?? null, ...(t ? { pin: t.pin, lan: t.lan ?? [] } : {}), ausweis: service.ausweis.fingerprint, publicUrl: env.publicOrigin?.() ?? null, ...(service.probe.enabled ? { probe: true } : {}) });
       },
     },
     {

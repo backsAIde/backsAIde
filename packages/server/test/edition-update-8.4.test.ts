@@ -158,3 +158,11 @@ test('update control: asks for its edition, reports installed, target and availa
   assert.equal(st.available, '8.4.0');
   assert.equal(st.availableEdition, 'ja');
 });
+
+test('9.1.7: the server labels an internal build "x.y.z I"; tests and releases are not internal', async () => {
+  const { versionLabel } = await import('../src/edition.js');
+  const { INTERN } = await import('../src/version.generated.js');
+  assert.equal(versionLabel('9.1.7', 'ja', true), '9.1.7 I J/A');
+  assert.equal(versionLabel('9.1.7', 'standard'), '9.1.7');
+  assert.equal(INTERN, false);
+});

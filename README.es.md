@@ -10,6 +10,22 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.1.3</b> (14.12.2026): voz de lectura a elegir, logotipo</summary>
+
+- **Voz de lectura a elegir:** Ajustes › General › Voz de lectura, con una muestra. «Automático» usa la voz ajustada
+  en la síntesis de voz de tu equipo.
+- **App móvil:** lee con la síntesis de voz ajustada en el teléfono. Así funcionan también voces libres como Piper con
+  VoxSherpa (Play Store) o SherpaTTS (F-Droid), sin Internet.
+- **Voces en línea** con un interruptor, desactivado de fábrica. Si está activado, el texto leído va al proveedor de
+  la voz (casi siempre Google); ver `DATENSCHUTZ.md`.
+- **Logotipo:** las páginas de inicio de sesión y de configuración muestran «AI» a tamaño completo y con su degradado;
+  en el ordenador, la cabeza aparece en grande encima. El botón «Notas» muestra un cuaderno.
+- **Actualizar desde 9.1.2:** instalar el servidor encima, las notas no cambian. Llevar la app Android y el agente de
+  Windows a 9.1.3. Los manuales de 9.1.2 siguen valiendo. Detalles en `docs/versionen/9.1.3.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.1.2</b> (10.12.2026): agente para Windows con un instalador normal</summary>
 
 - **Por qué el cambio:** el agente para Windows se rehízo **únicamente por los numerosos mensajes de error y falsas

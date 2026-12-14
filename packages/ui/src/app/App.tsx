@@ -720,7 +720,7 @@ export function App() {
               <Icon name="bell" />{!allHints && <span class="bell-count" aria-hidden="true">{more}</span>}
             </button>
           )}
-          <button class={`notes-btn ${page === 'notes' ? 'cur' : ''}`} aria-current={page === 'notes' ? 'page' : undefined} onClick={showNotes} aria-label={t('Notizen')}><Icon name="files" /><span class="tb-label">{t('Notizen')}</span></button>
+          <button class={`notes-btn ${page === 'notes' ? 'cur' : ''}`} aria-current={page === 'notes' ? 'page' : undefined} onClick={showNotes} aria-label={t('Notizen')}><Icon name="notebook" /><span class="tb-label">{t('Notizen')}</span></button>
           {agentButton}
         </div>
       </header>

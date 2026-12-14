@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { editionLabel, editionOf, editionSuffix } from './edition.mjs';
+import { editionLabel, editionOf, editionSuffix, internOf } from './edition.mjs';
 import { legalFileFor } from './public-edition.mjs';
 
 if (process.platform !== 'win32') throw new Error('Der Rechner-Agent für Windows wird unter Windows gebaut (C#-Compiler von Windows).');
@@ -85,7 +85,7 @@ writeFileSync(csSource, readFileSync(join(win, 'RechnerApp.cs'), 'utf8').replace
 execFileSync(csc, ['/nologo', '/target:winexe', '/optimize+', '/codepage:65001', `/out:${join(out, 'backsAIde Rechner.exe')}`,
   '/r:System.Web.Extensions.dll', '/r:System.Core.dll',
   '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', csSource], { stdio: 'inherit' });
-writeFileSync(join(out, 'LIESMICH.txt'), '﻿' + crlf(`backsAIde Rechner-Agent ${editionLabel(version, edition)} (Windows)
+writeFileSync(join(out, 'LIESMICH.txt'), '﻿' + crlf(`backsAIde Rechner-Agent ${editionLabel(version, edition, internOf())} (Windows)
 =========================================
 
 Damit laufen die Claude-Sitzungen aus dem Agenten-Cockpit auf DIESEM Rechner statt auf dem

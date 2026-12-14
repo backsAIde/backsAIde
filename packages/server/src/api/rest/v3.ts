@@ -33,7 +33,7 @@ import { ownsVault } from '../../vaults/acl.js';
 import { deflateRawSync } from 'node:zlib';
 import { statfs } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
-import { EDITION, VERSION } from '../../version.generated.js';
+import { EDITION, INTERN, VERSION } from '../../version.generated.js';
 import { QueryError, cleanTagName, toCsv, toHtmlDocument, toJsonRows, toMarkdown, toXlsxTable, type PropertyValue, type QueryResult } from '@backsaide/core';
 import { BaseBusy, BaseFailure, type BaseRequest } from '../../app/bases.js';
 import { QueryBusy, parseSort, type QueryRequest } from '../../app/query.js';
@@ -497,6 +497,7 @@ export function v3Routes(): Route[] {
         json(c.res, 200, {
           version: VERSION,
           edition: EDITION,
+          ...(INTERN ? { intern: true } : {}),
           startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
           platform: `${process.platform} ${process.arch}`,
           node: process.version,

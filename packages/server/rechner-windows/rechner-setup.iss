@@ -115,7 +115,11 @@ end;
 
 function OldInstalled(): Boolean;
 begin
-  Result := FileExists(OldDir() + '\rechner-tray.ps1') or FileExists(OldDir() + '\Installieren.vbs') or FileExists(OldDir() + '\backsAIde Rechner.vbs');
+  { 9.1.3: a first attempt that stopped because the old agent still ran already deleted the marker files and left
+    only the locked node.exe behind, which the second attempt then kept (93 MB). The folder holds program files only
+    (pairing and work folder live elsewhere), so any rest of it counts as the old installation. }
+  Result := FileExists(OldDir() + '\rechner-tray.ps1') or FileExists(OldDir() + '\Installieren.vbs') or FileExists(OldDir() + '\backsAIde Rechner.vbs')
+    or DirExists(OldDir() + '\node');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
