@@ -1,0 +1,17 @@
+{
+  "version": "9.1.13",
+  "date": "2026-12-18",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Der Agent bekommt mehr Platz: Steht er vorn, klappen die Seitenleisten links und rechts von selbst ein und kommen beim Wechsel zurück.",
+    "Den Authenticator-Code für den Agenten fragt der Browser nur noch einmal je Anmeldung (für 30 Minuten), nicht bei jedem Klick.",
+    "Wird ein Rechner vom Server nicht mehr angenommen, meldet das Symbol unten rechts „bitte neu koppeln“, statt es endlos weiter zu versuchen."
+  ],
+  "en": [
+    "The agent gets more room: while it is in front, the sidebars on the left and right fold away and come back when you switch.",
+    "The browser asks for the authenticator code for the agent only once per sign-in (for 30 minutes), not on every click.",
+    "When the server no longer accepts a computer, the icon at the bottom right says “please pair again” instead of retrying endlessly."
+  ]
+}

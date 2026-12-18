@@ -231,6 +231,10 @@ namespace BacksAIde.Rechner
         ToolStripItem itemStatus, itemPair, itemLog, itemRestart, itemStop, itemUnpair, itemExit;
         ToolStripMenuItem itemAuto, itemCommands;
         Process agent; bool stopping; int fails; bool offShown; bool lockedShown;
+        // 9.1.13: the agent ended with exit code 3 (the server refused or revoked its key): no more restarts until a new pairing
+        // or "Neu starten" (it once started again every few seconds, 18.12.2026).
+        const int ExitPair = 3; bool needsPair;
+        static int ExitCodeOf(Process p) { try { return p.ExitCode; } catch { return -1; } }
         readonly EventWaitHandle quit;
         const string WarnEnd = "Laufende Claude-Sitzungen auf diesem Rechner werden dabei beendet. Fortfahren?";
 
@@ -326,7 +330,7 @@ namespace BacksAIde.Rechner
 
         void RestartAgent()
         {
-            stopping = true; StopAgent(); Thread.Sleep(800); stopping = false; fails = 0; StartAgent();
+            stopping = true; StopAgent(); Thread.Sleep(800); stopping = false; fails = 0; needsPair = false; StartAgent();
         }
 
         // The log lines that say how the agent is doing; the server marks come from the agent (agent.ts).
@@ -467,11 +471,17 @@ namespace BacksAIde.Rechner
                 Once(st.Contains(Program.ServerLockedMark), ref lockedShown, "Dein backsAIde-Server ist gesperrt (zum Beispiel nach einem Neustart). Bitte einmal in backsAIde anmelden, dann verbindet sich der Agent von selbst.");
                 return;
             }
+            if (agent != null && !stopping && !needsPair && ExitCodeOf(agent) == ExitPair)
+            {
+                needsPair = true;
+                tray.ShowBalloonTip(10000, Program.Title, "Der Server nimmt diesen Rechner nicht mehr an. Bitte über das Symbol neu koppeln.", ToolTipIcon.Warning);
+            }
             agent = null;
             tray.Icon = iconOff; tray.Text = "backsAIde Rechner: aus";
             itemStop.Enabled = false;
             if (!Program.Paired) { itemStatus.Text = "Noch nicht gekoppelt: „Koppeln …“ wählen."; return; }
             if (stopping) { itemStatus.Text = "Angehalten. „Neu starten“ startet ihn wieder."; return; }
+            if (needsPair) { itemStatus.Text = "Vom Server abgelehnt: bitte neu koppeln (Protokoll zeigt den Grund)."; return; }
             fails++;
             // The agent itself ended (it keeps running while the server is away or locked since 8.4.2/9.1.2).
             if (fails > 3)

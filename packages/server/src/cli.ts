@@ -468,11 +468,34 @@ async function importNotes(oldUrl: string | undefined, newUrl: string | undefine
   console.log(`Imported ${ok} notes, ${skipped} already present, ${files.length} found.`);
 }
 
-/** Emergency way in on the Pi: prints a pairing code for a new device. Works while the server is running and unlocked. */
+/**
+ * 9.1.12: run as root (in Docker `docker exec` without `-u`), `pair` and `emergency-code` left a file only root could
+ * read; the server, running as its own user, then refused every code ("not accepted", seen on a Docker install). The
+ * command now gives up root before it writes and works as the owner of the data folder. Security review 9.1.12: a
+ * chown afterwards would follow a symlink an attacker running as the service user put in its place; writing as root
+ * already did (temp file, chmod).
+ */
+type Ids = Pick<NodeJS.Process, 'getuid' | 'setuid' | 'setgid' | 'setgroups'>;
+export async function dropToDataOwner(dir: string, proc: Ids = process): Promise<void> {
+  if (proc.getuid?.() !== 0) return;
+  const s = await stat(dir);
+  if (s.uid === 0) return;
+  proc.setgroups?.([]);
+  proc.setgid?.(s.gid);
+  proc.setuid?.(s.uid);
+}
+
+/**
+ * Emergency way in on the Pi: prints a pairing code for a new device. Works while the server is running and unlocked.
+ * Like every pairing code of the owner it gets the new device past the second factor (9.1.12, checked on purpose): it
+ * is the way back after losing every key, mostly with the phone and its authenticator app, and only somebody who runs
+ * commands on the server as its user gets one.
+ */
 async function pairCode(env: NodeJS.ProcessEnv): Promise<void> {
   const { Pairings } = await import('./pairing.js');
   let made: { code: string; expiresAt: number };
   try {
+    await dropToDataOwner(env.BSA_DATA ?? './data');
     made = await new Pairings(env.BSA_DATA ?? './data').create();
   } catch (e) {
     console.error(e instanceof Error && e.message.includes('too many') ? 'Already 5 pairing codes open. Wait up to 10 minutes.' : `Cannot create a pairing code (check BSA_DATA and the user): ${e instanceof Error ? e.message : String(e)}`);
@@ -492,6 +515,7 @@ async function emergencyCode(env: NodeJS.ProcessEnv): Promise<void> {
   const { EmergencyCodes } = await import('./emergency.js');
   let made: { code: string; expiresAt: number };
   try {
+    await dropToDataOwner(env.BSA_DATA ?? './data');
     made = await new EmergencyCodes(env.BSA_DATA ?? './data').create();
   } catch (e) {
     console.error(e instanceof Error && e.message.includes('too many') ? 'Es sind schon 3 Notfallcodes offen. Sie verfallen nach 24 Stunden.' : `Notfallcode nicht möglich (BSA_DATA und Benutzer prüfen): ${e instanceof Error ? e.message : String(e)}`);

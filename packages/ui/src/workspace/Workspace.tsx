@@ -33,6 +33,7 @@ import { switchMatches } from './derived.js';
 import { loadEngine } from './engine-loader.js';
 import { isNoteTab, MAX_GROUPS, useWorkspace, type Tab, type Workspace } from './state.js';
 import { MailView } from './Mail.js';
+import { ProbeAgentView } from './ProbeAgent.js';
 import { DEFAULT_SPLIT, SplitPane, VorgaengePane, VorgangView } from './Vorgaenge.js';
 import { ExtHost } from '../ext/host.js';
 import { Reader } from '../app/speech.js';
@@ -131,7 +132,7 @@ let notesHandled = 0;
 let homeHandled = 0;
 let graphHandled = 0;
 
-export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, graphAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined }: {
+export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, graphAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined, probeAgent = false }: {
   ws: Workspace;
   settings: UserSettings;
   onSettings(s: UserSettings): void;
@@ -158,6 +159,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   topLeft?: ComponentChildren;
   topRight?: ComponentChildren;
   onNarrow?(narrow: boolean): void;
+  /** 9.1.13: a tester of a probe server: the agent button opens the simulated agent (ProbeAgent.tsx), never Claude. */
+  probeAgent?: boolean;
 }) {
   useWorkspace(ws);
   const prefs: VaultPrefs = prefsOf(settings, ws.source.vault.id);
@@ -705,27 +708,46 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   // 9.0.0 (app audit P2.8): the app has neither Strg nor ⌘: no key hints there.
   const inApp = nativeBridge() !== undefined;
   const keyHint = (id: string): string => (inApp || !hotkeys[id] ? '' : ` (${hotkeyLabel(hotkeys[id] ?? '')})`);
-  const openCockpit = (): void => {
-    if (cockpitView) ws.openView('ext', { path: `${cockpitView.extId}/${cockpitView.id}`, title: cockpitView.title });
-  };
-  useEffect(() => onAgentAvailable(cockpitView !== undefined), [cockpitView !== undefined]);
-  // An ask is handled once, as soon as the cockpit is there (it loads a moment after the work area).
+  // The agent behind the agent button: the Agenten-Cockpit, or (9.1.13) the simulated agent for a probe server's tester.
+  const agentTab: { kind: 'ext' | 'probe-agent'; path: string; title: string } | undefined = probeAgent
+    ? { kind: 'probe-agent', path: '', title: t('Agent') }
+    : cockpitView ? { kind: 'ext', path: `${cockpitView.extId}/${cockpitView.id}`, title: cockpitView.title } : undefined;
+  useEffect(() => onAgentAvailable(agentTab !== undefined), [agentTab !== undefined]);
+  // An ask is handled once, as soon as the agent is there (the cockpit loads a moment after the work area).
   useEffect(() => {
-    if (agentAsk > agentHandled && cockpitView) {
+    if (agentAsk > agentHandled && agentTab) {
       agentHandled = agentAsk;
-      openCockpit();
+      ws.openView(agentTab.kind, { path: agentTab.path, title: agentTab.title });
     }
-  }, [agentAsk, cockpitView !== undefined]);
-  /** 8.8.0: on a phone the tab row hides while the cockpit is in front (more room for the terminal). */
-  const cockpitInFront = (g: { tabs: Tab[]; active: number }): boolean => {
+  }, [agentAsk, agentTab !== undefined]);
+  /** 8.8.0: on a phone the tab row hides while the agent is in front (more room for the terminal). */
+  const agentInFront = (g: { tabs: Tab[]; active: number }): boolean => {
     const tab = g.tabs[g.active];
-    return !!cockpitView && tab?.kind === 'ext' && tab.path === `${cockpitView.extId}/${cockpitView.id}`;
+    return !!agentTab && tab?.kind === agentTab.kind && tab.path === agentTab.path;
   };
-  const rowHidden = narrow && !!ws.groups[ws.g] && cockpitInFront(ws.groups[ws.g]!);
+  const agentFront = !!ws.groups[ws.g] && agentInFront(ws.groups[ws.g]!);
+  const rowHidden = narrow && agentFront;
   // A keyboard or screen reader in the tab row when it hides does not fall back to the top of the page.
   useEffect(() => {
     if (rowHidden && document.activeElement?.closest('.tabs-open')) document.querySelector<HTMLButtonElement>('.group.on .tabbar button.icon')?.focus();
   }, [rowHidden]);
+  // 9.1.13 (owner, 18.12.2026): with the agent in front both side bars fold in by themselves (only the narrow ribbon
+  // stays, from which they open again), so the agent gets the whole middle; leaving the agent brings them back as they
+  // were. Not saved as the person's layout; a side may be opened by hand while the agent is in front.
+  const beforeAgent = useRef<{ left: boolean; right: boolean } | null>(null);
+  useEffect(() => {
+    if (narrow) return;
+    if (agentFront && !beforeAgent.current) {
+      beforeAgent.current = { left: leftOpen, right: rightOpen };
+      setLeftOpen(false);
+      setRightOpen(false);
+    } else if (!agentFront && beforeAgent.current) {
+      const was = beforeAgent.current;
+      beforeAgent.current = null;
+      setLeftOpen(was.left);
+      setRightOpen(was.right);
+    }
+  }, [agentFront, narrow]);
   useEffect(() => {
     if (notesAsk <= notesHandled) return;
     notesHandled = notesAsk;
@@ -993,6 +1015,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
       setVgReload((n) => n + 1);
     }} />;
     if (tab.kind === 'mail') return <MailView key={`${gi}:mail`} vaultId={ws.source.vault.id} say={say} onNote={(p) => ws.open(p, true)} />;
+    if (tab.kind === 'probe-agent') return probeAgent ? <ProbeAgentView key={`${gi}:probe-agent`} ws={ws} onOpen={(p) => ws.open(p, true)} /> : <p class="muted pad">{t('Erweiterung nicht aktiv.')}</p>;
     if (tab.kind === 'ext') {
       const [extId = '', view = ''] = tab.path.split('/');
       return extHost?.has(extId) ? <ExtViewFrame key={`${gi}:${tab.path}`} host={extHost} extId={extId} view={view} title={tab.title ?? view} /> : <p class="muted pad">{t('Erweiterung nicht aktiv.')}</p>;
@@ -1040,7 +1063,7 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
                     the chosen tab is in the Tab order, its close cross stays reachable by mouse, Delete or Ctrl+W. */}
                 {/* 8.8.0: on a phone the cockpit in front hides the tab row (more room for the terminal); the Notizen
                     button of the top bar leads back to the notes. */}
-                <div class="tabs-open" role="tablist" hidden={narrow && cockpitInFront(g)} aria-label={t('Tabs')} onKeyDown={(e) => {
+                <div class="tabs-open" role="tablist" hidden={narrow && agentInFront(g)} aria-label={t('Tabs')} onKeyDown={(e) => {
                   const k = e.key;
                   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Delete'].includes(k) || g.tabs.length === 0) return;
                   e.preventDefault();

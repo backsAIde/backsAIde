@@ -9,6 +9,7 @@ import { UNSENT } from '../native.js';
 import { parseKeyFile } from '../keyfile.js';
 import type { Operator } from './types.js';
 import { LogoCard, branded } from './brand.js';
+import { healthOnce, publicUrlOf } from '../public-origin.js';
 
 export const NOT_SET_UP = 'Dieser Server ist noch nicht eingerichtet. Öffne seine Adresse im Browser am PC und gib dort den Einrichtungscode ein.';
 
@@ -23,9 +24,14 @@ export const DEVICE_LIMIT = 'Für dein Benutzerkonto sind schon so viele Geräte
 /** 8.5.0: the server could not show the Server-Ausweis the app expects (status 498). */
 export const OTHER_SERVER_TEXT = 'Das ist nicht dein backsAIde-Server: Er kann den gespeicherten Server-Ausweis nicht vorweisen. Es wurde nichts gesendet, weder Schlüssel noch Notizen. Prüfe die Adresse und dein Netz (fremdes WLAN?) und vergleiche den Ausweis mit dem in backsAIde am PC unter Menü › Über.';
 
-export function pairError(status: number): string {
+/** 9.1.12: the page was opened over another address than the server's own (its IP instead of its name): 403 cross_origin. */
+export const WRONG_ADDRESS = 'Diese Seite ist über eine andere Adresse geöffnet als die deines Servers (zum Beispiel über die IP-Adresse). Anmelden und Koppeln gehen nur über die Adresse des Servers. Öffne sie und versuche es dort noch einmal.';
+
+/** `code`: the server's error code; the app only hands on the status (empty code). */
+export function pairError(status: number, code = ''): string {
   if (status === OTHER_SERVER) return t(OTHER_SERVER_TEXT);
   if (status === 409) return t(NOT_SET_UP);
+  if (code === 'cross_origin') return t(WRONG_ADDRESS);
   if (status === 403) return t(DEVICE_LIMIT);
   if (status === 429) return t('Zu viele Versuche. Bitte eine Minute warten.');
   if (status === 503) return t('Der Server ist gerade ausgelastet oder nach einem Neustart noch gesperrt. Bitte in ein paar Sekunden noch einmal versuchen; hilft das nicht, melde dich einmal mit einem Zugangsschlüssel an.');
@@ -35,8 +41,30 @@ export function pairError(status: number): string {
   return t('Koppelcode nicht gültig oder abgelaufen.');
 }
 
+/**
+ * 9.1.12: a warning on the sign-in page when it was opened over another address than the server's public one (seen on
+ * the Pi: opened over its IP, every sign-in and pairing failed with 403 cross_origin and looked like a device limit).
+ */
+export function WrongAddress() {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (nativeBridge()) return;
+    void healthOnce().then((h) => {
+      const u = publicUrlOf(h);
+      try {
+        if (u && new URL(u).host.toLowerCase() !== location.host.toLowerCase()) setUrl(u);
+      } catch {
+        /* a port beyond 65535: no warning */
+      }
+    });
+  }, []);
+  if (!url) return null;
+  return <p class="err" role="alert" data-wrong-address>{t('Diese Seite ist über eine andere Adresse geöffnet als die deines Servers. Anmelden und Koppeln gehen nur über:')} <a href={url}>{url}</a></p>;
+}
+
 /** Text for a refused try: how long to wait, how many tries are left. */
 export function waitText(x: ApiError): string {
+  if (x.code === 'cross_origin') return t(WRONG_ADDRESS);
   if (x.code === 'busy') return t('Der Server ist gerade ausgelastet. Bitte in ein paar Sekunden noch einmal versuchen.');
   const b = x.body;
   const secs = typeof b.retryAfter === 'number' ? b.retryAfter : 0;
@@ -388,11 +416,23 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
     }
     try {
       const r = await api<{ token: string }>('POST', '/v2/pair', { code: c, label: `Browser ${fmtDate(new Date(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` });
-      await api('POST', '/v2/session', { token: r.token });
       setCode('');
+      try {
+        await api('POST', '/v2/session', { token: r.token });
+      } catch (x) {
+        // 9.1.12: a code an admin made for this person does not get the new key past the second factor. The code is
+        // spent by now, so the new key waits in the key field (this page only, never stored) for the authenticator code.
+        if (!(x instanceof ApiError && x.code === 'totp_required')) throw x;
+        setToken(r.token);
+        setMore(false);
+        setNeedCode(true);
+        focusCode();
+        setInfo(t('Gib den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
+        return;
+      }
       await onDone();
     } catch (x) {
-      setCodeErr(pairError(x instanceof ApiError ? x.status : 599));
+      setCodeErr(pairError(x instanceof ApiError ? x.status : 599, x instanceof ApiError ? x.code : ''));
     }
   };
   const submit = async (e: Event | null, discard = false): Promise<void> => {
@@ -556,6 +596,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
           <h1 class="sr-only">backsAIde</h1>
           <p class="muted login-lead">{t('Deine Notizen, überall auf demselben Stand.')}</p>
           {notice && <p class="err" role="alert">{notice}</p>}
+          <WrongAddress />
           {hint && <p class="ok" role="status">{hint}</p>}
           {keyFields}
           <button class="primary wide" type="submit" disabled={busy}>{busy ? t('Öffne …') : t('Öffnen')}</button>
@@ -635,7 +676,7 @@ export function PairLanding() {
       await api('POST', '/v2/session', { token: r.token });
       location.replace('/');
     } catch (x) {
-      setErr(pairError(x instanceof ApiError ? x.status : 599));
+      setErr(pairError(x instanceof ApiError ? x.status : 599, x instanceof ApiError ? x.code : ''));
     } finally {
       setBusy(false);
     }

@@ -18,6 +18,12 @@ import { LogoCard } from './brand.js';
 /** Where people learn how to set up their own server. */
 export const INSTALL_URL = `${SOURCE_URL}#readme`;
 
+/** 9.1.13 (owner, 18.12.2026): the thanks at the very start of a probe server, for leaving Agentic OS to it. */
+export const PROBE_THANKS = 'Danke an Sebastian Kauffmann, der uns die Oberfläche „Agentic OS“ für diesen Probe-Server überlassen hat.';
+
+/** 9.1.13: what a tester cannot use, again right after the access is set up (the same list as in the rules). */
+export const PROBE_LIMITS_SHORT = 'Zur Erinnerung: E-Mail, Claude, Agenten-Cockpit, Erweiterungen, Bewerbungen, Umzug, Teilen, Sicherungen, Updates und Verwaltung kannst du hier nur ansehen. Der Agent ist eine Simulation ohne KI. Nach 12 Minuten ohne Bedienung wird dein Tresor zurückgesetzt.';
+
 /** The rules a tester confirms (shown in full; the server records their version). */
 export const PROBE_RULES = [
   'Dieser Server ist nur zum Ausprobieren da. Lege keine echten, vertraulichen oder fremden persönlichen Daten ab.',
@@ -25,6 +31,8 @@ export const PROBE_RULES = [
   'Dein Zugang endet nach der angegebenen Zahl von Tagen. Dann werden dein Konto und alle Inhalte gelöscht.',
   'Keine rechtswidrigen Inhalte. Der Betreiber kann einen Zugang jederzeit beenden, bei einem Verstoß mit kurzer Begründung.',
   'E-Mail, Claude, das Agenten-Cockpit und Erweiterungen kannst du hier ansehen, aber nicht benutzen.',
+  'Ebenfalls gesperrt: Bewerbungen, Umzug und Import, Tresore teilen, Sicherungen, Updates und die Verwaltung des Servers. Uploads sind auf 5 MB je Datei und 50 MB je Tresor begrenzt.',
+  'Der Agent auf diesem Server ist eine Simulation ohne KI: Er speichert deine Eingaben als Notizen und zeigt, was Claude auf deinem eigenen Server täte.',
   'Es gibt keinen Anspruch darauf, dass der Server erreichbar ist. Haftung nur für Vorsatz und grobe Fahrlässigkeit; unberührt bleibt die Haftung für Leben, Körper und Gesundheit und nach dem Produkthaftungsgesetz.',
 ] as const;
 
@@ -88,6 +96,7 @@ export function InvitePage() {
           <LogoCard small onHome={() => location.assign('/')} />
           <h1 id="invite-done">{t('Willkommen!')}</h1>
           <p>{t('Dein Probe-Zugang ist eingerichtet. Er gilt bis {d}.', { d: fmtDate(Date.parse(done.until), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
+          <p class="probe-limits" role="note" data-probe-limits>{t(PROBE_LIMITS_SHORT)}</p>
           <div class="card" role="region" aria-label={t('Koppelcode für die App')} data-probe-app>
             <h2>{t('Für die Android-App')}</h2>
             <p>{t('Lade die App herunter, öffne sie und scanne diesen QR-Code oder tippe den Code ein.')} <a href="/download">{t('App herunterladen')}</a></p>
@@ -108,6 +117,7 @@ export function InvitePage() {
       <section class="card login apply-page" aria-labelledby="invite-title">
         <LogoCard small onHome={() => location.assign('/')} />
         <h1 id="invite-title">{t('Einladung zum Ausprobieren')}</h1>
+        <p class="probe-thanks muted" data-probe-thanks>{t(PROBE_THANKS)}</p>
         {!info && !err && <p class="muted" role="status">{t('Lade …')}</p>}
         {info && (
           <form onSubmit={(e) => void send(e)}>

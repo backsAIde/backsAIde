@@ -1,0 +1,15 @@
+{
+  "version": "9.1.12",
+  "date": "2026-12-17",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Klare Meldungen beim Koppeln: statt immer „zu viele Koppelcodes offen“ steht jetzt die echte Ursache da. Wer die Seite über die IP-Adresse statt über die Adresse des Servers öffnet, bekommt einen Hinweis mit der richtigen Adresse.",
+    "Einen eigenen Schlüssel zum Aufschreiben erzeugst du unter Schlüssel › Geräte › „Neuen Schlüssel erzeugen“. Darauf weist die Seite jetzt hin."
+  ],
+  "en": [
+    "Clear messages when pairing: instead of always “too many pairing codes open”, the real cause is shown. Opening the page over the IP address instead of the server's address shows a hint with the right address.",
+    "A key of your own to write down is made under Keys › Devices › “Create new key”. The page now points to it."
+  ]
+}

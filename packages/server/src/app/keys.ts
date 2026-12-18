@@ -88,6 +88,8 @@ export interface KeyOptions {
 }
 
 const WEB_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+/** 9.1.13 (security review): how long one fresh code lets a browser sign-in start Claude on the computer without another. */
+export const STEP_UP_MS = 30 * 60 * 1000;
 /** 7.2: idle limit with a connected Claude Code terminal (the page's 30 minutes and two for its last ping). */
 export const WEB_IDLE_TERM_MS = 32 * 60 * 1000;
 const FAIL_WINDOW_MS = 60_000;
@@ -124,7 +126,7 @@ export class KeyService {
   private readonly hitGate: KdfGate;
   private readonly pairFailures = new Map<string, number[]>();
   private setupCode: string | null = null;
-  private readonly webSessions = new Map<string, { session: Session; device: string; expires: number; lastActive: number; serial: number; idle?: boolean }>();
+  private readonly webSessions = new Map<string, { session: Session; device: string; expires: number; lastActive: number; serial: number; idle?: boolean; stepUp?: { factor: string; at: number } }>();
   /** 7.2: counts browser sessions as they are made (a terminal left by an idle session goes only to a later one). */
   private webSerialNow = 0;
   /**
@@ -484,6 +486,20 @@ export class KeyService {
     if (idle && w) w.idle = true;
     else this.webSessions.delete(hash(sid));
     return w ? { userId: w.session.userId, keyId: w.session.tokenId } : null;
+  }
+
+  /**
+   * 9.1.13: this browser sign-in gave a fresh authenticator code for Claude on the computer, so the next starts need
+   * none. `set` records it. Only a live sign-in of the same person and key counts, only for STEP_UP_MS (also when the
+   * idle sign-out is switched off) and only for the same factor (`factor`: MfaStore.factorId; a new setup ends it).
+   * It ends with the sign-in too (sign-out, idle, expiry, revoked key, restart of the server).
+   */
+  webStepUp(sid: string | undefined, userId: string, keyId: string, factor: string, set = false): boolean {
+    const w = sid ? this.webSessions.get(hash(sid)) : undefined;
+    if (!factor || !w || w.idle || w.session.userId !== userId || w.session.tokenId !== keyId) return false;
+    const now = (this.opts.webNow ?? Date.now)();
+    if (set) w.stepUp = { factor, at: now };
+    return !!w.stepUp && w.stepUp.factor === factor && now - w.stepUp.at < STEP_UP_MS;
   }
 
   /** 7.2: the number of the newest browser session so far (compare `webSession().serial`). */

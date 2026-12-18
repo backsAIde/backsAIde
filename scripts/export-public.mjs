@@ -81,12 +81,28 @@ if (!readFileSync(join(dest, 'packages/server/src/version.generated.ts'), 'utf8'
 if (!readFileSync(join(dest, 'packages/server/src/version.generated.ts'), 'utf8').includes('INTERN: boolean = false')) throw new Error('version.generated.ts is an internal build (BACKSAIDE_INTERN=1), never publish it');
 // The embedded page and extension files (base64) must hold nothing of the J/A surfaces.
 const JA_MARKS = ['.aos-', '.jv-', 'Kauffmann', 'Rhodenizer', 'ai-visualizer', 'Agentic OS', 'Jarvis'];
+// 9.1.13 (approved by the owner on 18.12.2026): only these texts of the probe server's simulated agent may name them
+// in the standard page: the thanks to Sebastian Kauffmann (German and English) and the name of the look in its menu.
+// Security review 9.1.13: whole string literals only (closing quote, bounded length), and each exactly as often as the
+// page holds it (the German thanks as text and as key of its English text); any other count fails the export.
+const APPROVED = [
+  { re: /"Danke an Sebastian Kauffmann, der uns die Oberfl[^"\n]{0,160}"/g, n: 2 },
+  { re: /"Thanks to Sebastian Kauffmann, who let us use the [^"\n]{0,120}"/g, n: 1 },
+  { re: /\{value:"agentic",children:"Agentic OS"\}/g, n: 1 },
+];
+const approvedOut = (s) => APPROVED.reduce((x, a) => x.replace(a.re, ''), s);
+const approvedSeen = APPROVED.map(() => 0);
 for (const f of ['packages/server/src/ui-assets.generated.ts', 'packages/server/src/ext/bundled.generated.ts']) {
   const t = readFileSync(join(dest, f), 'utf8');
-  const texts = [t, ...[...t.matchAll(/"([A-Za-z0-9+/=]{200,})"/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8'))];
+  const raw = [t, ...[...t.matchAll(/"([A-Za-z0-9+/=]{200,})"/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8'))];
+  for (const s of raw) APPROVED.forEach((a, i) => (approvedSeen[i] += (s.match(a.re) ?? []).length));
+  const texts = raw.map(approvedOut);
   const found = JA_MARKS.filter((w) => texts.some((x) => x.includes(w)));
   if (found.length) throw new Error(`${f} still holds J/A parts: ${found.join(', ')}`);
 }
+APPROVED.forEach((a, i) => {
+  if (approvedSeen[i] !== a.n) throw new Error(`approved text ${a.re} found ${approvedSeen[i]} times, expected ${a.n}: check the allowlist`);
+});
 
 // 3. Leak scan over every text file.
 /** Files whose test secrets are made up on purpose (fixtures and the redaction tests). */

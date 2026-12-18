@@ -238,6 +238,13 @@ export class Service {
     return this.keys.webSession(sid, activity);
   }
 
+  /** 9.1.13: a fresh code for Claude on the computer was given in this browser sign-in, with the factor active now. */
+  async webStepUp(sid: string | undefined, userId: string, keyId: string, set = false): Promise<boolean> {
+    if (!sid) return false;
+    const factor = await this.users.mfaFor(userId).then((m) => m.factorId, () => '');
+    return this.keys.webStepUp(sid, userId, keyId, factor, set);
+  }
+
   /** `idle` (7.2): the page signed out after its idle time; the person's terminals keep running for a while. */
   endWebSession(sid: string | undefined, idle = false): void {
     const who = this.keys.endWebSession(sid, idle);

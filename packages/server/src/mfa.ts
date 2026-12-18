@@ -132,6 +132,11 @@ export class MfaStore {
     return this.state.enabled;
   }
 
+  /** 9.1.13: a fingerprint of the active factor ('' when off); a new setup (new secret) gives a new one. */
+  get factorId(): string {
+    return this.state.enabled && this.state.secret ? sha(`bsa-factor:${this.state.secret}`).slice(0, 32) : '';
+  }
+
   get required(): boolean {
     return this.state.required === true;
   }

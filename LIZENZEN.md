@@ -818,6 +818,40 @@ Fußnoten-Ansicht sind eigene kleine Funktionen.
 
 
 
+## Agentic OS (Farben des simulierten Agenten auf Probe-Servern, seit 9.1.13)
+
+Der simulierte Agent, den Testpersonen auf einem Probe-Server sehen (`packages/ui/src/workspace/ProbeAgent.tsx`), hat
+die Optik „Agentic OS“: Übernommen sind nur die Farbwerte des dunklen Themas aus
+`styles.css` von **Agentic OS (Claude-Chat)** von Sebastian Kauffmann (https://github.com/sebaskauf/agentic-os),
+Fassung `0.7.3-claude.1`, Lizenz **MIT** (in `packages/ui/src/workspace.css` beim Block `.probe-agent`). Programmcode,
+Texte, Symbole und Kursmaterial wurden nicht übernommen; der Agent ist eigener Code und eine Simulation ohne KI. Der Name
+„Agentic OS“ steht nur beschreibend da. Danke an Sebastian Kauffmann, der die Oberfläche für den Probe-Server
+überlassen hat.
+
+```
+MIT License
+
+Copyright (c) 2026 Sebastian Kauffmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## E-Mail: ImapFlow, Nodemailer, Mailparser, sanitize-html (seit 8.1.0)
 
 In der Server-Datei enthalten (gebündelt), nur im Server, nicht in der Oberfläche oder der Android-App. Sie holen und

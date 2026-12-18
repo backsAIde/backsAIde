@@ -114,7 +114,17 @@ fi
 MODE=direct
 SERVICE=""
 [ "$HOME_ONLY" = 1 ] && MODE=home
-if [ "$MODE" = home ]; then
+# 9.1.12 (Pi with Homematic, 17.12.2026): only port 80 taken (CCU page, lighttpd) and 443 free. That is no reason for
+# the web server way: backsAIde takes 443 itself and gets its certificate over a DNS record, port 80 stays as it is.
+DNS_ONLY=0
+if [ "$MODE" != home ] && [ -n "$users80" ] && [ -z "$users443" ]; then
+  say "Nur Port 80 ist belegt, Port 443 ist frei."
+  if yes_no "backsAIde direkt auf Port 443 einrichten (Zertifikat über einen DNS-Eintrag, Port 80 bleibt beim anderen Programm)?"; then
+    busy=0
+    DNS_ONLY=1
+  fi
+fi
+if [ "$MODE" = home ] || [ "$DNS_ONLY" = 1 ]; then
   :
 elif [ "$busy" = 1 ] || yes_no "Soll backsAIde trotzdem hinter einem Webserver laufen, den du selbst betreibst?"; then
   if [ "$busy" = 1 ] && ! yes_no "Läuft auf diesem Server ein Webserver (zum Beispiel für deine Webseite)?"; then
@@ -160,7 +170,12 @@ if [ "$MODE" = direct ]; then
   say "Wie soll Let's Encrypt prüfen, dass ${DOMAIN} dir gehört?"
   say "  1) über Port 80 (Standard; Port 80 muss aus dem Internet erreichbar sein, auch bei jeder Erneuerung)"
   say "  2) über einen DNS-Eintrag (Port 80 bleibt zu; braucht einen API-Schlüssel deines DNS-Anbieters)"
-  c="$(ask 'Auswahl [1]: ')"
+  if [ "$DNS_ONLY" = 1 ]; then
+    say "Port 80 gehört einem anderen Programm: es geht nur über den DNS-Eintrag (2)."
+    c=2
+  else
+    c="$(ask 'Auswahl [1]: ')"
+  fi
   if [ "${c:-1}" = 2 ]; then
     say "DNS-Anbieter: 1) ipv64.net   2) DuckDNS   3) Cloudflare   4) deSEC (dedyn.io)"
     case "$(ask 'Auswahl: ')" in
@@ -289,13 +304,13 @@ if [ "$MODE" = direct ]; then
     if [ "$CERT_METHOD" = http ]; then
       ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && say "Firewall (ufw): 80 und 443 geöffnet."
     else
-      ufw allow 443/tcp >/dev/null && say "Firewall (ufw): 443 geöffnet. Port 80 bleibt zu."
+      ufw allow 443/tcp >/dev/null && say "Firewall (ufw): 443 geöffnet. Port 80 öffnet backsAIde nicht."
     fi
   fi
   if [ "$CERT_METHOD" = http ]; then
     say "Port 80 muss für die Prüfung von Let's Encrypt kurz aus dem Internet erreichbar sein (auch bei jeder Erneuerung)."
   else
-    say "Let's Encrypt prüft über einen DNS-Eintrag (${CERT_METHOD#dns_}). Port 80 bleibt zu, die Erneuerung läuft genauso."
+    say "Let's Encrypt prüft über einen DNS-Eintrag (${CERT_METHOD#dns_}). backsAIde braucht Port 80 nicht, die Erneuerung läuft genauso."
   fi
   cat >/etc/systemd/system/backsaide2.service.d/cert.conf <<'UNIT'
 [Unit]

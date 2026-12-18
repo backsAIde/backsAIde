@@ -8,26 +8,128 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [9.1.3] – 14.12.2026
+## [9.1.13 I] – 18.12.2026
 
-Vorlesestimme, Schriftzug und Sitzungsfreigaben. Enthält alles, was seit 9.1.2 intern entstanden ist. Notizen,
-Anhänge und Tresore bleiben unverändert. Details: `docs/versionen/9.1.3.md`.
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.13.md`.
 
 ### Neu
-- **Vorlesestimme wählbar** (Einstellungen › Allgemein › Vorlesestimme) mit Hörprobe. „Automatisch“ nimmt die Stimme,
-  die in der Sprachausgabe des Geräts eingestellt ist.
-- **Handy-App** liest mit der im Handy eingestellten Sprachausgabe, z. B. freie Piper-Stimmen über VoxSherpa oder
-  SherpaTTS (ohne Internet). Sprachcodes „deu“ und Stimmennamen mit Leerzeichen/Klammern werden erkannt.
-- **Online-Stimmen** per Schalter (Voreinstellung aus); ist er an, geht der vorgelesene Text an den Anbieter der Stimme.
+- **Probe-Server: simulierter Agent für Testpersonen.** Sieht aus wie ein Chat mit Claude, ohne Logo, mit der Optik
+  „Agentic OS“ (umschaltbar auf „Cockpit“). Es läuft keine KI und kein Claude: „merke …“ legt eine Notiz an,
+  „aufgabe …“ trägt eine Aufgabe ein, „suche …“ durchsucht die eigenen Notizen, alles andere wird als Notiz unter
+  `Agent-Probe/` gespeichert, mit einem Satz dazu, was Claude auf dem eigenen Server täte.
+- **Probe-Server: Einschränkungen ganz am Anfang.** Die Einladungsseite nennt alle Sperren (auch Bewerbungen, Umzug,
+  Import, Teilen, Sicherungen, Updates, Verwaltung, 5 MB je Datei) und dankt Sebastian Kauffmann für das Überlassen
+  der Oberfläche „Agentic OS“; die Willkommensseite erinnert nach dem Einlösen daran.
+- **Agent groß:** Steht der Agent (Cockpit oder Simulation) vorn, klappen die Seitenleisten links und rechts
+  automatisch ein und kommen beim Wechsel zurück.
+- **Authenticator-Code für Agenten-Starts nur einmal je Browser-Anmeldung** statt bei jedem Klick auf „Agent“, für
+  höchstens 30 Minuten (Sicherheitsprüfung: auch bei abgeschalteter Auto-Abmeldung). Ein neu eingerichteter zweiter
+  Faktor, Abmelden oder Leerlauf beenden die Freigabe. Die Handy-App fragt weiter jedes Mal (Bildschirmsperre oder
+  Code).
+
+### Behoben
+- **Rechner-Agent mit abgelehntem Schlüssel:** Er versuchte es endlos neu. Lehnt der Server den Schlüssel ausdrücklich
+  ab (oder hat er ihn widerrufen), endet er jetzt mit eigenem Code, und das Windows-Symbol meldet „Vom Server
+  abgelehnt: bitte neu koppeln“, statt ihn alle 5 Sekunden neu zu starten. Ablehnungen eines Proxys, „erst zweiten
+  Faktor einrichten“ und ein fremder Server (fremdes Netz) werden wie bisher später erneut versucht.
 
 ### Geändert
-- **Schriftzug:** Anmelde-, Willkommens- und Einrichtungsseiten zeigen die Schriftzug-Grafik der oberen Leiste („AI“
-  gleich groß und mit Farbverlauf); am Computer steht der Kopf groß darüber.
-- **Kopfleiste:** Der Knopf „Notizen“ zeigt ein Notizbuch statt des Symbols, das auf dem Handy wie „Kopieren“ aussah.
-- **Eingabeprüfung für Chats (Server und Rechner-Agent):** Eine Freigabe darf Erlauben-Regeln für die laufende Sitzung
-  mitschicken, aber nur solche, die Claude mit genau dieser Frage selbst vorgeschlagen hat, nur mit Ziel „Sitzung“,
-  nie für ein ganzes Befehlswerkzeug. Alles andere wird wie bisher entfernt.
-- **Aufgeräumt:** Liste der Befehlswerkzeuge an einer Stelle, nicht mehr benutzte Funktionen entfernt.
+- **Probe-Server: Testpersonen behalten höchstens 50 MB Anhänge je Tresor**; die Grenze für den ganzen Server bleibt
+  2 GB, damit eine einzelne Testperson nicht alle anderen aussperrt.
+
+## [9.1.12 I] – 17.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.12.md`.
+
+### Behoben
+- **Koppelcode im Notfall-Zugang und unter „Gerät verbinden“:** Statt immer „zu viele Koppelcodes offen“ steht jetzt
+  die echte Ursache da (abgemeldet, falsche Adresse, wirklich zu viele, sonstiger Fehler).
+- **Seite über die IP-Adresse statt über die Adresse des Servers geöffnet:** Anmeldeseite und Notfall-Zugang warnen und
+  verlinken die richtige Adresse; Anmelden und Koppeln melden das statt „Gerätelimit“.
+- **Koppelcode, der nicht am zweiten Faktor vorbeiführt (Browser):** Die Seite fragt nach dem Code der
+  Authenticator-App, statt „Koppelcode nicht gültig“ zu melden (der Code war da schon verbraucht).
+- **`pair` und `emergency-code` als root (Docker ohne `-u`):** Der Befehl gibt root ab und schreibt als Benutzer des
+  Servers; vorher nahm der Server keinen der Codes an.
+- **Linux-Installer:** Ist nur Port 80 belegt (etwa Homematic auf dem Pi) und 443 frei, bietet er backsAIde direkt auf
+  443 mit Zertifikat über einen DNS-Eintrag an, statt den Webserver-Weg zu erzwingen.
+
+### Geändert
+- Unter Schlüssel › Geräte und im Reiter Reserveschlüssel ein Hinweis auf den eigenen Schlüssel zum Aufschreiben.
+
+## [9.1.11 I] – 12.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.11.md`.
+
+### Geändert
+- **Vorlesen am Handy:** „Automatisch“ nimmt die in den Handy-Einstellungen gewählte Stimme.
+
+## [9.1.10 I] – 12.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.10.md`.
+
+### Behoben
+- **Handy-App** nimmt wieder die im Handy eingestellte Sprachausgabe statt immer Google (bessere Stimmen möglich).
+
+## [9.1.9 I] – 12.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.9.md`.
+
+### Neu
+- **Online-Stimmen zum Vorlesen** per Schalter (Voreinstellung aus), mit Hinweis, dass der Text an den Anbieter geht.
+
+## [9.1.8 I] – 12.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.8.md`.
+
+### Neu
+- **Vorlesestimme wählbar** (Einstellungen, Allgemein) mit Hörprobe; gilt für Notizen und Jarvis; nur Offline-Stimmen.
+- **Handy-App** liest von sich aus mit den Sprachdiensten von Google, wenn installiert.
+
+
+### Geändert
+- **Anmeldeseite am Computer:** Kopf groß über dem Schriftzug; Handy unverändert.
+
+## [9.1.7 I] – 12.12.2026
+
+Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.7.md`.
+
+### Geändert
+- **Interne Fassungen** zeigen überall „I“ hinter der Nummer (App, Server, Einstellungen, Verwaltung, „Was ist neu“,
+  Rechner-Agent), Schalter `BACKSAIDE_INTERN=1`. Die technische Nummer bleibt x.y.z. `export-public` verweigert
+  interne Bauten. Veröffentlichungen zählen lückenlos ab der letzten öffentlichen Nummer.
+- **„Was ist neu“:** neue Felder `de_std`/`en_std` für Punkte, die nur in der Standard-Fassung gelten.
+
+## [9.1.6] – 12.12.2026
+
+Wartungsversion (intern, nicht veröffentlicht), ohne Änderung an der Standard-Fassung. Details: `docs/versionen/9.1.6.md`.
+
+## [9.1.5] – 12.12.2026
+
+Wartungsversion (intern, nicht veröffentlicht). Details: `docs/versionen/9.1.5.md`.
+
+### Geändert
+- **Kopfleiste:** Der Knopf „Notizen“ zeigt ein Notizbuch (Lucide „notebook-pen“) statt des Symbols „files“, das auf
+  dem Handy ohne Beschriftung wie „Kopieren“ aussah.
+
+## [9.1.4] – 11.12.2026
+
+Wartungsversion (intern, nicht veröffentlicht). Details: `docs/versionen/9.1.4.md`.
+
+### Behoben
+- **Agenten-Cockpit:** Ein neuer Chat, der auf die erste Nachricht wartet, galt als „arbeitet“ (drehendes Rädchen).
+  Claude Code meldet sich in diesem Modus erst nach der ersten Nachricht; bis dahin ist der Chat jetzt „bereit“.
+
+## [9.1.3] – 11.12.2026
+
+Kleine Verbesserungen aus dem Praxistest (intern, nicht veröffentlicht: im Praxistest gehen nur Sicherheitsupdates
+hinaus). Details: `docs/versionen/9.1.3.md`.
+
+### Geändert
+- **Schriftzug:** Anmelde-, Willkommens- und Einrichtungsseiten zeigen die Schriftzug-Grafik der oberen Leiste statt
+  eines nachgebauten Text-Schriftzugs (dort war „AI“ kleiner und ohne Farbverlauf).
+- **Eingabeprüfung für Chats (Server und Rechner-Agent):** Eine Freigabe darf jetzt Erlauben-Regeln für die laufende
+  Sitzung mitschicken, aber nur solche, die Claude mit genau dieser Frage selbst vorgeschlagen hat, nur mit Ziel
+  „Sitzung“, nie für ein ganzes Befehlswerkzeug. Alles andere wird wie bisher entfernt (die Freigabe gilt dann einmal).
 
 ## [9.1.2] – 10.12.2026
 

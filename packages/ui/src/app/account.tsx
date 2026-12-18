@@ -4,7 +4,7 @@ import { ApiError, api, nativeBridge } from '../api.js';
 import { copyText, freshCodeError, Hint, SaveFileButton, Tabs, useConfirm, usePrompt, withFreshCode } from '../common.js';
 import { qrSvg } from '../qr.js';
 import { lastUsedText } from '../lastused.js';
-import { CopyButton, waitText } from './auth.js';
+import { CopyButton, WRONG_ADDRESS, WrongAddress, waitText } from './auth.js';
 import { fmtDate, t, ts } from '../i18n.js';
 import { branded } from './brand.js';
 import { browserOnlyText } from './browser-only.js';
@@ -12,6 +12,19 @@ import { kindText, type KeyRow } from './about.js';
 import type { KeysTab, MfaState } from './types.js';
 import { ClaudeConnectConfirm, ClaudeRules } from './claude.js';
 import { healthOnce, publicUrlOf, shareOrigin, useShareOrigin } from '../public-origin.js';
+
+/**
+ * 9.1.12: why a pairing code was not made. Until 9.1.11 every failure read "too many codes open"; on the Pi after a
+ * restore that hid the real cause.
+ */
+export function pairCodeError(x: unknown): string {
+  if (!(x instanceof ApiError)) return t('Server nicht erreichbar.');
+  if (x.code === 'device_limit' && typeof x.body.message === 'string') return x.body.message;
+  if (x.code === 'too_many_open_codes') return t('Es sind schon zu viele Koppelcodes offen. Bitte kurz warten.');
+  if (x.code === 'cross_origin') return t(WRONG_ADDRESS);
+  if (x.status === 401) return t('Deine Anmeldung gilt nicht mehr (etwa nach „Aufgeschrieben“ bei einem neuen Reserveschlüssel). Lade die Seite neu und melde dich wieder an.');
+  return t('Der Koppelcode wurde nicht erzeugt (Fehler {s}). Lade die Seite neu und versuche es noch einmal.', { s: x.code || x.status });
+}
 
 /** Own page for everything about keys: one tab per kind of key. */
 export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: MfaState | null; onMfa(): void; onReserve(): void; say(t: string): void }) {
@@ -38,6 +51,7 @@ export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: Mf
             <h3>{t('Reserveschlüssel')}</h3>
             <Hint more={ts('Er zeigt keine Notizen, kann aber Schlüssel sperren und einen Koppelcode für ein neues Gerät erzeugen. Wer ihn besitzt, kann sich damit ein neues Gerät koppeln und so an deine Notizen kommen, behandle ihn also wie ein Passwort. Drucke ihn aus oder schreibe ihn auf und bewahre ihn getrennt vom Handy auf. Nach jeder Benutzung bekommst du einen neuen.')}>{ts('Für den Notfall: Er öffnet deinen Server, wenn du alle Geräte und Schlüssel verloren hast.')}</Hint>
             {/* The reserve key signs in without the second factor: never made in the app (review 6.4b, R64B-4). */}
+            <p class="muted" data-own-key-pointer>{t('Einen normalen Zugangsschlüssel zum Aufschreiben erzeugst du im Reiter „Geräte“ unter „Neuen Schlüssel erzeugen“.')}</p>
             {nativeBridge() ? <p class="info" data-reserve-browser-only>{browserOnlyText('Menü › Schlüssel › Reserveschlüssel')}</p> : <ReserveKeyPanel onChanged={props.onReserve} />}
             <EmergencySwitch onChanged={props.onReserve} />
           </>
@@ -91,6 +105,8 @@ export function DevicesTab({ mfa, say }: { mfa: MfaState | null; say(t: string):
       {/* In the app the page never holds a key (review 6.3b, I1): new keys are made in the browser. */}
       {nativeBridge() ? <p class="muted">{t('Neue Schlüssel erzeugst du im Browser (Menü, Schlüssel). Die App selbst gibt keine Schlüssel heraus.')}</p> : (
         <>
+          {/* 9.1.12: the owner on the Pi did not find this and thought a key to write down existed only at setup. */}
+          <p class="muted" data-own-key-hint>{t('Zum Beispiel einen eigenen Schlüssel zum Aufschreiben: Damit meldest du dich in jedem Browser an, zusammen mit dem Code aus der Authenticator-App.')}</p>
           <div class="inline-form">
             <input aria-label={t('Bezeichnung des neuen Schlüssels')} name="bezeichnung" autocomplete="off" placeholder={t('Bezeichnung, z. B. Handy')} value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
             <button class="primary" disabled={busy} onClick={async () => { if (busy) return; setBusy(true); let r: { token: string }; try { const made = await withFreshCode(prompt, (code) => api<{ token: string }>('POST', '/v2/tokens', { label, ...(forClaude ? { mcp: true } : {}), ...(code !== undefined ? { code } : {}) })); if (!made) return; r = made; } catch (x) { say(freshCodeError(x) ?? (x instanceof ApiError && x.code === 'device_limit' && typeof x.body.message === 'string' ? x.body.message : t('Schlüssel nicht erzeugt.'))); return; } finally { setBusy(false); } setFresh(r.token); setFreshInfo({ label: label || 'Schlüssel', claude: forClaude }); setLabel(''); setForClaude(false); load(); }}>{busy ? t('Erzeuge …') : t('Erzeugen')}</button>
@@ -120,7 +136,7 @@ export function PairTab({ say }: { say(t: string): void }) {
       const r = await withFreshCode(prompt, (code) => api<{ code: string; expiresAt: number }>('POST', '/v2/pairings', code !== undefined ? { code } : {}));
       if (r) setPairCode({ code: r.code, until: fmtDate(r.expiresAt, { hour: '2-digit', minute: '2-digit' }), kind });
     } catch (x) {
-      say(freshCodeError(x) ?? (x instanceof ApiError && x.code === 'device_limit' && typeof x.body.message === 'string' ? x.body.message : t('Es sind schon zu viele Koppelcodes offen. Bitte kurz warten.')));
+      say(freshCodeError(x) ?? pairCodeError(x));
     } finally {
       setBusy(false);
     }
@@ -423,6 +439,7 @@ export function ReserveMode({ onLogout }: { onLogout(): void }) {
       <section class="card page">
         <h2>{t('Notfall-Zugang')}</h2>
         <p>{ts('Du bist mit dem Reserveschlüssel angemeldet. Notizen siehst du hier nicht. Du kannst verlorene Schlüssel sperren und ein neues Gerät verbinden.')}</p>
+        <WrongAddress />
         <h3>{t('1. Verlorene Schlüssel sperren')}</h3>
         {tokens.map((k) => (
           <div class="row" key={k.id}>
@@ -431,7 +448,7 @@ export function ReserveMode({ onLogout }: { onLogout(): void }) {
           </div>
         ))}
         <h3>{t('2. Neues Gerät verbinden')}</h3>
-        <div class="actions"><button disabled={pairBusy} onClick={async () => { if (pairBusy) return; setPairBusy(true); try { const r = await api<{ code: string; expiresAt: number }>('POST', '/v2/pairings', {}); setPair({ code: r.code, until: fmtDate(r.expiresAt, { hour: '2-digit', minute: '2-digit' }) }); } catch { setMsg(t('Es sind schon zu viele Koppelcodes offen. Bitte kurz warten.')); } finally { setPairBusy(false); } }}>{t('Koppelcode erzeugen')}</button></div>
+        <div class="actions"><button disabled={pairBusy} onClick={async () => { if (pairBusy) return; setPairBusy(true); try { const r = await api<{ code: string; expiresAt: number }>('POST', '/v2/pairings', {}); setPair({ code: r.code, until: fmtDate(r.expiresAt, { hour: '2-digit', minute: '2-digit' }) }); } catch (x) { setMsg(pairCodeError(x)); } finally { setPairBusy(false); } }}>{t('Koppelcode erzeugen')}</button></div>
         {pair && <div class="card"><p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pair.code}</code><CopyButton text={pair.code} what={t('Koppelcode')} /></p><p class="muted">{t('Gültig bis {u} Uhr, einmalig. Gib ihn auf dem neuen Gerät bei „Mit Koppelcode anmelden“ ein.', { u: pair.until })}</p></div>}
         <h3>{t('3. Neuen Reserveschlüssel sichern')}</h3>
         <p class="muted">{ts('Dieser Reserveschlüssel wurde benutzt. Erzeuge jetzt einen neuen, schreibe ihn auf und bestätige. Danach wird der benutzte ungültig und du wirst abgemeldet.')}</p>

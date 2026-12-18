@@ -10,7 +10,7 @@ import type { NoteRec, VaultSource } from './source.js';
  * PDF. `tabs`, `active` and `current` keep their meaning for the active group.
  */
 
-export type TabKind = 'note' | 'graph' | 'local-graph' | 'outline' | 'backlinks' | 'pdf' | 'ext' | 'vorgang' | 'mail';
+export type TabKind = 'note' | 'graph' | 'local-graph' | 'outline' | 'backlinks' | 'pdf' | 'ext' | 'vorgang' | 'mail' | 'probe-agent';
 
 export interface Tab {
   /** Note path; for a PDF the attachment hash; '' for views. */

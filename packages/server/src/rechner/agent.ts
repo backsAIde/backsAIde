@@ -613,7 +613,10 @@ export class RechnerAgent {
       res.on('data', (c: Buffer) => { if (size < REFUSAL_MAX) { parts.push(c); size += c.length; } });
       res.on('end', () => {
         const text = Buffer.concat(parts).toString('utf8');
-        if (res.statusCode === 401 || res.statusCode === 403) this.fatal(text.includes('totp_required') ? 'Der Server verlangt einen Code: bitte neu koppeln.' : 'Der Server nimmt den Schlüssel dieses Rechners nicht mehr an (widerrufen?). Bitte neu koppeln.');
+        // Security review 9.1.13: only a clear refusal of this key by the server ends the agent (exit code: pair anew);
+        // anything else with 401/403 (a proxy, a block, "set up the factor first") is tried again later.
+        const refused = res.statusCode === 401 || res.statusCode === 403 ? refusalOf(text) : null;
+        if (refused) this.fatal(refused === 'totp_required' ? 'Der Server verlangt einen Code: bitte neu koppeln.' : 'Der Server nimmt den Schlüssel dieses Rechners nicht mehr an (widerrufen?). Bitte neu koppeln.', true);
         else if (res.statusCode === 503) void this.lockedOrLater(text);
         else this.later();
       });
@@ -671,7 +674,7 @@ export class RechnerAgent {
       this.ws = null;
       if (this.beat) clearInterval(this.beat);
       this.beat = null;
-      if (code === 4403) return this.fatal('Der Server hat diesen Rechner getrennt (Schlüssel widerrufen oder Person gelöscht).');
+      if (code === 4403) return this.fatal('Der Server hat diesen Rechner getrennt (Schlüssel widerrufen oder Person gelöscht).', true);
       if (code === 4409) return this.fatal('Ein anderer Rechner-Agent derselben Person hat sich verbunden; dieser hier hört auf.');
       if (code === 4400) return this.fatal('Server und Rechner-Agent passen nicht zusammen (Versionen prüfen).');
       this.later();
@@ -753,7 +756,11 @@ export class RechnerAgent {
     }, wait);
   }
 
-  private fatal(why: string): void {
+  /** 9.1.13: the agent stopped because only a new pairing helps (see RECHNER_EXIT_PAIR). */
+  pairNeeded = false;
+
+  private fatal(why: string, pair = false): void {
+    this.pairNeeded = pair;
     this.log(why);
     this.stop(why);
   }
@@ -1195,5 +1202,21 @@ export async function rechnerCommand(args: string[], env: NodeJS.ProcessEnv): Pr
   console.log(`backsAIde Rechner-Agent ${VERSION_LABEL}. Beenden über das Symbol unten rechts (oder Strg+C); laufende Claude-Sitzungen enden dann.`);
   await agent.start();
   const why = await agent.done;
-  return why === 'beendet' ? 0 : 1;
+  // 9.1.13 (found 18.12.2026, Surface after the move to the Pi): an end only a new pairing helps (key refused or
+  // revoked, another server) answers RECHNER_EXIT_PAIR, so the Windows symbol stops starting it again every few seconds
+  // and asks to pair anew instead.
+  return why === 'beendet' ? 0 : agent.pairNeeded ? RECHNER_EXIT_PAIR : 1;
 }
+
+/** 9.1.13: the server's error code when it refuses this computer's key itself (JSON answer), else null. */
+export function refusalOf(text: string): string | null {
+  try {
+    const e = (JSON.parse(text) as { error?: unknown }).error;
+    return e === 'unauthorized' || e === 'totp_required' || e === 'not_a_rechner' ? e : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 9.1.13: exit code of `rechner start` when only the person can help (new pairing); RechnerApp.cs knows the same. */
+export const RECHNER_EXIT_PAIR = 3;

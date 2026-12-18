@@ -59,7 +59,7 @@ describe('block list on the computer', () => {
   });
 });
 
-describe('fresh authenticator code before every session on the computer', () => {
+describe('fresh authenticator code for sessions on the computer (once per browser sign-in since 9.1.13)', () => {
   let b: ExtBooted;
   let person: Who;
   let web: Who;
@@ -131,9 +131,15 @@ describe('fresh authenticator code before every session on the computer', () => 
     assert.equal(proj.status, 200, JSON.stringify(proj.body));
     assert.equal(proj.body.place, 'pc');
     assert.equal(proj.body.commands, 'blocked');
-    // The same code does not open a second session.
-    const again = await b.call(web, 'POST', path, { program: 'claude', code: fresh });
-    assert.equal(again.status, 403);
+    // 9.1.13 (owner: "einmal reicht"): the same browser sign-in opens more sessions without a new code ...
+    const again = await b.call(web, 'POST', path, { program: 'claude' });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    // ... another sign-in of the same person (a new browser session) must give its own fresh code ...
+    const other = await b.browser(person);
+    const otherNone = await b.call(other, 'POST', path, { program: 'claude' });
+    assert.equal(otherNone.status, 403);
+    assert.equal(otherNone.body.error, 'code_required');
+    for (const id of [ok.body.id, again.body.id]) assert.equal((await b.call(web, 'DELETE', `/v3/ext/terminal/${String(id)}`)).status, 200);
   });
 
   test('8.2.1: Bash allowed on the computer counts from the next session, without restarting the agent', async () => {

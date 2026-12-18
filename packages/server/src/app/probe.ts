@@ -37,9 +37,14 @@ export const PROBE_MAX_ACCESS_DAYS = 30;
 export const PROBE_MAX_OPEN = 50;
 /** Wrong invitation links one sender may try per hour. */
 export const PROBE_FAILS_PER_HOUR = 20;
-/** Upload limits on a probe server (cli.ts): per file and in total. */
+/** Upload limits on a probe server (cli.ts): per file and for the whole server (one FileStore for all vaults). */
 export const PROBE_MAX_FILE = 5 * 1024 * 1024;
 export const PROBE_MAX_TOTAL = 2 * 1024 * 1024 * 1024;
+/**
+ * 9.1.13: attachments a tester may keep in a vault (v2.ts filePut), so one tester cannot fill the server's whole limit
+ * for everybody (security review 9.1.13).
+ */
+export const PROBE_MAX_VAULT = 50 * 1024 * 1024;
 
 export const PROBE_NAME_MAX = 60;
 export const PROBE_LABEL_MAX = 80;
@@ -50,7 +55,7 @@ export const PROBE_LOCKED_TEXT = 'Diese Funktion gibt es nur auf deinem eigenen 
 /** What a tester confirms when redeeming (shown on the page; the server records the text version). */
 /** At most this many automatic backups on a probe server (one a day: deleted accounts leave them within a week). */
 export const PROBE_BACKUP_KEEP = 7;
-export const PROBE_RULES_VERSION = '9.1.0';
+export const PROBE_RULES_VERSION = '9.1.13';
 
 export interface ProbeInvite {
   id: string;

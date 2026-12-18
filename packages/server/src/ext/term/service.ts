@@ -426,7 +426,7 @@ export class TerminalService {
       const place = this.claudePlace(principal.userId, extId);
       if (place === 'none') refuse(409, 'rechner_offline');
       if (place === 'pc') {
-        await this.rechnerStepUp(principal, extra.code ?? null, refuse, extra.finger ?? null);
+        await this.rechnerStepUp(principal, extra.code ?? null, refuse, extra.finger ?? null, sid);
         return this.openOnPc(principal, sid, vaultId, extId, cols, rows, extra.title, agent, refuse, project, remote, chat, resume);
       }
       // 8.4.2: the Rechner-Agent is away and Claude Code is not on this server either: say so, instead of trying here
@@ -524,11 +524,16 @@ export class TerminalService {
   /**
    * 8.2 (security review 8.2, D3): Claude Code on the person's computer may run commands there. Whoever controls the
    * cockpit page (a stolen browser session) must not be able to start it alone: with two-factor sign-in switched on,
-   * every session on the computer needs a fresh code of the authenticator app (6 digits; an emergency code does not
-   * count). Wrong codes, malformed ones too, count like every other code of the person (rate limit for the whole server).
+   * a session on the computer needs a fresh code of the authenticator app (6 digits; an emergency code does not
+   * count), since 9.1.13 once per browser sign-in. Wrong codes, malformed ones too, count like every other code of the person (rate limit for the whole server).
    */
-  private async rechnerStepUp(principal: Principal, code: string | null, refuse: (status: number, code: string) => never, finger: FingerProof | null = null): Promise<void> {
+  private async rechnerStepUp(principal: Principal, code: string | null, refuse: (status: number, code: string) => never, finger: FingerProof | null = null, sid: string | null = null): Promise<void> {
     const session = { tokenId: principal.keyId, label: '', userId: principal.userId };
+    // 9.1.13 (owner, 18.12.2026: "einmal reicht"): one fresh code per browser sign-in, recorded on the sign-in itself
+    // (KeyService.webStepUp): it holds 30 minutes, ends with the sign-in and with a new setup of the factor. Accepted
+    // risk (security review 9.1.13): in that time whoever controls this signed-in page can start Claude on the computer
+    // without a code, which D3 above ruled out before. The app has no browser sign-in and keeps asking.
+    if (await this.service.webStepUp(sid ?? undefined, principal.userId, principal.keyId)) return;
     // 8.6.0: in the Android app the phone's screen lock may stand in for the code: a signature of the device's own
     // keystore key over a fresh single-use challenge (finger.ts). Only when the factor is on (without it nothing is
     // asked); a failed signature counts like a wrong code.
@@ -540,7 +545,11 @@ export class TerminalService {
     }
     // The same check as every other step that needs a fresh code (router `freshCode`): same answers, same throttle.
     const r = await this.service.mfaFresh(session, code ?? undefined);
-    if (r === 'ok') return;
+    if (r === 'ok') {
+      // Without the factor nothing was asked, so there is nothing to remember (switching it on later asks again).
+      if (await this.service.mfaRequired(session)) await this.service.webStepUp(sid ?? undefined, principal.userId, principal.keyId, true);
+      return;
+    }
     if (r === 'missing') refuse(403, 'code_required');
     if (r === 'rate-limited') refuse(429, 'too_many_attempts');
     refuse(403, 'code_invalid');

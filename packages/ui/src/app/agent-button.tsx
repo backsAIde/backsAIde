@@ -47,11 +47,12 @@ export function useRechner(active: boolean): RechnerState | null {
 }
 
 /** The agent button of the top bar with the status dot of the person's computer (colour and text, never colour alone). */
-export function AgentButton({ onOpen }: { onOpen(): void }) {
-  const state = useRechner(true);
-  const text = rechnerText(state);
+export function AgentButton({ onOpen, sim = false }: { onOpen(): void; sim?: boolean }) {
+  // 9.1.13: a tester of a probe server gets the simulated agent: no computer to ask about, no dot.
+  const state = useRechner(!sim);
+  const text = sim ? t('Agent öffnen (Simulation ohne KI)') : rechnerText(state);
   // 9.1.0 (owner's wish 08.12.): green when the computer is connected, red when not or when the server does not answer.
-  const dot = !state ? '' : state.rechner ? 'on' : 'off';
+  const dot = sim || !state ? '' : state.rechner ? 'on' : 'off';
   return (
     // 9.0.0 (app audit P2.7): the word "Agent" always shows, the dot beside it says whether the computer is there.
     <button class="agent-btn" title={text} aria-label={text} onClick={onOpen}>

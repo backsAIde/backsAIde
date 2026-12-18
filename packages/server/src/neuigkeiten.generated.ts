@@ -3,24 +3,48 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
-    "version": "9.1.3",
-    "date": "2026-12-14",
+    "version": "9.1.13",
+    "date": "2026-12-18",
     "kind": [
       "features"
     ],
     "de": [
-      "Vorlesestimme wählbar: Unter Einstellungen › Allgemein › Vorlesestimme suchst du dir eine Stimme deines Geräts aus und hörst sie vorher an. „Automatisch“ nimmt die Stimme, die du in der Sprachausgabe deines Handys oder Computers eingestellt hast.",
-      "Handy-App: Sie liest mit der Sprachausgabe vor, die du im Handy eingestellt hast. So kannst du bessere Stimmen nutzen, zum Beispiel die freien Piper-Stimmen über die App VoxSherpa (Play Store) oder SherpaTTS (F-Droid); sie laufen ohne Internet.",
-      "Online-Stimmen (Schalter, Voreinstellung aus): Sie klingen oft natürlicher. Der vorgelesene Text geht dann über das Internet an den Anbieter der Stimme (meist Google).",
-      "Anmelde- und Einrichtungsseiten zeigen den Schriftzug wie die obere Leiste („AI“ mit Farbverlauf); am Computer steht der Kopf groß darüber.",
-      "Der Knopf „Notizen“ oben rechts zeigt jetzt ein Notizbuch; das alte Symbol sah auf dem Handy aus wie „Kopieren“."
+      "Der Agent bekommt mehr Platz: Steht er vorn, klappen die Seitenleisten links und rechts von selbst ein und kommen beim Wechsel zurück.",
+      "Den Authenticator-Code für den Agenten fragt der Browser nur noch einmal je Anmeldung (für 30 Minuten), nicht bei jedem Klick.",
+      "Wird ein Rechner vom Server nicht mehr angenommen, meldet das Symbol unten rechts „bitte neu koppeln“, statt es endlos weiter zu versuchen."
     ],
     "en": [
-      "Choose the reading voice: under Settings › General › Reading voice you pick a voice of your device and listen to it first. “Automatic” uses the voice set in your phone's or computer's speech output.",
-      "Phone app: it reads aloud with the speech engine set on your phone. So you can use better voices, for example the free Piper voices through the app VoxSherpa (Play Store) or SherpaTTS (F-Droid); they work without internet.",
-      "Online voices (switch, off by default): they often sound more natural. The text read aloud then goes over the internet to the voice's provider (usually Google).",
-      "Sign-in and setup pages show the word mark as in the top bar (“AI” with its gradient); on a computer the head stands large above it.",
-      "The “Notes” button at the top right now shows a notebook; the old icon looked like “copy” on the phone."
+      "The agent gets more room: while it is in front, the sidebars on the left and right fold away and come back when you switch.",
+      "The browser asks for the authenticator code for the agent only once per sign-in (for 30 minutes), not on every click.",
+      "When the server no longer accepts a computer, the icon at the bottom right says “please pair again” instead of retrying endlessly."
+    ]
+  },
+  {
+    "version": "9.1.12",
+    "date": "2026-12-17",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Klare Meldungen beim Koppeln: statt immer „zu viele Koppelcodes offen“ steht jetzt die echte Ursache da. Wer die Seite über die IP-Adresse statt über die Adresse des Servers öffnet, bekommt einen Hinweis mit der richtigen Adresse.",
+      "Einen eigenen Schlüssel zum Aufschreiben erzeugst du unter Schlüssel › Geräte › „Neuen Schlüssel erzeugen“. Darauf weist die Seite jetzt hin."
+    ],
+    "en": [
+      "Clear messages when pairing: instead of always “too many pairing codes open”, the real cause is shown. Opening the page over the IP address instead of the server's address shows a hint with the right address.",
+      "A key of your own to write down is made under Keys › Devices › “Create new key”. The page now points to it."
+    ]
+  },
+  {
+    "version": "9.1.3",
+    "date": "2026-12-11",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Anmelde-, Willkommens- und Einrichtungsseiten zeigen jetzt denselben Schriftzug wie die obere Leiste: das „AI“ gleich groß wie die übrigen Buchstaben und mit seinem Farbverlauf."
+    ],
+    "en": [
+      "The sign-in, welcome and setup pages now show the same word mark as the top bar: the “AI” as tall as the other letters and with its colour gradient."
     ]
   },
   {
