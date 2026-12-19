@@ -1,0 +1,21 @@
+{
+  "version": "9.1.19",
+  "date": "2026-12-19",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "„Erste Schritte“: Ein Hilfe-Knopf oben zeigt, was noch offen ist (Zwei-Faktor, App, PC im Browser), mit „Dorthin“ und einem kurzen Erklärvideo.",
+    "Kurze Erklärvideos ohne Ton: Erste Anmeldung, Gerät verbinden, Agent einschalten, Morgen-Briefing. Sie sind im Server enthalten.",
+    "Ein neuer Server schaltet gleich alle Module ein. Befehle und der echte Agent auf dem Rechner bleiben aus, bis du sie erlaubst.",
+    "Bewerbungen: Auf Wunsch bekommst du eine Mail aus deinem eigenen Postfach, ohne Daten der Person.",
+    "Die Optik „Agentic OS“ färbt die ganze Oberfläche rot."
+  ],
+  "en": [
+    "“First steps”: a help button at the top shows what is still open (two-factor, app, PC in the browser), with “Go there” and a short video.",
+    "Short silent help videos: first sign-in, connect a device, switch on the agent, morning briefing. They ship inside the server.",
+    "A new server switches all modules on right away. Commands and the real agent on the computer stay off until you allow them.",
+    "Applications: if you like, you get a mail from your own mailbox, without the person's data.",
+    "The “Agentic OS” look colours the whole interface red."
+  ]
+}

@@ -1,5 +1,5 @@
 import { MAIL_ACCOUNT_LIMIT, MAIL_PENDING_LIMIT, MCP_SERVER_LIMIT, SERVER_ONLY, cleanMailAccounts, cleanMailPending, type MailPending, releasedSwitches, cleanMcpServers, type MailAccount, cleanSwitches, moduleOn, modulesFor, type McpServerEntry, type ModuleId, type ModuleSwitches } from '@backsaide/core';
-import { DEFAULT_MAX_MEMBERS } from '@backsaide/core';
+import { DEFAULT_MAX_MEMBERS, MODULE_IDS } from '@backsaide/core';
 import { readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CryptoError, decrypt, encrypt } from '../crypto/envelope.js';
@@ -242,12 +242,30 @@ export class UserService {
     });
   }
 
-  /** 8.0.0: a fresh setup waits for the start suggestion (only before anyone chose one). */
+  /**
+   * 8.0.0: a fresh setup waited for the start suggestion. Since 9.1.19 the setup switches all modules on instead
+   * (enableAllModules); only servers set up before that can still be pending, and the tests use this to make that state.
+   */
   async markModulesPending(): Promise<void> {
     const d = this.directory.data;
     if (d.modules !== undefined || d.modulesChosen === false) return;
     await this.directory.update((s) => {
       if (s.modules === undefined) s.modulesChosen = false;
+    });
+  }
+
+  /**
+   * 9.1.19 (owner): a fresh setup switches every module on at once instead of asking what the server is for, so it
+   * shows everything it can. Commands on the PC and the agent on the computer keep their own switches, off by default.
+   * A restored or existing server keeps its choice.
+   */
+  async enableAllModules(): Promise<void> {
+    const d = this.directory.data;
+    if (d.modules !== undefined) return;
+    await this.directory.update((s) => {
+      if (s.modules !== undefined) return;
+      s.modules = Object.fromEntries(MODULE_IDS.map((id) => [id, true])) as ModuleSwitches;
+      delete s.modulesChosen;
     });
   }
 

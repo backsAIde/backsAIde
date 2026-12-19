@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { MailAccountView } from '@backsaide/core';
 import { ApiError, api } from '../api.js';
 import { useConfirm, type Say } from '../common.js';
 import { fmtDate, getLang, t, tl, ts } from '../i18n.js';
 import { CopyButton } from './auth.js';
 import { LogoCard } from './brand.js';
+import { VideoButton } from './first-steps.js';
 import { browserOnlyText } from './browser-only.js';
 import { useShareOrigin } from '../public-origin.js';
 
@@ -113,7 +115,7 @@ export function ApplyPage() {
       <div class="center">
         <section class="card login apply-page" aria-labelledby="apply-done">
           <LogoCard small onHome={() => location.assign('/')} />
-          <h1 id="apply-done">{t('Bewerbung gesendet')}</h1>
+          <h1 id="apply-done">{info?.probe ? t('Anfrage gesendet') : t('Bewerbung gesendet')}</h1>
           <p>{t('Der Betreiber prüft deine Bewerbung. Über deinen privaten Link siehst du, wie sie entschieden wurde.')}</p>
           <p class="err"><strong>{ts('Speichere diesen Link jetzt (Lesezeichen oder kopieren). Er wird nur dieses eine Mal angezeigt und ist der einzige Weg zu deiner Bewerbung. Gib ihn niemandem weiter.')}</strong></p>
           <p><code class="secret" data-status-link>{link}</code> <CopyButton text={link} what={t('Status-Link')} /></p>
@@ -129,6 +131,7 @@ export function ApplyPage() {
         <LogoCard small onHome={() => location.assign('/')} />
         <h1 id="apply-title">{info?.probe ? t('Einladung anfordern') : t('Bewerben')}</h1>
         {info?.probe && <p data-apply-probe>{t('Das ist ein Probe-Server. Nimmt der Betreiber deine Anfrage an, bekommst du über deinen privaten Link eine Einladung: einen Testzugang mit Agent, der nach einigen Tagen endet. Einrichten kann ihn nur, wer mindestens 18 Jahre alt ist.')}</p>}
+        {info?.probe && <VideoButton id="erste-anmeldung" />}
         {loadErr && <p class="err" role="alert">{loadErr}</p>}
         {!info && !loadErr && <p class="muted" role="status">{t('Lade …')}</p>}
         {info && !info.available && <p role="status">{info.reason === 'locked' ? applyError(new ApiError(503, 'server_locked', {})) : applyError(new ApiError(404, 'applications_off', {}))}</p>}
@@ -160,7 +163,7 @@ export function ApplyPage() {
             </label>
             <p class="tiny muted">{t('Du kannst die Einwilligung jederzeit über deinen privaten Link widerrufen; die Bewerbung wird dann sofort gelöscht. Nicht entschiedene Bewerbungen löscht der Server nach 30 Tagen.')}</p>
             {err && <p class="err" role="alert">{err}</p>}
-            <button class="primary" type="submit" disabled={busy || !agree || !adult}>{busy ? t('Sende …') : t('Bewerbung senden')}</button>
+            <button class="primary" type="submit" disabled={busy || !agree || !adult}>{busy ? t('Sende …') : info?.probe ? t('Anfrage senden') : t('Bewerbung senden')}</button>
           </form>
         )}
         <p class="tiny"><a href="/">{t('Zur Anmeldung')}</a> · <a href="/legal/impressum">{tl('Impressum')}</a> · <a href="/legal/datenschutz">{tl('Datenschutz')}</a></p>
@@ -241,7 +244,7 @@ export function ApplyStatusPage() {
             )}
             {st.status === 'angenommen' && st.abholbar && !st.einladung && !code && (
               <>
-                <p>{t('Willkommen! Hole jetzt deinen Koppelcode ab. Das geht nur ein einziges Mal; der Code gilt 10 Minuten.')}</p>
+                <p>{t('Willkommen! Hole jetzt deinen Koppelcode ab. Das geht nur ein einziges Mal; der Code gilt danach nur kurze Zeit (die Uhrzeit steht dabei).')}</p>
                 <p class="warn">{ts('Wer diesen Link hat, kann den Koppelcode abholen und damit dein Konto übernehmen. Hole ihn selbst ab und gib den Link niemandem weiter.')}</p>
                 <button class="primary" type="button" disabled={busy} onClick={() => void pickup()}>{t('Koppelcode abholen')}</button>
               </>
@@ -268,7 +271,64 @@ export function ApplyStatusPage() {
 // ---- Verwaltung (admins) ----
 
 interface AdminApplication { id: string; name: string; message: string; contact: string; createdAt: string; consent: { at: string; version: string; lang: 'de' | 'en'; age?: boolean; ageText?: string } | null }
-interface AdminData { enabled: boolean; intro: string; open: AdminApplication[]; outcomes: Record<'angenommen' | 'abgelehnt' | 'abgelaufen' | 'zurueckgezogen', number>; people: number; maxMembers: number }
+interface NoticeSetting { userId: string; accountId: string; to: string }
+/**
+ * 9.1.19 (owner): a mail for every new application, from one of the admin's own mailboxes (the password stays in the
+ * server). The mail names nobody; it only says that there is a new application.
+ */
+function NoticeMail({ notify, say, onSaved }: { notify: NoticeSetting | null; say: Say; onSaved(): void }) {
+  const [boxes, setBoxes] = useState<MailAccountView[] | null>(null);
+  const [account, setAccount] = useState(notify?.accountId ?? '');
+  const [to, setTo] = useState(notify?.to ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ accounts: MailAccountView[] }>('GET', '/v3/me/mail/accounts').then((r) => {
+      setBoxes(r.accounts);
+      const first = r.accounts[0];
+      if (!first) return;
+      // Security review 9.1.19: another admin's notice names a mailbox that is not ours: start with our own instead.
+      if (!r.accounts.some((a) => a.id === notify?.accountId)) setAccount(first.id);
+      if (!notify) setTo(first.address);
+    }).catch(() => setBoxes([]));
+  }, []);
+  const put = async (n: { accountId: string; to: string } | null): Promise<void> => {
+    setBusy(true);
+    try {
+      await api('PUT', '/v3/admin/applications/settings', { notify: n });
+      say(n ? t('Du bekommst jetzt bei jeder neuen Bewerbung eine Mail (höchstens eine alle 10 Minuten).') : t('Keine Mail mehr bei neuen Bewerbungen.'));
+      onSaved();
+    } catch (x) {
+      say(x instanceof ApiError && x.code === 'invalid' ? t('Postfach oder Adresse stimmen nicht. Bitte ein eigenes Postfach wählen und eine gültige Adresse eintragen.') : applyError(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="card" data-notice-mail>
+      <h3>{t('Mail bei neuer Bewerbung')}</h3>
+      <p class="muted tiny">{t('Die Mail sagt nur, dass eine Bewerbung eingegangen ist, ohne Namen oder Kontakt der Person. Sie geht aus einem deiner eigenen Postfächer; das Passwort bleibt im Server.')}</p>
+      {boxes === null ? <p class="muted">{t('Lade …')}</p> : boxes.length === 0 ? (
+        <p>{t('Dafür brauchst du ein eigenes Postfach in backsAIde: im Bereich Mail unter „Postfächer“ auf „Postfach hinzufügen“.')}</p>
+      ) : (
+        <>
+          <label for="ap-notice-box">{t('Senden über')}</label>
+          <select id="ap-notice-box" value={account} disabled={busy} onChange={(e) => setAccount(e.currentTarget.value)}>
+            {boxes.map((b) => <option key={b.id} value={b.id}>{b.label ? `${b.label} (${b.address})` : b.address}</option>)}
+          </select>
+          <label for="ap-notice-to">{t('An diese Adresse')}</label>
+          <input id="ap-notice-to" type="email" autocomplete="email" maxlength={254} value={to} disabled={busy} onInput={(e) => setTo(e.currentTarget.value)} />
+          <div class="actions">
+            <button type="button" class="primary" disabled={busy || !account || !to.trim()} onClick={() => void put({ accountId: account, to: to.trim() })}>{notify ? t('Speichern') : t('Mail einschalten')}</button>
+            {notify && <button type="button" disabled={busy} onClick={() => void put(null)}>{t('Ausschalten')}</button>}
+          </div>
+          {notify && <p class="tiny" role="status">{t('Eingeschaltet: Mail an {to}.', { to: notify.to })}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+interface AdminData { notify?: NoticeSetting; enabled: boolean; intro: string;open: AdminApplication[]; outcomes: Record<'angenommen' | 'abgelehnt' | 'abgelaufen' | 'zurueckgezogen', number>; people: number; maxMembers: number }
 
 const dt = (iso: string): string => fmtDate(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -348,6 +408,7 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
       <label for="ap-intro">{t('Kurzer Begrüßungstext auf der Bewerbungsseite (freiwillig)')}</label>
       <textarea id="ap-intro" rows={3} maxlength={500} value={intro} onInput={(e) => setIntro(e.currentTarget.value)} />
       <div><button type="button" disabled={busy || intro === d.intro} onClick={() => void save({ intro })}>{t('Text speichern')}</button></div>
+      <NoticeMail notify={d.notify ?? null} say={say} onSaved={load} />
       <h3>{t('Offene Bewerbungen ({n})', { n: d.open.length })}</h3>
       <p class="muted tiny">{t('Personen: {p} von höchstens {m}. Nicht entschiedene Bewerbungen löscht der Server nach 30 Tagen.', { p: d.people, m: d.maxMembers })}</p>
       {d.open.length === 0 ? <p class="muted">{t('Keine offenen Bewerbungen.')}</p> : (

@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { nativeBridge } from './api.js';
 import { App } from './app/App.js';
+import { applyLook, storedLook } from './app/look.js';
 import { PairLanding } from './app/auth.js';
 import { ApplyPage, ApplyStatusPage } from './app/apply.js';
 import { InvitePage } from './app/probe.js';
@@ -16,4 +17,6 @@ function page() {
   if (location.pathname === '/einladung') return <InvitePage />;
   return <App />;
 }
+// 9.1.19: the remembered agent look (red accents with "Agentic OS") from the first paint on, the public pages too.
+applyLook(storedLook(), false);
 if (root) render(page(), root);

@@ -25,13 +25,40 @@ function etagOf(asset: { data: string }): string {
   return tag;
 }
 
+const decoded = new WeakMap<object, Buffer>();
+/**
+ * The file's bytes. A video is decoded once and kept (it is asked for in many small ranges); everything else is decoded
+ * per answer as before, so the whole UI does not stay in memory twice (security review 9.1.19: a Pi has little RAM).
+ */
+function bytesOf(asset: { data: string; type: string }): Buffer {
+  if (!asset.type.startsWith('video/')) return Buffer.from(asset.data, 'base64');
+  let b = decoded.get(asset);
+  if (!b) {
+    b = Buffer.from(asset.data, 'base64');
+    decoded.set(asset, b);
+  }
+  return b;
+}
+
+/** 9.1.19: one byte range "from-to", "from-" or "-last n" within a file of `size` bytes; null when it does not fit. */
+export function byteRange(a: string, b: string, size: number): [number, number] | null {
+  if (a === '' && b === '') return null;
+  if (a === '') {
+    const n = Number(b);
+    return n > 0 && size > 0 ? [Math.max(0, size - n), size - 1] : null;
+  }
+  const from = Number(a);
+  const to = b === '' ? size - 1 : Math.min(Number(b), size - 1);
+  return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to && from < size ? [from, to] : null;
+}
+
 /** Serves the embedded web UI: its files, the start page and the app's own page addresses. */
 export function uiHandler(): Handler {
   return async (req, res, _session, url) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
     const asset = UI_ASSETS[url.pathname === '/' ? '/index.html' : url.pathname] ?? (APP_PATHS.test(url.pathname) ? UI_ASSETS['/index.html'] : undefined);
     if (!asset) return false;
-    const body = Buffer.from(asset.data, 'base64');
+    const body = bytesOf(asset);
     // 9.0.0 (design check): "no-cache" without a validator made the browser load everything again on every visit
     // (about 600 KB of fonts alone). With an ETag it only asks; same content gives a 304, a new version loads at once.
     const tag = etagOf(asset);
@@ -52,10 +79,28 @@ export function uiHandler(): Handler {
       res.end();
       return true;
     }
+    // 9.1.19: the help videos: Safari plays a video only from a server that answers byte ranges (one range is enough).
+    const video = asset.type.startsWith('video/');
+    if (video) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? '').trim());
+      const range = m ? byteRange(m[1] ?? '', m[2] ?? '', body.length) : null;
+      if (m && !range) {
+        res.writeHead(416, { ...common, 'content-range': `bytes */${body.length}` });
+        res.end();
+        return true;
+      }
+      if (range) {
+        const [from, to] = range;
+        res.writeHead(206, { ...common, 'content-type': asset.type, 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${to}/${body.length}`, 'content-length': to - from + 1 });
+        res.end(req.method === 'HEAD' ? undefined : body.subarray(from, to + 1));
+        return true;
+      }
+    }
     res.writeHead(200, {
       ...common,
       'content-type': asset.type,
       'content-length': body.length,
+      ...(video ? { 'accept-ranges': 'bytes' } : {}),
     });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;

@@ -233,8 +233,8 @@ export function v2Routes(env: V2Env): Route[] {
         if (r === 'rate-limited') throw new HttpError(429, 'too_many_attempts');
         if (r === 'done') throw new HttpError(409, 'already_set_up');
         if (!r) throw new HttpError(401, 'invalid_code');
-        // 8.0.0: a fresh server waits for the owner's start suggestion (modules); a restored one keeps its own.
-        await service.users.markModulesPending().catch(() => undefined);
+        // 9.1.19 (owner): a fresh server starts with every module on (no "what for" question); a restored one keeps its own.
+        await service.users.enableAllModules().catch(() => undefined);
         json(res, 201, r);
       },
     },

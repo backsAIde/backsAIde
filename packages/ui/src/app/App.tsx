@@ -39,6 +39,7 @@ import { SoloView, parseSolo } from '../ext/solo.js';
 import { TermLink } from '../ext/terminal.js';
 import { IdleWarning, idleNotice, useIdleSignOut } from './idle.js';
 import { ProbeLockedDialog } from './probe.js';
+import { FirstSteps } from './first-steps.js';
 import { onAutoSignOut } from './auto-signout.js';
 import { NewsDialog, loadUnseenNews, type NewsItem } from './neuigkeiten.js';
 import { RatingDialog, loadRatingDue } from './bewertung.js';
@@ -721,6 +722,7 @@ export function App() {
             </button>
           )}
           <button class={`notes-btn ${page === 'notes' ? 'cur' : ''}`} aria-current={page === 'notes' ? 'page' : undefined} onClick={showNotes} aria-label={t('Notizen')}><Icon name="notebook" /><span class="tb-label">{t('Notizen')}</span></button>
+          {me && mfaChecked && <FirstSteps userId={me.user.id} mfaOn={mfa?.enabled === true} native={native} agentOn={agentOn} sim={me.probe !== undefined} onGo={(tab) => go('keys', tab)} />}
           {agentButton}
         </div>
       </header>

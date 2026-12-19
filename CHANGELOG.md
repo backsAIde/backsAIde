@@ -8,6 +8,33 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.19] – 19.12.2026
+
+Details: `docs/versionen/9.1.19.md`.
+
+### Neu
+- **„Erste Schritte“:** Ein Hilfe-Knopf oben zeigt die offenen Schritte (Zwei-Faktor, App, PC im Browser) mit
+  „Dorthin“ und einem kurzen Erklärvideo. Er verschwindet, wenn die drei Schritte erledigt sind.
+- **Erklärvideos** (stumm, mit Untertiteln, Beispieldaten, im Server enthalten): Erste Anmeldung, Gerät verbinden,
+  Agent einschalten, Morgen-Briefing. Ein Video-Knopf steht auch direkt auf den passenden Seiten.
+- **Neuer Server: alle Module an.** Die Frage „Wie möchtest du backsAIde nutzen?“ entfällt bei neuen Servern.
+  Befehle und der echte Agent auf dem Rechner bleiben über ihre eigenen Schalter aus. Bestehende Server behalten
+  ihre Auswahl. Freigegeben sind damit auch Claude, Agenten-Cockpit und E-Mail; Daten fließen dort aber erst, wenn
+  jemand selbst einen Claude-Schlüssel anlegt, einen Rechner koppelt oder ein Postfach einträgt. Abschalten jederzeit
+  unter Verwaltung, Module.
+- **Mail bei neuer Bewerbung:** Der Admin kann sich aus seinem eigenen Postfach benachrichtigen lassen, höchstens
+  alle 10 Minuten, ohne Daten der Person.
+- **Agentic-OS-Optik in Rot:** Wer beim Agenten die Optik „Agentic OS“ wählt, bekommt die ganze Oberfläche mit roten
+  Akzenten und roten Verläufen; „Cockpit“ bleibt lila.
+- **Probe-Server:** Koppelcodes gelten 30 Minuten. Die Seite heißt auch im gesperrten Zustand „Einladung anfordern“,
+  der Knopf „Anfrage senden“. Neben „In der App öffnen“ steht „App laden“.
+- **App:** Neben dem Koppelcode für den PC steht groß die Adresse, die am PC zu öffnen ist.
+
+### Behoben
+- Die Koppel-Seite am PC hieß „Handy verbinden“; sie heißt jetzt „Diesen Browser anmelden“.
+- Ein ungültiger Koppelcode erklärt jetzt, dass er nur auf dem Server gilt, der ihn erzeugt hat.
+- Texte nannten „10 Minuten“ auch dort, wo der Code länger gilt; sie verweisen jetzt auf die angezeigte Uhrzeit.
+
 ## [9.1.18] – 19.12.2026
 
 Details: `docs/versionen/9.1.18.md`.

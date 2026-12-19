@@ -8,6 +8,7 @@ import { CopyButton, WRONG_ADDRESS, WrongAddress, waitText } from './auth.js';
 import { fmtDate, t, ts } from '../i18n.js';
 import { branded } from './brand.js';
 import { browserOnlyText } from './browser-only.js';
+import { VideoButton } from './first-steps.js';
 import { kindText, type KeyRow } from './about.js';
 import type { KeysTab, MfaState } from './types.js';
 import { ClaudeConnectConfirm, ClaudeRules } from './claude.js';
@@ -174,20 +175,21 @@ export function PairTab({ say, mfaOn = false }: { say(t: string): void; mfaOn?: 
   return (
     <>
       <h3>{t('Neues Gerät verbinden')}</h3>
+      <VideoButton id="geraet-verbinden" />
       {pin && !nativeBridge() && (
         <p class="muted">
           {ts('Heimnetz-Server mit eigenem Zertifikat. Fingerabdruck:')} <code>{pin.slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ')} …</code> {ts('(gleich wie bei der Installation, sonst nicht weitermachen).')}{' '}
           <a href="/v2/tls/cert.pem" download="backsAIde-Heimnetz.crt">{t('Zertifikat für diesen PC laden')}</a> {t('(freiwillig, gegen die Browser-Warnung, siehe Anleitung).')}
         </p>
       )}
-      <Hint more={ts('Der Code gilt 10 Minuten und nur einmal. Das neue Gerät bekommt dabei seinen eigenen Schlüssel. Nicht mehr gebrauchte Schlüssel sperrst du im Reiter „Geräte“.')}>{t('Wähle das Gerät. Für ein Handy erscheint ein QR-Code: mit der Handy-Kamera scannen, den Rest erledigt das Handy.')}</Hint>
+      <Hint more={ts('Der Code gilt nur kurz (die Uhrzeit steht dabei) und nur einmal. Das neue Gerät bekommt dabei seinen eigenen Schlüssel. Nicht mehr gebrauchte Schlüssel sperrst du im Reiter „Geräte“.')}>{t('Wähle das Gerät. Für ein Handy erscheint ein QR-Code: mit der Handy-Kamera scannen, den Rest erledigt das Handy.')}</Hint>
       {/* Pairing codes hand out a key (review 6.3b, I1): 9.1.18 the app makes one only to sign in on a PC. The page offers it
           only with the second factor on; the server then asks for a fresh authenticator code (8.2.1). It cannot tell the
           app from other keyed devices, so without the factor it would not refuse (docs/versionen/9.1.18.md). Nothing is
           kept in the app. */}
       {nativeBridge() && (
         <>
-          <p class="muted">{t('Am PC anmelden: Die App holt mit einem frischen Code aus deiner Authenticator-App einen neuen Koppelcode. Er gilt 10 Minuten und nur einmal; die App merkt ihn sich nicht.')}</p>
+          <p class="muted">{t('Am PC anmelden: Die App holt mit einem frischen Code aus deiner Authenticator-App einen neuen Koppelcode. Er gilt nur kurz (die Uhrzeit steht dabei) und nur einmal, und nur für diesen Server; die App merkt ihn sich nicht.')}</p>
           {mfaOn
             ? <div class="actions"><button class="primary" disabled={busy} onClick={() => void make('other')}>{t('Am PC anmelden')}</button></div>
             : <p>{t('Am PC anmelden über die App geht nur mit Zwei-Faktor. Richte zuerst unter Schlüssel, Zwei-Faktor die Authenticator-App ein.')}</p>}
@@ -206,6 +208,8 @@ export function PairTab({ say, mfaOn = false }: { say(t: string): void; mfaOn?: 
           {pairCode.kind === 'android' && qr && appLink && <p>{branded(ts('Scanne den Code mit der Kamera des Android-Handys und öffne den Link: Die backsAIde-App öffnet sich und zeigt den Fingerabdruck. Er muss mit dem oben übereinstimmen, dann tippst du auf „Anmelden“. Die App muss dafür schon installiert sein: sonst zuerst auf dem Handy im Browser {url} öffnen, die Warnung bestätigen und die App laden.', { url: `${origin}/download` }))}</p>}
           {pairCode.kind === 'iphone' && qr && <p>{branded(t('Scanne den Code mit der Kamera des iPhones und öffne den Link. backsAIde öffnet sich in Safari und meldet sich an. Für ein Symbol auf dem Home-Bildschirm tippst du danach auf „Teilen“ und „Zum Home-Bildschirm“.'))}</p>}
           {pairCode.kind === 'rechner' && <RechnerPairing origin={shared} code={pairCode.code} pin={pin} ausweis={ausweis} say={say} />}
+          {/* 9.1.19 (owner): a code works only on the server that made it; in the app the address comes first and large. */}
+          {nativeBridge() && <p class="pair-host" data-pair-host>{t('Am PC im Browser diese Adresse öffnen:')} <strong>{new URL(origin).host}</strong></p>}
           <p><strong>{t('Koppelcode:')}</strong> <code class="secret">{pairCode.code}</code><CopyButton text={pairCode.code} what={t('Koppelcode')} /></p>
           {/* 7.4.4: without a QR code the link is shown to copy (it opens the sign-in with the code on the other device). */}
           {pairCode.kind === 'other' && <p><strong>{t('Oder diesen Link auf dem neuen Gerät öffnen:')}</strong> <code class="secret">{link}</code><CopyButton text={link} what={t('Koppel-Link')} /></p>}
@@ -241,7 +245,7 @@ function RechnerPairing({ origin, code, pin, ausweis, say }: { origin: string; c
         <li><button class="primary" onClick={copy}>{t('Koppel-Text kopieren')}</button></li>
         <li>{t('Rechtsklick auf das Symbol › „Koppeln …“. Der Text ist schon eingefügt; prüfe, dass dort')} <strong>{new URL(origin).host}</strong> {t('steht, und klicke „Verbinden“.')}</li>
       </ol>
-      <p class="muted">{ts('Der Text gilt wie der Code nur 10 Minuten und nur einmal. Das Symbol leert die Zwischenablage nach dem Koppeln.')}</p>
+      <p class="muted">{ts('Der Text gilt wie der Code nur bis zur angezeigten Uhrzeit und nur einmal. Das Symbol leert die Zwischenablage nach dem Koppeln.')}</p>
     </>
   );
 }

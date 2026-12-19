@@ -102,7 +102,9 @@ export function InvitePage() {
             <p>{t('Lade die App herunter, öffne sie und scanne diesen QR-Code oder tippe den Code ein.')} <a href="/download">{t('App herunterladen')}</a></p>
             <div class="qr" role="img" aria-label={t('QR-Code zum Verbinden')} dangerouslySetInnerHTML={{ __html: qrSvg(appLink) }} />
             {/* 9.1.16: on the phone itself one tap hands address and code to the installed app (it only fills them in). */}
-            <p><a class="btn primary" href={`backsaide://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(done.app.code.replace(/[^A-Za-z0-9]/g, ''))}`} data-open-app>{t('In der App öffnen')}</a></p>
+            <p><a class="btn primary" href={`backsaide://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(done.app.code.replace(/[^A-Za-z0-9]/g, ''))}`} data-open-app>{t('In der App öffnen')}</a> <a class="btn" href="/download" target="_blank" rel="noopener" data-load-app>{t('App laden')}</a></p>
+            {/* 9.1.19 (owner): without the app the link above does nothing; this page stays open meanwhile (new tab). */}
+            <p class="muted tiny" data-load-app-hint>{t('Noch keine App? Erst „App laden“ tippen und installieren, dann hierher zurück und „In der App öffnen“ tippen. Lass diese Seite so lange offen.')}</p>
             <p><strong>{t('Koppelcode:')}</strong> <code class="secret" data-pairing-code>{done.app.code}</code> <CopyButton text={done.app.code} what={t('Koppelcode')} /></p>
             <p class="muted tiny">{ts('Gültig bis {time} Uhr, einmalig. Gib ihn niemandem weiter.', { time: fmtDate(done.app.expiresAt, { hour: '2-digit', minute: '2-digit' }) })}</p>
           </div>

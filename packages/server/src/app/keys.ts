@@ -85,6 +85,8 @@ export interface KeyOptions {
   /** Clock of the browser sessions (idle and expiry); tests pass their own so they do not depend on machine load. */
   webNow?: Clock;
   keyChecks?: { active: number; queued: number };
+  /** 9.1.19: how long a pairing code holds (30 minutes on a probe server, else 10). */
+  pairingTtlMs?: number;
 }
 
 const WEB_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -153,7 +155,7 @@ export class KeyService {
   hooks: KeyHooks | null = null;
 
   constructor(private readonly opts: KeyOptions) {
-    this.pairings = new Pairings(opts.dataDir);
+    this.pairings = new Pairings(opts.dataDir, Date.now, opts.pairingTtlMs);
     this.emergencyCodes = new EmergencyCodes(opts.dataDir, opts.now);
     this.throttle = new Throttle(opts.dataDir);
     this.kdfGate = new KdfGate(opts.keyChecks?.active, opts.keyChecks?.queued);

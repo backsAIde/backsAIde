@@ -37,6 +37,10 @@ import usersSvg from 'lucide-static/dist/esm/icons/users.mjs';
 import shieldSvg from 'lucide-static/dist/esm/icons/shield.mjs';
 import hardDriveSvg from 'lucide-static/dist/esm/icons/hard-drive.mjs';
 import infoSvg from 'lucide-static/dist/esm/icons/info.mjs';
+import helpSvg from 'lucide-static/dist/esm/icons/circle-question-mark.mjs';
+import checkCircleSvg from 'lucide-static/dist/esm/icons/circle-check.mjs';
+import circleSvg from 'lucide-static/dist/esm/icons/circle.mjs';
+import playSvg from 'lucide-static/dist/esm/icons/play.mjs';
 import trashSvg from 'lucide-static/dist/esm/icons/trash.mjs';
 import eyeSvg from 'lucide-static/dist/esm/icons/eye.mjs';
 import mailSvg from 'lucide-static/dist/esm/icons/mail.mjs';
@@ -101,6 +105,11 @@ const SVG = {
   shield: shieldSvg,
   'hard-drive': hardDriveSvg,
   info: infoSvg,
+  // 9.1.19: the first-steps help (button, step done / open, video).
+  help: helpSvg,
+  'check-circle': checkCircleSvg,
+  circle: circleSvg,
+  play: playSvg,
   trash: trashSvg,
   eye: eyeSvg,
   mail: mailSvg,

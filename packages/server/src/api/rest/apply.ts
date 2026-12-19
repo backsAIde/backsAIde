@@ -38,7 +38,11 @@ export function applyRoutes(): Route[] {
     {
       method: 'GET', path: '/v3/apply', public: true, module: 'bewerbungen',
       // 7.5.1: unavailable (community.sqlite of a newer version) looks like "off" from outside.
-      run: ({ res, service }) => json(res, 200, service.isLocked ? { available: false, reason: 'locked' } : service.applicationsUnavailable ? { available: false, reason: 'off' } : service.applications.publicInfo()),
+      // 9.1.19: a probe server says so while locked too, so the page is titled "Einladung anfordern" from the start.
+      run: ({ res, service }) => {
+        const probe = service.probe.enabled ? { probe: true } : {};
+        json(res, 200, service.isLocked ? { available: false, reason: 'locked', ...probe } : service.applicationsUnavailable ? { available: false, reason: 'off', ...probe } : service.applications.publicInfo());
+      },
     },
     {
       method: 'POST', path: '/v3/apply', public: true, module: 'bewerbungen',
@@ -88,7 +92,8 @@ export function applyRoutes(): Route[] {
       method: 'PUT', path: '/v3/admin/applications/settings', admin: true, noClaude: true, browserOnly: true,
       run: async (c) => {
         const b = await readObject(c.req);
-        json(c.res, 200, await guarded(() => c.service.applications.setSettings({ enabled: b.enabled, intro: b.intro })));
+        // 9.1.19: `notify` names a mailbox of the calling admin (checked in setSettings), never of somebody else.
+        json(c.res, 200, await guarded(() => c.service.applications.setSettings({ enabled: b.enabled, intro: b.intro, notify: b.notify }, c.auth.userId)));
       },
     },
     {

@@ -206,6 +206,31 @@ button.primary, a.btn.primary { background: var(--accent); border-color: var(--a
 button.primary:hover, a.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
 button.soft, a.btn.soft { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
 button.soft:hover, a.btn.soft:hover { background: var(--accent-soft); border-color: var(--accent); }
+/*
+ * 9.1.19 (owner): the red look of the probe agent (look.ts): red accents instead of violet on the whole page,
+ * primary buttons with a red gradient. !important beats an own accent colour set inline by theme.ts. The values are
+ * AGENTIC_RED in theme.ts (checked by test/look-9.1.19.test.ts).
+ */
+:root[data-look='agentic'] {
+  --accent: #B4232F !important; --accent-hover: #911A24 !important; --on-accent: #FFFCF0 !important;
+  --accent-soft: #F9E3E4 !important; --accent-text: #911A24 !important; --focus: #C8372F !important;
+  --look-grad: linear-gradient(135deg, #C8372F, #9E1628);
+  --brand-grad: var(--look-grad);
+}
+:root[data-look='agentic'][data-theme='dark'] {
+  --accent: #FF7B7B !important; --accent-hover: #FF9696 !important; --on-accent: #100F0F !important;
+  --accent-soft: #3A171B !important; --accent-text: #FFA3A3 !important; --focus: #FF7B7B !important;
+  --look-grad: linear-gradient(135deg, #FF8A75, #F0566A);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look='agentic'][data-theme='auto'] {
+    --accent: #FF7B7B !important; --accent-hover: #FF9696 !important; --on-accent: #100F0F !important;
+    --accent-soft: #3A171B !important; --accent-text: #FFA3A3 !important; --focus: #FF7B7B !important;
+    --look-grad: linear-gradient(135deg, #FF8A75, #F0566A);
+  }
+}
+:root[data-look='agentic'] button.primary, :root[data-look='agentic'] a.btn.primary { background-image: var(--look-grad); border-color: transparent; }
+:root[data-look='agentic'] button.primary:hover, :root[data-look='agentic'] a.btn.primary:hover { background-image: var(--look-grad); filter: brightness(0.9); }
 button.danger, a.btn.danger { background: var(--surface); border-color: var(--danger); color: var(--danger); }
 button.danger:hover, a.btn.danger:hover { background: var(--danger-soft); color: var(--danger-text); }
 button.link { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: normal; }
@@ -760,3 +785,24 @@ html.kb-open .missing-note { display: none !important; }
 /* The vault switch (only with more than one vault) is a quiet label beside the logo, not a form field. */
 .top .vault-switch, .top .vault-name { margin-left: var(--space-2); padding-left: var(--space-3); border: 0; border-left: 1px solid var(--line); border-radius: 0; background-color: transparent; color: var(--muted); font-size: var(--fs-sm); box-shadow: none; }
 .top .vault-switch:hover, .top .vault-switch:focus-visible { color: var(--text); }
+
+/* 9.1.19: in the app the address a pairing code belongs to, large. */
+.pair-host { font-size: var(--fs-lg, 1.15rem); }
+.pair-host strong { display: block; font-size: 1.4em; word-break: break-all; color: var(--accent-text); }
+/* 9.1.19: "Erste Schritte" in the top bar until the first three steps are done; the panel hangs below the bar. */
+.top .first-steps-btn { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); }
+.top .first-steps-btn .bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.first-steps { position: fixed; z-index: 40; top: calc(var(--ctl) + var(--space-4)); right: var(--space-3); width: min(440px, calc(100vw - 2 * var(--space-3))); max-height: calc(100vh - var(--ctl) - 3 * var(--space-4)); overflow: auto; box-shadow: var(--shadow-lg, 0 12px 40px rgb(0 0 0 / 0.18)); }
+.first-steps > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.first-steps > header h2 { margin: 0; }
+.first-steps ol { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.first-steps li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); align-items: start; }
+.first-steps li > svg { margin-top: 2px; color: var(--muted); }
+.first-steps li.done > svg { color: var(--ok, #2f7d4f); }
+.first-steps li.done b { color: var(--muted); }
+.first-steps li p { margin: var(--space-1) 0; }
+.first-steps .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.help-clip { display: block; width: 100%; margin-top: var(--space-2); border-radius: var(--radius, 10px); background: #100F0F; aspect-ratio: 16 / 9; }
+.video-button { margin: var(--space-2) 0; }
+.video-button .help-clip { max-width: 720px; }
+.pa-video { padding: var(--space-2) var(--space-4) 0; }

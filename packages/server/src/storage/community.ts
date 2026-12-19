@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { mailAddressOk, mailIdOk } from '@backsaide/core';
 import { asideSqlite, checkpoint, ForeignSqliteError, isDamaged, openRow, openSqlite, requireSqlite, rowAad, sealRow, setSchema, transaction, type SqliteLoader } from './sqlite.js';
 
 /**
@@ -67,6 +68,17 @@ export interface Outcome {
 export interface CommunitySettings {
   enabled: boolean;
   intro: string;
+  /**
+   * 9.1.19 (owner): a mail to an admin for every new application, sent from one of that admin's own mailboxes
+   * (password only in the server, as for every mailbox). The mail names no applicant data.
+   */
+  notify?: ApplyNotify;
+}
+
+export interface ApplyNotify {
+  userId: string;
+  accountId: string;
+  to: string;
 }
 
 const appAad = (id: string): Buffer => rowAad('community', 'application', id);
@@ -145,7 +157,9 @@ export class CommunityStore {
       const s = open(st.body, setAad()) as Partial<CommunitySettings> | undefined;
       // Settings that open with no key: the file is not this server's.
       if (typeof s !== 'object' || s === null) throw new WrongKey('settings');
-      this.set = { enabled: s.enabled === true, intro: typeof s.intro === 'string' ? s.intro : '' };
+      const n = s.notify as Partial<ApplyNotify> | undefined;
+      const notify = n && typeof n.userId === 'string' && mailIdOk(n.accountId) && mailAddressOk(n.to) ? { notify: { userId: n.userId, accountId: n.accountId, to: n.to } } : {};
+      this.set = { enabled: s.enabled === true, intro: typeof s.intro === 'string' ? s.intro : '', ...notify };
     }
     const badApps: string[] = [];
     for (const r of db.prepare('SELECT id, body FROM applications').all()) {
@@ -175,7 +189,7 @@ export class CommunityStore {
   }
 
   get settings(): CommunitySettings {
-    return { ...this.set };
+    return { ...this.set, ...(this.set.notify ? { notify: { ...this.set.notify } } : {}) };
   }
 
   applications(): Application[] {

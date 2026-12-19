@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { LEGAL_TEXT_VERSION } from '../operator.js';
 import type { Service } from '../service.js';
 import { newId } from '../users/directory.js';
-import type { Application, CommunitySettings, CommunityStore, ConsentRecord, Outcome, OutcomeKind } from '../storage/community.js';
+import type { Application, ApplyNotify, CommunitySettings, CommunityStore, ConsentRecord, Outcome, OutcomeKind } from '../storage/community.js';
+import { mailService } from '../mail/service.js';
+import { mailAddressOk, mailIdOk } from '@backsaide/core';
 
 /**
  * 7.5 "Bewerbung mit Freigabe" (community, no e-mail). Off by default; an admin switches it on. A person applies on a
@@ -35,6 +37,9 @@ export const AGE_TEXT = {
  * 9.1.18 (owner, legal review): on a probe server an accepted request leads to a trial access, whose rules ask for 18
  * (probe.tsx), so the request asks for 18 too. Nobody under 18 leaves name and contact for an access they cannot get.
  */
+/** 9.1.19: at most one notice mail about new applications per 10 minutes (no flood when many come at once). */
+export const NOTICE_GAP = 10 * 60_000;
+
 export const AGE_TEXT_PROBE = {
   de: 'Ich bin mindestens 18 Jahre alt.',
   en: 'I am at least 18 years old.',
@@ -152,6 +157,11 @@ export class ApplicationService {
   private readonly statusFails = new Map<string, number[]>();
   private taken: number[] = [];
   private queue: Promise<unknown> = Promise.resolve();
+  /** 9.1.19: the time of the last notice mail (memory only); at most one mail per NOTICE_GAP. */
+  private lastNotice = -Infinity;
+  /** 9.1.19: sends the notice mail; the tests put a fake here. */
+  sendNotice: (n: ApplyNotify, subject: string, text: string) => Promise<void> = (n, subject, text) =>
+    mailService(this.service).send(n.userId, n.accountId, { to: [n.to], cc: [], bcc: [], subject, text });
 
   constructor(
     private readonly service: Service,
@@ -170,15 +180,53 @@ export class ApplicationService {
     return this.store.settings;
   }
 
-  setSettings(v: { enabled?: unknown; intro?: unknown }): CommunitySettings {
+  /**
+   * `notify` (9.1.19): `null` switches the notice mail off; `{ accountId, to }` switches it on for the calling admin
+   * (`by`), from one of their own mailboxes. Missing keeps it as it is.
+   */
+  setSettings(v: { enabled?: unknown; intro?: unknown; notify?: unknown }, by?: string): CommunitySettings {
     const cur = this.store.settings;
     if (v.enabled !== undefined && typeof v.enabled !== 'boolean') throw new ApplyError('invalid', 'enabled');
+    let notify = cur.notify;
+    if (v.notify === null) notify = undefined;
+    else if (v.notify !== undefined) {
+      const n = v.notify as Record<string, unknown>;
+      if (typeof n !== 'object' || by === undefined) throw new ApplyError('invalid', 'notify');
+      const accountId = n.accountId;
+      const to = typeof n.to === 'string' ? n.to.trim() : '';
+      if (!mailIdOk(accountId) || !this.service.users.mailAccount(by, accountId) || !mailAddressOk(to)) throw new ApplyError('invalid', 'notify');
+      notify = { userId: by, accountId, to };
+    }
     const next: CommunitySettings = {
       enabled: v.enabled === undefined ? cur.enabled : (v.enabled as boolean),
       intro: v.intro === undefined ? cur.intro : cleanApplyText(v.intro, 'intro', APPLY_MAX.intro, { multiline: true }),
+      ...(notify ? { notify } : {}),
     };
     this.store.saveSettings(next);
     return next;
+  }
+
+  /**
+   * 9.1.19 (owner): tells the admin who switched it on that an application came in. Data minimisation: no name, message
+   * or contact in the mail, only that there is one. At most one mail per NOTICE_GAP; a failing mail never refuses the
+   * application (it is stored already), it only goes to the server log.
+   */
+  private notice(t: number): void {
+    const n = this.store.settings.notify;
+    if (!n || t - this.lastNotice < NOTICE_GAP) return;
+    // The admin may have lost the role, removed the mailbox or switched mail off since: then nothing is sent from it.
+    const users = this.service.users;
+    if (!users.isAdmin(n.userId) || !users.moduleOn(n.userId, 'mail') || !users.mailAccount(n.userId, n.accountId)) {
+      console.error('backsAIde: the notice mail about new applications is off: its admin or mailbox is gone, or mail is switched off (Verwaltung, Bewerbungen).');
+      return;
+    }
+    this.lastNotice = t;
+    const probe = this.service.probe.enabled;
+    const subject = probe ? 'backsAIde: neue Anfrage einer Einladung' : 'backsAIde: neue Bewerbung';
+    const text = `${probe ? 'Auf deinem Probe-Server ist eine neue Anfrage einer Einladung eingegangen.' : 'Auf deinem backsAIde-Server ist eine neue Bewerbung eingegangen.'}\n\nAnsehen und entscheiden: in backsAIde unter Verwaltung, Bewerbungen.\n\nDiese Mail enthält bewusst keine Angaben zur Person. Abschalten: Verwaltung, Bewerbungen, „Mail bei neuer Bewerbung“.\n`;
+    void this.sendNotice(n, subject, text).catch((e: unknown) => {
+      console.error(`backsAIde: the notice mail about a new application was not sent (${e instanceof Error ? e.message : String(e)}).`);
+    });
   }
 
   /** The age box of this server: 18 on a probe server, else 16. */
@@ -188,7 +236,7 @@ export class ApplicationService {
 
   publicInfo(): PublicApplyInfo {
     const s = this.store.settings;
-    if (!s.enabled) return { available: false, reason: 'off' };
+    if (!s.enabled) return { available: false, reason: 'off', ...(this.service.probe.enabled ? { probe: true } : {}) };
     const age = this.ageText();
     return {
       available: true,
@@ -246,6 +294,7 @@ export class ApplicationService {
       const a: Application = { id: newId(), tokenHash: tokenHash(token), createdAt: t, status: 'eingegangen', name, ...(message ? { message } : {}), ...(contact ? { contact } : {}), consent };
       this.store.change({ put: [a] });
       this.taken.push(t);
+      this.notice(t);
       return { token };
     });
   }

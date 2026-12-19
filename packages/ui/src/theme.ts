@@ -27,6 +27,16 @@ export const DEFAULT_APPEARANCE: Appearance = { mode: 'auto', accent: null, note
 export const DEFAULT_ACCENT = { light: '#5746AF', dark: '#A594F9' } as const;
 
 /**
+ * 9.1.19 (owner, 19.12.2026): while the agent shows Sebastian's "Agentic OS" look, the whole page uses red accents
+ * instead of violet, primary buttons with a red gradient. The same values as `:root[data-look='agentic']` in
+ * styles.css; test/look-9.1.19.test.ts checks both and the WCAG contrast.
+ */
+export const AGENTIC_RED = {
+  light: { accent: '#B4232F', 'accent-hover': '#911A24', 'on-accent': '#FFFCF0', 'accent-soft': '#F9E3E4', 'accent-text': '#911A24', focus: '#C8372F', 'grad-from': '#C8372F', 'grad-to': '#9E1628' },
+  dark: { accent: '#FF7B7B', 'accent-hover': '#FF9696', 'on-accent': '#100F0F', 'accent-soft': '#3A171B', 'accent-text': '#FFA3A3', focus: '#FF7B7B', 'grad-from': '#FF8A75', 'grad-to': '#F0566A' },
+} as const;
+
+/**
  * 9.0.0: the colour tokens of styles.css as data, for code that cannot read CSS variables (extension frames such as the
  * Agenten-Cockpit, the Android shell). test/tokens-9.0.test.ts checks that both stay the same and meet WCAG contrast.
  */

@@ -492,13 +492,15 @@ export async function dropToDataOwner(dir: string, proc: Ids = process): Promise
  * commands on the server as its user gets one.
  */
 async function pairCode(env: NodeJS.ProcessEnv): Promise<void> {
-  const { Pairings } = await import('./pairing.js');
+  const { Pairings, PAIRING_TTL_MS, PROBE_PAIRING_TTL_MS } = await import('./pairing.js');
   let made: { code: string; expiresAt: number };
+  // 9.1.19: on a probe server the code holds 30 minutes, as in the running server.
+  const ttl = env.BSA_PROBE === '1' ? PROBE_PAIRING_TTL_MS : PAIRING_TTL_MS;
   try {
     await dropToDataOwner(env.BSA_DATA ?? './data');
-    made = await new Pairings(env.BSA_DATA ?? './data').create();
+    made = await new Pairings(env.BSA_DATA ?? './data', Date.now, ttl).create();
   } catch (e) {
-    console.error(e instanceof Error && e.message.includes('too many') ? 'Already 5 pairing codes open. Wait up to 10 minutes.' : `Cannot create a pairing code (check BSA_DATA and the user): ${e instanceof Error ? e.message : String(e)}`);
+    console.error(e instanceof Error && e.message.includes('too many') ? `Already 5 pairing codes open. Wait up to ${ttl / 60_000} minutes.` : `Cannot create a pairing code (check BSA_DATA and the user): ${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;
     return;
   }

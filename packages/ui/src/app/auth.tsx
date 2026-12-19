@@ -49,7 +49,8 @@ export function pairError(status: number, code = ''): string {
   if (status === 495) return ts(CERT_UNKNOWN);
   if (status === 496) return ts(PIN_WRONG);
   if (status === 599) return t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das Netz.');
-  return t('Koppelcode nicht gültig oder abgelaufen.');
+  // 9.1.19 (owner): a code from another server (another tab, an old bookmark) looks the same here; say so.
+  return `${t('Koppelcode nicht gültig oder abgelaufen.')} ${t('Ein Koppelcode gilt nur auf dem Server, der ihn erzeugt hat: Prüfe, dass oben in der Adresszeile dieselbe Adresse steht wie in der App.')}`;
 }
 
 /**
@@ -738,6 +739,8 @@ export function PairLanding() {
   // No fingerprint is handed on from here: this page itself came over a connection the phone could not check.
   // A home network server gives the app its fingerprint in the QR code of the PC (see PairTab).
   const android = /Android/i.test(navigator.userAgent);
+  // 9.1.19 (owner): the first sign-in also sends a PC here ("Jetzt im Browser anmelden"); it said "Handy verbinden".
+  const phone = android || /iPhone|iPad|Mobile/i.test(navigator.userAgent);
   const fallback = encodeURIComponent(`${location.origin}/download`);
   const intent = `intent://pair?server=${encodeURIComponent(location.origin)}&code=${encodeURIComponent(code)}#Intent;scheme=backsaide;package=de.backsaide.app;S.browser_fallback_url=${fallback};end`;
   const here = async (): Promise<void> => {
@@ -757,7 +760,7 @@ export function PairLanding() {
   return (
     <div class="center">
       <div class="card login">
-        <h1>{t('Handy verbinden')}</h1>
+        <h1>{phone ? t('Handy verbinden') : t('Diesen Browser anmelden')}</h1>
         {android ? (
           <>
             <p>{branded(t('Hast du die backsAIde-App schon? Dann tippe auf „In der App verbinden“. Sonst lädt das Handy die App zuerst; danach scannst du den QR-Code noch einmal.'))}</p>
@@ -767,9 +770,9 @@ export function PairLanding() {
           </>
         ) : (
           <>
-            <p>{t('Dein Handy meldet sich hier im Browser an und bekommt dabei einen eigenen Schlüssel.')}</p>
+            <p>{phone ? t('Dein Handy meldet sich hier im Browser an und bekommt dabei einen eigenen Schlüssel.') : t('Dieser Browser meldet sich mit dem Koppelcode an und bekommt dabei einen eigenen Schlüssel.')}</p>
             <button class="primary" type="button" disabled={busy} onClick={() => void here()}>{busy ? t('Verbinde …') : t('Jetzt verbinden')}</button>
-            <p class="tiny muted">{branded(t('Auf dem iPhone danach „Teilen“ und „Zum Home-Bildschirm“ tippen, dann startet backsAIde wie eine App.'))}</p>
+            {phone && <p class="tiny muted">{branded(t('Auf dem iPhone danach „Teilen“ und „Zum Home-Bildschirm“ tippen, dann startet backsAIde wie eine App.'))}</p>}
           </>
         )}
         {err && <p class="err" role="alert">{err}</p>}

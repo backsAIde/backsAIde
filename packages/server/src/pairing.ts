@@ -11,6 +11,11 @@ import { join } from 'node:path';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const LENGTH = 8;
 export const PAIRING_TTL_MS = 10 * 60_000;
+/**
+ * 9.1.19 (owner): on a probe server a code holds 30 minutes (time to load the app or walk to the PC), still once only.
+ * Normal servers keep 10 minutes.
+ */
+export const PROBE_PAIRING_TTL_MS = 30 * 60_000;
 const MAX_OPEN = 5;
 
 interface Rec {
@@ -37,6 +42,7 @@ export class Pairings {
   constructor(
     dataDir: string,
     private readonly now: () => number = Date.now,
+    private readonly ttlMs: number = PAIRING_TTL_MS,
   ) {
     this.file = join(dataDir, 'pairings.json');
   }
@@ -48,7 +54,7 @@ export class Pairings {
       if (list.length >= MAX_OPEN) throw new Error('too many open pairing codes');
       let code = '';
       for (let i = 0; i < LENGTH; i++) code += ALPHABET[randomInt(ALPHABET.length)];
-      const exp = this.now() + PAIRING_TTL_MS;
+      const exp = this.now() + this.ttlMs;
       list.push({ h: hash(code), exp, ...(user !== undefined ? { u: user } : {}), ...(foreign ? { x: 1 as const } : {}) });
       await this.save(list);
       return { code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt: exp };

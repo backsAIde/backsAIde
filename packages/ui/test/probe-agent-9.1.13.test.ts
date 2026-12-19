@@ -86,7 +86,8 @@ test('the simulated agent: marked as simulation, notes, tasks, search, the rest 
   const root = await mount(h(ProbeAgentView, { ws, delayMs: 0, onOpen: (p: string) => opened.push(p) }));
   assert.match(root.querySelector('[data-probe-sim]')?.textContent ?? '', /Simulation, keine KI/);
   assert.ok(root.querySelector('.probe-agent.pa-agentic'));
-  assert.equal(root.querySelector('img, svg'), null, 'no logo');
+  // No logo; 9.1.19 adds the help video button with its play icon.
+  assert.equal([...root.querySelectorAll('img, svg')].filter((e) => !e.closest('[data-video-button]')).length, 0, 'no logo');
 
   await say(root, 'merke Milch und Brot');
   assert.equal(saved.length, 1);
@@ -119,6 +120,8 @@ test('the simulated agent: marked as simulation, notes, tasks, search, the rest 
   await tick(20);
   assert.ok(root.querySelector('.probe-agent.pa-cockpit'));
   const win = document.defaultView!;
+  // Nothing of the notes, tasks or the conversation. (9.1.19: look.ts keeps only the display choice "agentic"/"cockpit"
+  // in the browser's own storage, which this test window does not see; security review 9.1.19: nothing secret.)
   assert.equal(win.localStorage.length, 0);
   assert.equal(win.sessionStorage.length, 0);
 });

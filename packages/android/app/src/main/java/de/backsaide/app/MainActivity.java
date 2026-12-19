@@ -372,7 +372,7 @@ public class MainActivity extends Activity implements Bridge.Host {
             HashMap<String, String> h = new HashMap<>();
             h.put("Content-Security-Policy", CSP);
             h.put("X-Content-Type-Options", "nosniff");
-            return new WebResourceResponse(mime, mime.startsWith("font/") ? null : "utf-8", 200, "OK", h, in);
+            return new WebResourceResponse(mime, mime.startsWith("font/") || mime.startsWith("video/") ? null : "utf-8", 200, "OK", h, in);
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
         }
@@ -613,6 +613,7 @@ public class MainActivity extends Activity implements Bridge.Host {
             "js", "text/javascript", "css", "text/css", "html", "text/html", "md", "text/plain", "txt", "text/plain",
             "json", "application/json", "webmanifest", "application/manifest+json", "png", "image/png", "svg", "image/svg+xml",
             "webp", "image/webp", "jpg", "image/jpeg", "ico", "image/x-icon", "woff2", "font/woff2", "woff", "font/woff",
+            "mp4", "video/mp4", // 9.1.19: the help videos
         };
         for (int i = 0; i < t.length; i += 2) ASSET_TYPES.put(t[i], t[i + 1]);
     }

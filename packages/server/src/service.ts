@@ -15,7 +15,7 @@ import { AusweisStore, KONTROLLWORT_KEY, isKontrollwort } from './ausweis.js';
 import { TlsPins } from './tlspins.js';
 import { LinkStore } from './mail/links.js';
 import { Weckposten } from './weckposten.js';
-import type { Pairings } from './pairing.js';
+import { PROBE_PAIRING_TTL_MS, type Pairings } from './pairing.js';
 import type { Throttle } from './throttle.js';
 import { FileStore, type FileLimits } from './vault/files.js';
 import { SkillStore } from './skills/store.js';
@@ -167,6 +167,8 @@ export class Service {
       ...(opts.webNow ? { webNow: opts.webNow } : {}),
       ...(opts.keyChecks ? { keyChecks: opts.keyChecks } : {}),
       ...(opts.webIdleTermMs ? { webIdleTermMs: opts.webIdleTermMs } : {}),
+      // 9.1.19: pairing codes hold 30 minutes on a probe server.
+      ...(opts.probe === true ? { pairingTtlMs: PROBE_PAIRING_TTL_MS } : {}),
     });
     // 7.2: the longer idle limit only while the terminal service sees a connected Claude Code terminal of the session.
     this.keys.longIdle = (sid) => this.extInst?.terminal.holdsLive(sid) ?? false;

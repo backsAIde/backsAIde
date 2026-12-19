@@ -8,6 +8,7 @@ import { buildExtensions } from './build-ext.mjs';
 import { editionOf, editionPlugin, internOf, stripJa } from './edition.mjs';
 
 const BRAND = 'packages/ui/assets/brand';
+const HELP = 'packages/ui/assets/hilfe';
 const VERSION = JSON.parse(await readFile('package.json', 'utf8')).version;
 // 8.4.0: the edition (BACKSAIDE_EDITION, see scripts/edition.mjs), baked into server and page.
 const EDITION = editionOf();
@@ -143,6 +144,10 @@ const assets = {
   ...uiFonts,
   // 6.9: the frame runtime and the page parts of our own extensions (scripts only, no HTML: frames are srcdoc).
   ...(await buildExtensions(EDITION)),
+  // 9.1.19 (owner): the short help videos (made with HyperFrames from sample data, scripts/videos/), with a still each.
+  ...Object.fromEntries(await Promise.all((await readdir(HELP).catch(() => []))
+    .filter((f) => /^[a-z0-9-]+\.(mp4|jpg)$/.test(f))
+    .map(async (f) => [`/hilfe/${f}`, { type: f.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg', data: await readFile(`${HELP}/${f}`) }]))),
 };
 // Plain files for the Android app (copied into the APK by Gradle). Old chunks go first.
 await rm('packages/ui/dist-web', { recursive: true, force: true });

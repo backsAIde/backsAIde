@@ -121,6 +121,8 @@ Aussehen (hell/dunkel, Akzentfarbe, Schrift, Abstände, Rundung) unter Menü, Ei
 
 **Ohne Verbindung im Browser (seit 9.1):** Bricht die Verbindung ab, kannst du trotzdem neue Notizen anlegen. Sie liegen nur im Arbeitsspeicher der Seite, nicht auf der Festplatte. Oben steht dann „Noch nicht gespeichert – Seite nicht schließen, bis die Verbindung zurück ist“, und der Browser fragt nach, bevor du die Seite schließt. Ist die Verbindung zurück, gehen die Notizen von selbst zum Server; gibt es den Namen dort schon, entsteht eine Kopie. Schließt du die Seite vorher, sind die neuen Notizen weg. Bestehende Notizen kannst du im Browser ohne Verbindung nicht ändern; dafür gibt es die Android-App.
 
+**Erste Schritte und Erklärvideos (seit 9.1.19):** Oben steht der Knopf „Erste Schritte“ mit der Zahl der offenen Schritte: Zwei-Faktor einrichten, die App auf dem Handy, der PC im Browser. „Dorthin“ öffnet die passende Stelle, „Video“ zeigt ein kurzes Erklärvideo ohne Ton. Der Knopf verschwindet, sobald die drei Schritte erledigt sind. Kurze Videos gibt es auch direkt auf den Seiten: „Neues Gerät verbinden“, beim Agenten auf dem Probe-Server und auf der Seite „Einladung anfordern“. Die Videos sind im Server enthalten und zeigen nur Beispieldaten; beim Abspielen geht nichts an fremde Dienste.
+
 ## 3. Handy (Android)
 
 `backsAIde-2.0.5.apk` installieren (aktualisiert die alte App, gleicher Signaturschlüssel). Serveradresse und Zugangsschlüssel eingeben.
@@ -176,9 +178,9 @@ Eine von Claude geschriebene Notiz erscheint sofort im Browser und nach spätest
 
 **Welche Adresse im QR-Code steht (seit 8.6):** Hat dein Server eine Internetadresse (eigene Domain mit Zertifikat), enthalten QR-Code und Koppel-Links immer diese Adresse, auch wenn du backsAIde am PC über die Heimnetz-Adresse geöffnet hast. So funktioniert das Handy danach auch unterwegs über mobile Daten. Dasselbe gilt für den Koppel-Text des Rechner-Agenten, den Koppel-Link für neue Benutzer, die Konnektor-Adresse für Claude, den Bewerbungslink und die Statusadresse. Welche Adresse gilt, zeigt **Verwaltung › Zustand** unter „Adresse zum Koppeln“. Steht dort „Keine bestätigte öffentliche Adresse“, nehmen die Links die Adresse, unter der du gerade angemeldet bist; Abhilfe: die Domain-Prüfung auf derselben Seite grün bekommen oder `BSA_PUBLIC_URL` setzen. Bei einem reinen Heimnetz-Server ändert sich nichts. Steht der Rechner-Agent im selben Heimnetz und erreicht er den Server über die Internetadresse nicht, trage im Koppel-Text die Heimnetz-Adresse ein oder schalte im Router „NAT-Loopback“ ein.
 
-Der Code steht im Link hinter dem „#“: Browser schicken diesen Teil nie an den Server, er landet also in keinem Protokoll, und die Seite löscht ihn sofort aus der Adresszeile. Der QR-Code gilt 10 Minuten und nur einmal. Bis er eingelöst ist, ist er ein Zugang: niemandem zeigen und nicht fotografieren lassen.
+Der Code steht im Link hinter dem „#“: Browser schicken diesen Teil nie an den Server, er landet also in keinem Protokoll, und die Seite löscht ihn sofort aus der Adresszeile. Der QR-Code gilt 10 Minuten (auf einem Probe-Server 30 Minuten) und nur einmal; die Uhrzeit steht dabei. Bis er eingelöst ist, ist er ein Zugang: niemandem zeigen und nicht fotografieren lassen.
 
-**Mit Koppelcode (ohne Kamera):** Auf einem schon angemeldeten Gerät unter **Menü, Schlüssel, Gerät verbinden** auf „Anderes Gerät (Code)“ tippen. Es erscheint ein Code wie `ABCD-EFGH` (10 Minuten gültig, nur einmal, höchstens 5 offen). Auf dem neuen Gerät bei der Anmeldung **„Mit Koppelcode anmelden“** wählen und den Code eingeben (Android-App zusätzlich die Serveradresse). Das neue Gerät bekommt dabei seinen **eigenen Schlüssel**, der auf dem Gerät bleibt. Der Server bremst Fehlversuche je Adresse und insgesamt.
+**Mit Koppelcode (ohne Kamera):** Auf einem schon angemeldeten Gerät unter **Menü, Schlüssel, Gerät verbinden** auf „Anderes Gerät (Code)“ tippen. Es erscheint ein Code wie `ABCD-EFGH` (10 Minuten gültig, auf einem Probe-Server 30 Minuten, nur einmal, höchstens 5 offen). Auf dem neuen Gerät bei der Anmeldung **„Mit Koppelcode anmelden“** wählen und den Code eingeben (Android-App zusätzlich die Serveradresse). Das neue Gerät bekommt dabei seinen **eigenen Schlüssel**, der auf dem Gerät bleibt. Der Server bremst Fehlversuche je Adresse und insgesamt.
 
 **Notausgang auf dem Pi**, wenn kein Gerät mehr angemeldet ist (Handy weg): auf dem Pi
 ```bash
@@ -607,9 +609,11 @@ Graph, Formeln und Diagramme, PDF-Betrachter, Vorlagen und Tagesnotizen, Ansicht
 Aufgaben, Kleine Helfer, Claude-Zugang, Skill-Bibliothek, Agenten-Cockpit, Team-Chat, Bewerbungen, E-Mail (seit 8.1). Alle stecken im
 Programm; sie werden nur eingeschaltet, nie nachgeladen.
 
-1. **Neuer Server:** Nach der Einrichtung fragt backsAIde einmal, wie du es nutzen willst: „Nur Notizen“, „Mit
-   KI-Agent“, „Team“ oder „Selbst zusammenstellen“. Bei jedem Modul steht, was es braucht und ob Daten nach außen
-   gehen.
+1. **Neuer Server (seit 9.1.19):** Nach der Einrichtung sind alle Module eingeschaltet, damit du gleich siehst, was
+   backsAIde kann. Ein eingeschaltetes Modul schickt noch nichts nach außen: Claude, Mail oder ein Agent arbeiten erst,
+   wenn du sie selbst verbindest. Befehle (PowerShell/Bash) und der echte Agent auf dem Rechner haben eigene Schalter
+   und bleiben aus, bis du sie erlaubst. Bestehende Server behalten ihre Auswahl. Bis 9.1.18 fragte backsAIde nach der
+   Einrichtung nach einem Startvorschlag („Nur Notizen“, „Mit KI-Agent“, „Team“, „Selbst zusammenstellen“).
 2. **Für den ganzen Server (Admin):** Menü → Verwaltung → Module. Ein Haken gibt ein Modul für alle frei; ohne Haken
    ist es für alle aus. Dort lässt sich auch ein Startvorschlag nachträglich übernehmen.
 3. **Für dich selbst:** Menü → Einstellungen → Module. Freigegebene Module schaltest du für dich aus und wieder ein;

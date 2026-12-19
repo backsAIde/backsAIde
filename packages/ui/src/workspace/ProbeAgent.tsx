@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n.js';
 import { searchLocal } from './search.js';
 import type { Workspace } from './state.js';
+import { applyLook, storedLook, type AgentLook } from '../app/look.js';
+import { VideoButton } from '../app/first-steps.js';
 
 /**
  * 9.1.13 (owner, 18.12.2026): the agent of a probe server for testers, as a simulation. It looks like a chat with
@@ -16,7 +18,7 @@ export const PROBE_AGENT_FOLDER = 'Agent-Probe';
 const TASKS = `${PROBE_AGENT_FOLDER}/Aufgaben.md`;
 const MAX_INPUT = 4000;
 
-export type AgentLook = 'agentic' | 'cockpit';
+export type { AgentLook } from '../app/look.js';
 
 interface Step {
   label: string;
@@ -67,7 +69,9 @@ const helpText = (): string => HELP.map((h) => t(h)).join('\n');
 
 /** `delayMs`: the short pause before an answer, like one being written (0 in the tests). */
 export function ProbeAgentView({ ws, onOpen, delayMs = 500 }: { ws: Workspace; onOpen(path: string): void; delayMs?: number }) {
-  const [look, setLook] = useState<AgentLook>('agentic');
+  // 9.1.19: the look is remembered, and "Agentic OS" gives the whole page red accents (look.ts).
+  const [look, setLook] = useState<AgentLook>(() => storedLook() ?? 'agentic');
+  useEffect(() => applyLook(look), [look]);
   const [msgs, setMsgs] = useState<AgentMsg[]>(() => [{ from: 'agent', text: helpText() }]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -132,6 +136,7 @@ export function ProbeAgentView({ ws, onOpen, delayMs = 500 }: { ws: Workspace; o
           </select>
         </label>
       </header>
+      <div class="pa-video"><VideoButton id="agent-einschalten" /></div>
       <div class="pa-msgs" role="log" aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} class={`pa-msg pa-${m.from}`}>
