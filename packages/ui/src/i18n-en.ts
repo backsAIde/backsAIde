@@ -2483,6 +2483,9 @@ export const EN: Record<string, string> = {
   "Ich bin noch da": "I am still here",
   "Ich habe die Regeln gelesen und bin einverstanden.": "I have read the rules and agree.",
   "Im Browser weitermachen": "Continue in the browser",
+  "Koppelcode für den Browser": "Pairing code for the browser",
+  "An einem anderen Gerät, zum Beispiel am PC": "On another device, for example your PC",
+  "Öffne im Browser {url}, tippe auf „Weitere Möglichkeiten“ und gib unter „Mit Koppelcode anmelden“ diesen Code ein:": "Open {url} in the browser, tap “More options” and enter this code under “Sign in with pairing code”:",
   "In": "In",
   "Jetzt im Browser anmelden": "Sign in in the browser now",
   "Keine rechtswidrigen Inhalte. Der Betreiber kann einen Zugang jederzeit beenden, bei einem Verstoß mit kurzer Begründung.": "No illegal content. The operator may end an access at any time, with a short reason in case of a breach.",
@@ -2603,8 +2606,24 @@ export const EN: Record<string, string> = {
   '„merke …“ legt eine Notiz an.': '"note …" makes a note.',
   '„aufgabe …“ trägt eine Aufgabe in „Agent-Probe/Aufgaben“ ein.': '"task …" adds a task to "Agent-Probe/Aufgaben".',
   '„suche …“ durchsucht deine Notizen.': '"search …" searches your notes.',
+  // 9.1.14: pairing in the app
+  'Der Server hat die Anmeldung dieses Geräts abgelehnt. Melde dich einmal im Browser an und sieh nach, ob dort etwas zu erledigen ist; frag sonst den Betreiber des Servers.': "The server refused to sign in this device. Sign in once in the browser and see whether something waits there; otherwise ask the server's operator.",
+  'Gekoppelt. Dieses Gerät ist neu: Gib noch den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).': 'Paired. This device is new: enter the code from your authenticator app as well (or a backup code).',
+  'Noch ein Schritt': 'One more step',
+  'Diese Adresse kam mit der App vom Server, von dem du sie geladen hast. Verbinde nur, wenn das dein Server ist.': 'This address came with the app from the server you downloaded it from. Only connect if this is your server.',
+  'Die Kopplung ist nicht mehr offen (die App wurde zwischendurch geschlossen). Lass dir bitte einen neuen Koppelcode geben.': 'The pairing is no longer open (the app was closed in between). Please get a new pairing code.',
   'Alles andere speichere ich als Notiz und sage dir, was Claude auf deinem eigenen Server damit täte.': 'Everything else I save as a note and tell you what Claude would do with it on your own server.',
   'Zur Erinnerung: E-Mail, Claude, Agenten-Cockpit, Erweiterungen, Bewerbungen, Umzug, Teilen, Sicherungen, Updates und Verwaltung kannst du hier nur ansehen. Der Agent ist eine Simulation ohne KI. Nach 12 Minuten ohne Bedienung wird dein Tresor zurückgesetzt.': 'As a reminder: e-mail, Claude, the agent cockpit, extensions, applications, moving, sharing, backups, updates and administration can only be looked at here. The agent is a simulation without AI. After 12 minutes without use your vault is reset.',
+  // 9.1.16 asking for an invitation (9.1.17: moved here from EN_SECURITY, these go through t)
+  "Einladung anfordern": "Ask for an invitation",
+  "Das ist ein Probe-Server. Nimmt der Betreiber deine Anfrage an, bekommst du über deinen privaten Link eine Einladung: einen Testzugang mit Agent, der nach einigen Tagen endet. Einrichten kann ihn nur, wer mindestens 18 Jahre alt ist.": "This is a trial server. If the operator accepts your request, your private link gives you an invitation: a trial access with the agent that ends after a few days. Only people aged 18 or older can set it up.",
+  "Willkommen! Hole jetzt deine Einladung ab. Das geht nur ein einziges Mal; danach richtest du deinen Testzugang ein.": "Welcome! Pick up your invitation now. This works only once; then you set up your trial access.",
+  "Einladung abholen": "Pick up invitation",
+  "Die Einladung wurde abgeholt. Brauchst du eine neue, wende dich an den Betreiber.": "The invitation was picked up. If you need a new one, contact the operator.",
+  "{n} ist angenommen. Die Person holt ihre Einladung (Testzugang mit Agent) über ihren privaten Link ab.": "{n} is accepted. The person picks up their invitation (trial access with the agent) through their private link.",
+  "Noch kein Zugang? Einladung anfordern": "No access yet? Ask for an invitation",
+  "Öffnet die Anfrage-Seite dieses Servers im Browser. Nimmt der Betreiber an, richtest du dort deinen Zugang ein und kommst mit einem Tipp in die App zurück.": "Opens this server's request page in the browser. Once the operator accepts, you set up your access there and come back to the app with one tap.",
+  "In der App öffnen": "Open in the app",
 };
 
 /** 7.4.5: English of the legal wording (see `tl` in i18n.ts); language files never replace it. */
@@ -2736,4 +2755,6 @@ export const EN_SECURITY: Record<string, string> = {
   // 9.1.0 probe server
   "Der Link wird nur jetzt angezeigt. Schick ihn nur der eingeladenen Person, er gilt bis {d}.": "The link is shown only now. Send it only to the invited person; it is valid until {d}.",
   "Gültig bis {time} Uhr, einmalig. Gib ihn niemandem weiter.": "Valid until {time}, once. Do not give it to anyone.",
+  // 9.1.16 asking for an invitation (security wording, passed through ts)
+  "Wer diesen Link hat, kann die Einladung abholen. Hole sie selbst ab und gib den Link niemandem weiter.": "Whoever has this link can pick up the invitation. Pick it up yourself and do not give the link to anyone.",
 };

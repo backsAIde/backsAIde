@@ -439,6 +439,11 @@ public class MainActivity extends Activity implements Bridge.Host {
 
     // ------------------------------------------------------------------ Bridge.Host
 
+    /** 9.1.15: the address the server wrote into this app's file when it was downloaded ("" when none). */
+    @Override public String apkServer() {
+        return ApkAddress.read(getApplicationInfo().sourceDir);
+    }
+
     /** The QR link, once and only for 10 minutes (the pairing code expires anyway). */
     @Override public String pendingPair() {
         String v = System.currentTimeMillis() - pendingAt < 600_000 ? pendingPair : "";

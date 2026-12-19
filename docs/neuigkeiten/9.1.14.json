@@ -1,0 +1,15 @@
+{
+  "version": "9.1.14",
+  "date": "2026-12-18",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Handy-App: Wer sich neu mit einem Server im Internet koppelt, richtet jetzt gleich in der App die Zwei-Faktor-Anmeldung ein. Vorher brach das Koppeln mit „zu viele Geräte“ ab.",
+    "Handy-App: Braucht ein neues Gerät nach dem Koppeln noch einen Authenticator-Code, fragt die App danach, statt den Koppelcode zu verbrauchen."
+  ],
+  "en": [
+    "Phone app: when you pair with a server on the internet for the first time, you now set up two-factor sign-in right in the app. Before, pairing stopped with “too many devices”.",
+    "Phone app: when a new device still needs an authenticator code after pairing, the app asks for it instead of using up the pairing code."
+  ]
+}

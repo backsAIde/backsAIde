@@ -132,8 +132,9 @@ test('work area: the agent in front folds both sidebars away and brings them bac
   assert.match(src, /= probeAgent \? \{ kind: 'probe-agent'/);
   assert.match(src, /tab\.kind === 'probe-agent'\) return probeAgent \? <ProbeAgentView/);
   const app = (await readFile(new URL('../src/app/App.tsx', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-  assert.match(app, /probeAgent=\{tester !== undefined\}/);
-  assert.match(app, /<AgentButton sim=\{tester !== undefined\}/);
+  // 9.1.16 (owner): on a probe server every account gets the simulated agent, in the app too (no real Claude runs there).
+  assert.match(app, /probeAgent=\{me\?\.probe !== undefined\}/);
+  assert.match(app, /<AgentButton sim=\{me\?\.probe !== undefined\}/);
   // The simulation itself calls no server route of its own: only the note source of the page.
   const agent = await readFile(new URL('../src/workspace/ProbeAgent.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(agent, /api\(|fetch\(|\/v3\/|terminal|claude\.ai|anthropic/i);

@@ -634,7 +634,7 @@ export function App() {
   // 9.0.0 (design audit P1.9): one top bar on every page: "Menü" always at the top left, the logo next to it, banners
   // below the top bar. The tab bar of the work area holds no menu any more.
   const brand = <BrandGroup><BrandMark onHome={() => { setMenuOpen(false); setPage('notes'); setHomeAsk((n) => n + 1); }} /></BrandGroup>;
-  const agentButton = agentOn ? <AgentButton sim={tester !== undefined} onOpen={() => { setPage('notes'); setAgentAsk((n) => n + 1); }} /> : null;
+  const agentButton = agentOn ? <AgentButton sim={me?.probe !== undefined} onOpen={() => { setPage('notes'); setAgentAsk((n) => n + 1); }} /> : null;
   const later = (k: HintId): void => hide(k, fp[k]);
   const laterButton = (k: HintId) => <button class="link" onClick={() => later(k)}>{t('Später')}</button>;
 
@@ -736,7 +736,7 @@ export function App() {
       <div class={`body ${page === 'notes' ? 'work' : 'wide'}`}>
         {page === 'notes' && ws && (
           <WorkspaceView key={ws.source.vault.id} ws={ws} settings={settings} onSettings={saveSettings} readOnly={false} say={say} appCommands={appCommands} findCommands={findCommands}
-            agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} graphAsk={graphAsk} onAgentAvailable={setAgentOn} probeAgent={tester !== undefined}
+            agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} graphAsk={graphAsk} onAgentAvailable={setAgentOn} probeAgent={me?.probe !== undefined}
             vaults={vaults}
             intent={intent && (intent.kind === 'capture' || intent.kind === 'ocr' || linkVault === ws.source.vault.id) ? intent : null}
             onIntentDone={() => { setIntent(null); setLinkVault(null); }}

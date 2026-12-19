@@ -60,7 +60,13 @@ test('invitation page: check, rules and 18+, redeem shows the app pairing code o
     assert.deepEqual(redeem?.body, { token: 'abcDEF_123-x', name: 'Eva', adult: true, rules: true });
     assert.equal(root.querySelector('[data-pairing-code]')?.textContent, 'APP-CODE-123');
     assert.ok(root.querySelector('[data-probe-app] .qr svg'), 'QR code for the app');
-    assert.equal((root.querySelector('a.btn.primary') as HTMLAnchorElement).getAttribute('href'), '/koppeln#BROWSER-CODE');
+    assert.ok(root.querySelector('a.btn.primary[href="/koppeln#BROWSER-CODE"]'), 'sign in in this browser');
+    // 9.1.16: on the phone one tap hands address and code to the app (only fills them in there).
+    const openApp = (root.querySelector('[data-open-app]') as HTMLAnchorElement).getAttribute('href') ?? '';
+    assert.match(openApp, /^backsaide:\/\/pair\?server=[^&]+&code=APPCODE123$/);
+    // 9.1.15: the browser code is shown too, for a PC when the link was redeemed on a phone.
+    assert.equal(root.querySelector('[data-browser-code]')?.textContent, 'BROWSER-CODE');
+    assert.ok((root.querySelector('[data-probe-browser]')?.textContent ?? '').includes('Weitere Möglichkeiten'));
     assert.equal(location.hash, '', 'the used token leaves the address bar');
   } finally {
     globalThis.fetch = old;

@@ -53,7 +53,7 @@ export const nativeBridge = (): Native | undefined => (inApp() ? native : undefi
 
 /**
  * Native login: the HTTP status (200 ok, 402 device locked by a server before 7.0, 401 wrong key, 599 server not reachable, 460 the server
- * wants a code from the authenticator app, 461 that code was wrong).
+ * wants a code from the authenticator app, 461 that code was wrong, 463 the server refused the new key for another reason).
  */
 export async function nativeLogin(server: string, token: string, code = '', discard = false): Promise<number> {
   return inApp() ? native.login(server, token, code, discard) : 0;
@@ -62,6 +62,11 @@ export async function nativeLogin(server: string, token: string, code = '', disc
 /** Native pairing: trades a pairing code for a key and signs in. Returns the HTTP status like nativeLogin. */
 export async function nativePair(server: string, code: string, discard = false): Promise<number> {
   return inApp() ? native.pair(server, code, discard) : 0;
+}
+
+/** 9.1.14: the code of the authenticator app for a pairing that answered 460 (the new key waits in the app). */
+export async function nativePairCode(code: string, discard = false): Promise<number> {
+  return inApp() ? native.pairCode(code, discard) : 0;
 }
 
 /** Called when the server signed the browser out because nobody worked for a while. */

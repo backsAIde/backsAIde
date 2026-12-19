@@ -1,0 +1,15 @@
+{
+  "version": "9.1.16",
+  "date": "2026-12-19",
+  "kind": [
+    "features"
+  ],
+  "de": [
+    "Einladung anfordern: In der Handy-App steht unter „Koppeln“ jetzt „Noch kein Zugang? Einladung anfordern“. Auf einem Probe-Server wird aus einer angenommenen Anfrage eine Einladung, also ein Testzugang mit Agent. Ein Tipp auf „In der App öffnen“ trägt danach Adresse und Code in die App ein.",
+    "Probe-Server: Der Agent erscheint jetzt für jedes Konto, auch in der Handy-App, und startet in der Optik von Agentic OS."
+  ],
+  "en": [
+    "Ask for an invitation: below “Koppeln” the phone app now shows “No access yet? Ask for an invitation”. On a trial server an accepted request becomes an invitation, a trial access with the agent. Afterwards one tap on “Open in the app” puts address and code into the app.",
+    "Trial server: the agent now shows for every account, in the phone app too, and starts in the Agentic OS look."
+  ]
+}

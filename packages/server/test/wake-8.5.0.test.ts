@@ -91,7 +91,12 @@ async function againstServer(upgrade: string, locked: boolean | null): Promise<{
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, locked }));
     } else res.writeHead(404).end();
   });
-  srv.on('upgrade', (_req, socket) => socket.end(upgrade));
+  // 9.1.17: the agent hangs up after the start of a huge answer (that is what the test proves); on Windows the
+  // fake server may then see ECONNRESET, which must not crash the test.
+  srv.on('upgrade', (_req, socket) => {
+    socket.on('error', () => undefined);
+    socket.end(upgrade);
+  });
   await new Promise<void>((r) => srv.listen(port, '127.0.0.1', r));
   void agent.start();
   await new Promise((r) => setTimeout(r, 900));

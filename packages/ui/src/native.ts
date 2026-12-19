@@ -173,6 +173,10 @@ export const native = {
   async pair(server: string, code: string, discard = false): Promise<number> {
     return num((await nativeCall('pair', { server, code, ...(discard ? { discard: true } : {}) })).status, 599);
   },
+  /** 9.1.14: finishes a pairing that answered 460 with the authenticator code; the key waited in the app. */
+  async pairCode(code: string, discard = false): Promise<number> {
+    return num((await nativeCall('pairCode', { code, ...(discard ? { discard: true } : {}) })).status, 599);
+  },
   async logout(): Promise<void> {
     await nativeCall('logout');
   },
@@ -212,6 +216,10 @@ export const native = {
   /** Server and pairing code of a backsaide://pair link, as JSON, once ('' when none). */
   async pendingPair(): Promise<string> {
     return text((await nativeCall('pendingPair')).value);
+  },
+  /** 9.1.15: the address of the server the app was downloaded from ('' when none or an older app). */
+  async apkServer(): Promise<string> {
+    return text((await nativeCall('apkServer')).value);
   },
   /**
    * Deletes the offline data of a vault (keep: null) or of its notes not in keep (6.3). Since 6.4 the native side keeps

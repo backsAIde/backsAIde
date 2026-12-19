@@ -49,6 +49,7 @@ public class FingerOpsTest {
         String answer = "sign";
         int prompts;
         @Override public String pendingPair() { return ""; }
+        @Override public String apkServer() { return ""; }
         @Override public String[] linkFor(String s) { return null; }
         @Override public void forgetLink() { }
         @Override public boolean lockOn() { return true; }

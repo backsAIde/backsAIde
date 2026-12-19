@@ -1,7 +1,7 @@
 import { sourceUrlFor } from '@backsaide/core';
 import { APP_VERSION } from '../version.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ApiError, OTHER_SERVER, api, nativeBridge, nativeLogin, nativePair } from '../api.js';
+import { ApiError, OTHER_SERVER, api, nativeBridge, nativeLogin, nativePair, nativePairCode } from '../api.js';
 import { Confirm, DialogGrip, SaveFileButton, copyText } from '../common.js';
 import { fmtDate, t, tl, ts } from '../i18n.js';
 import { useMovable } from '../movable.js';
@@ -27,12 +27,23 @@ export const OTHER_SERVER_TEXT = 'Das ist nicht dein backsAIde-Server: Er kann d
 /** 9.1.12: the page was opened over another address than the server's own (its IP instead of its name): 403 cross_origin. */
 export const WRONG_ADDRESS = 'Diese Seite ist über eine andere Adresse geöffnet als die deines Servers (zum Beispiel über die IP-Adresse). Anmelden und Koppeln gehen nur über die Adresse des Servers. Öffne sie und versuche es dort noch einmal.';
 
+/** 9.1.14: the server took the key but refused the first request for a reason the app does not know (never "too many devices"). */
+export const REFUSED_AFTER_PAIR = 'Der Server hat die Anmeldung dieses Geräts abgelehnt. Melde dich einmal im Browser an und sieh nach, ob dort etwas zu erledigen ist; frag sonst den Betreiber des Servers.';
+
+/** 9.1.15: the server field was filled in from the app file (unsigned there): the person confirms it. */
+export const APK_SERVER_NOTE = 'Diese Adresse kam mit der App vom Server, von dem du sie geladen hast. Verbinde nur, wenn das dein Server ist.';
+
+/** 9.1.14: the pairing that waited for the authenticator code is gone (app closed in between). */
+export const PAIR_WAIT_GONE = 'Die Kopplung ist nicht mehr offen (die App wurde zwischendurch geschlossen). Lass dir bitte einen neuen Koppelcode geben.';
+
 /** `code`: the server's error code; the app only hands on the status (empty code). */
 export function pairError(status: number, code = ''): string {
   if (status === OTHER_SERVER) return t(OTHER_SERVER_TEXT);
   if (status === 409) return t(NOT_SET_UP);
   if (code === 'cross_origin') return t(WRONG_ADDRESS);
+  // 403 here comes only from POST /v2/pair (device_limit); the app reports every other refusal after pairing as 463 (9.1.14).
   if (status === 403) return t(DEVICE_LIMIT);
+  if (status === 463) return t(REFUSED_AFTER_PAIR);
   if (status === 429) return t('Zu viele Versuche. Bitte eine Minute warten.');
   if (status === 503) return t('Der Server ist gerade ausgelastet oder nach einem Neustart noch gesperrt. Bitte in ein paar Sekunden noch einmal versuchen; hilft das nicht, melde dich einmal mit einem Zugangsschlüssel an.');
   if (status === 495) return ts(CERT_UNKNOWN);
@@ -297,7 +308,7 @@ export function FirstSetup({ onDone }: { onDone(restored: boolean): void }) {
 }
 
 /** 7.2: the first page in the browser: the logo, what to have at hand, then "Weiter" (Enter works at once). */
-export function Welcome({ onNext, apply = false }: { onNext(): void; apply?: boolean }) {
+export function Welcome({ onNext, apply = false, probe = false }: { onNext(): void; apply?: boolean; probe?: boolean }) {
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => next.current?.focus(), []);
   return (
@@ -309,7 +320,7 @@ export function Welcome({ onNext, apply = false }: { onNext(): void; apply?: boo
         <p class="welcome-text">{t('Halte deinen Zugangsschlüssel und deine Authenticator-App bereit.')}</p>
         <button ref={next} class="primary welcome-next" type="button" onClick={onNext}>{t('Weiter')}</button>
         {/* 7.5: only when an admin switched on applications to join. */}
-        {apply && <p class="tiny welcome-apply"><a href="/bewerben">{t('Noch kein Konto? Hier bewerben')}</a></p>}
+        {apply && <p class="tiny welcome-apply"><a href="/bewerben">{probe ? t('Noch kein Zugang? Einladung anfordern') : t('Noch kein Konto? Hier bewerben')}</a></p>}
       </section>
     </div>
   );
@@ -327,6 +338,8 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   const [info, setInfo] = useState('');
   const [errField, setErrField] = useState<'token' | 'totp' | null>(null);
   const [needCode, setNeedCode] = useState(false); // the server asks for a code from the authenticator app
+  /** 9.1.14 (app): a pairing went through and its new key waits in the app for a code of the authenticator app. */
+  const [pairWait, setPairWait] = useState(false);
   // 8.3.1: whenever the code is asked for (first time or after a wrong one), the cursor goes into its field.
   const totpField = useRef<HTMLInputElement>(null);
   const [askCode, setAskCode] = useState(0);
@@ -351,6 +364,8 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   const [welcome, setWelcome] = useState(true);
   /** 7.5: the server takes applications to join (switched on by an admin). */
   const [applyOpen, setApplyOpen] = useState(false);
+  /** 9.1.16: on a probe server an accepted application becomes an invitation. */
+  const [applyProbe, setApplyProbe] = useState(false);
   /** The logo was clicked: back to the welcome page, also from a notice or hint. */
   const [home, setHome] = useState(false);
   /** The app has changes the server does not have yet, and the sign-in would delete them (6.4, review 6.3b L2). */
@@ -362,9 +377,22 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
         setLostReadyAt(r.emergencyReadyAt ?? null);
         setSetup(r.setup === true);
       }).catch(() => undefined);
-      void api<{ available: boolean }>('GET', '/v3/apply').then((r) => setApplyOpen(r.available === true)).catch(() => undefined);
+      void api<{ available: boolean; probe?: boolean }>('GET', '/v3/apply').then((r) => { setApplyOpen(r.available === true); setApplyProbe(r.probe === true); }).catch(() => undefined);
     }
   }, [isNative]);
+  // 9.1.15: the app knows the server it was downloaded from; it only fills in an empty field (a QR link wins).
+  useEffect(() => {
+    if (!isNative) return;
+    void nativeBridge()?.apkServer().then((v) => {
+      if (!v) return;
+      setServer((s) => s || v);
+      setFromApk(v);
+    }).catch(() => undefined);
+  }, [isNative]);
+  const [fromApk, setFromApk] = useState('');
+  /** 9.1.16: the application page of the server in the field (https only; the same shape the app takes from its file). */
+  const srvTrim = server.trim().replace(/\/+$/, '');
+  const applyUrl = /^https:\/\/[A-Za-z0-9.\-[\]:]{1,250}$/.test(srvTrim) ? `${srvTrim}/bewerben` : '';
   // The app was opened from the QR code of a PC: fill in server and code, the owner confirms with one tap.
   // Never automatic, so a foreign web page cannot connect the app to a foreign server.
   const [linked, setLinked] = useState(false);
@@ -406,12 +434,32 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
     const c = code.trim();
     if (isNative) {
       if (!server.trim()) return setCodeErr(t('Bitte zuerst oben die Serveradresse eintragen.'));
-      const status = await nativePair(server, c, discard);
+      const status = pairWait ? await nativePairCode(totp.trim(), discard) : await nativePair(server, c, discard);
       if (status === UNSENT) return setUnsent('pair');
       if (status === 200 || status === 402) {
         setCode('');
+        setTotp('');
+        setPairWait(false);
         await onDone();
-      } else setCodeErr(pairError(status));
+      } else if (status === 460) {
+        // 9.1.14: the code is spent and the new key waits in the app for a code of the authenticator app.
+        setPairWait(true);
+        setMore(false);
+        setCodeErr('');
+        setInfo(t('Gekoppelt. Dieses Gerät ist neu: Gib noch den Code aus deiner Authenticator-App ein (oder einen Notfall-Code).'));
+        focusCode();
+      } else if (pairWait && status === 461) {
+        setCodeErr(`${t('Der Code stimmt nicht.')} ${t(CODE_NEXT)}`);
+        focusCode();
+      } else if (pairWait && status === 401) {
+        // The waiting key is gone (the app was closed in between): only a new pairing code helps.
+        setPairWait(false);
+        setInfo('');
+        setCodeErr(t(PAIR_WAIT_GONE));
+      } else {
+        if (pairWait && status !== 429 && status !== 599 && status !== 503) setPairWait(false);
+        setCodeErr(pairError(status));
+      }
       return;
     }
     try {
@@ -468,6 +516,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
         focusCode();
       }
       else if (status === 409) setErr(t(NOT_SET_UP));
+      else if (status === 463) setErr(t(REFUSED_AFTER_PAIR));
       else if (status === OTHER_SERVER || status === 495 || status === 496 || status === 599 || status === 429 || status === 403) setErr(status === OTHER_SERVER ? t(OTHER_SERVER_TEXT) : status === 495 ? ts(CERT_UNKNOWN) : status === 496 ? ts(PIN_WRONG) : status === 599 ? t('Server nicht erreichbar. Adresse prüfen (zum Beispiel https://dein-name.ipv64.de, bei älteren Einrichtungen mit :8443) und das WLAN.') : status === 429 ? t('Zu viele Versuche. Bitte eine Minute warten.') : t('Das ist ein Reserveschlüssel. Er funktioniert nur im Browser, nicht in der App.'));
       else {
         setErr(`${t('Zugangsschlüssel nicht gültig.')} ${t(KEY_NEXT_APP)}`);
@@ -539,7 +588,7 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
   if (setup) return <FirstSetup onDone={(restored) => { setSetup(false); setHint(restored ? ts('Die Sicherung ist übernommen. Melde dich jetzt mit deinem bisherigen Zugangsschlüssel an. Prüfe danach unter Menü, Schlüssel die Geräte: Die Sicherung bringt alle Schlüssel von damals zurück, auch solche, die du später gesperrt hast.') : t('Melde dich jetzt mit deinem neuen Zugangsschlüssel an. So prüfst du gleich, dass du ihn hast.')); }} />;
   // 7.2: a calm welcome page first (browser only; the app keeps its key). A notice (signed out) or a hint goes
   // straight to the form, the person is already in the middle of signing in. This is presentation, not protection.
-  if (welcome && !isNative && (home || (!notice && !hint))) return <Welcome apply={applyOpen} onNext={() => { setWelcome(false); setHome(false); }} />;
+  if (welcome && !isNative && (home || (!notice && !hint))) return <Welcome apply={applyOpen} probe={applyProbe} onNext={() => { setWelcome(false); setHome(false); }} />;
   const keyFields = (
     <>
       <label for="tok">{t('Zugangsschlüssel')}</label>
@@ -570,10 +619,23 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
           <p class="muted login-lead">{t('Deine Notizen, überall auf demselben Stand.')}</p>
           {notice && <p class="err" role="alert">{notice}</p>}
           {hint && <p class="ok" role="status">{hint}</p>}
+          {pairWait ? (
+            <form class="login-pair" onSubmit={(e) => void submitCode(e)} data-pair-wait>
+              <h2>{t('Noch ein Schritt')}</h2>
+              {info && <p class="info" role="status">{info}</p>}
+              <label for="pair-totp">{t('Code aus der Authenticator-App')}</label>
+              <input ref={totpField} id="pair-totp" type="text" inputMode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck={false} maxlength={20} value={totp} onInput={(e) => setTotp(e.currentTarget.value)} required
+                aria-invalid={codeErr ? true : undefined} />
+              {codeErr && <p class="err" role="alert">{codeErr}</p>}
+              <button class="primary wide" type="submit" disabled={pairBusy}>{pairBusy ? t('Melde an …') : t('Bestätigen')}</button>
+              <button type="button" class="link" onClick={() => { setPairWait(false); setInfo(''); setCodeErr(''); setTotp(''); }}>{t('Abbrechen')}</button>
+            </form>
+          ) : (
           <form class="login-pair" onSubmit={(e) => void submitCode(e)}>
             <h2>{t('Mit dem PC verbinden')}</h2>
             <p class="muted">{t('Am PC: Menü › Schlüssel › „Neues Gerät verbinden“. Scanne den QR-Code mit der Kamera des Handys, dann öffnet sich diese App. Oder gib hier Adresse und Koppelcode ein.')}</p>
             <label for="srv">{t('Serveradresse')}</label>
+            {fromApk && server === fromApk && <p class={server.startsWith('https://') ? 'info' : 'err'} data-apk-server>{t(APK_SERVER_NOTE)}</p>}
             <input id="srv" type="text" inputMode="url" autocapitalize="none" spellcheck={false} autocomplete="url" placeholder={t('https://dein-name.example.org')} value={server} onInput={(e) => setServer(e.currentTarget.value)} required />
             <label for="pcode-main">{t('Koppelcode (z. B. ABCD-EFGH)')}</label>
             <input id="pcode-main" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} value={code} onInput={(e) => setCode(e.currentTarget.value)} required aria-invalid={codeErr ? true : undefined} />
@@ -581,6 +643,16 @@ export function Login({ onDone, notice }: { onDone: () => Promise<void>; notice?
             {pairNote}
             <button class="primary wide" type="submit" disabled={pairBusy}>{pairBusy ? t('Melde an …') : t('Koppeln')}</button>
           </form>
+          )}
+          {/* 9.1.16 (owner): no access yet: ask the server in the address for an invitation. Its own page opens in the
+              phone's browser (the form, the consent and the private status link stay the server's); once accepted, the
+              invitation page brings address and code back into this app with one tap. */}
+          {!pairWait && applyUrl && (
+            <p class="login-apply" data-app-apply>
+              <a class="btn wide" href={applyUrl} target="_blank" rel="noopener">{t('Noch kein Zugang? Einladung anfordern')}</a>
+              <span class="tiny muted">{t('Öffnet die Anfrage-Seite dieses Servers im Browser. Nimmt der Betreiber an, richtest du dort deinen Zugang ein und kommst mit einem Tipp in die App zurück.')}</span>
+            </p>
+          )}
           <details class="login-key" open={err !== '' || needCode}>
             <summary>{t('Mit Zugangsschlüssel anmelden')}</summary>
             <form onSubmit={(e) => void submit(e)}>

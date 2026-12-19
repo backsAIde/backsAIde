@@ -316,9 +316,13 @@ final class Net {
         return b.toByteArray();
     }
 
+    static final int MFA_SETUP = 462;
+    static final int REFUSED = 463;
+
     /**
      * Checks server address and key with a first request: 200 ok, 402 device locked (servers before 7.0 only), 401 wrong key, 460 the server asks
-     * for a second-factor code, 495 certificate not trusted, 496 another key than the pinned one, 599 not reachable.
+     * for a second-factor code, 462 the person must set up the second factor first (the key is good), 463 the server refused
+     * for another reason, 495 certificate not trusted, 496 another key than the pinned one, 599 not reachable.
      */
     static int probe(Cfg c, SecretSink sink) {
         try {
@@ -326,6 +330,9 @@ final class Net {
             // Only "unproven" (a device of 6.3 without a proof, bound to another key) may cost the phone its device id;
             // any other bad_device (key bound elsewhere, too many devices) keeps it (review 6.4b, R64B-5).
             if (r.code == 400 && r.body.contains("bad_device") && r.body.contains("unproven")) return 497;
+            // 9.1.14: a 403 is not "too many devices". A new person on a server reachable from outside sets up the second
+            // factor before anything else; the app signs in and shows that setup (it was refused as a device limit before).
+            if (r.code == 403) return r.body.contains("mfa_setup_required") ? MFA_SETUP : r.body.contains("reserve_key") ? 403 : REFUSED;
             return r.code == 401 && r.body.contains("totp_required") ? 460 : r.code;
         } catch (Exception e) {
             return failure(c, e);

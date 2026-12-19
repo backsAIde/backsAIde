@@ -159,7 +159,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
   topLeft?: ComponentChildren;
   topRight?: ComponentChildren;
   onNarrow?(narrow: boolean): void;
-  /** 9.1.13: a tester of a probe server: the agent button opens the simulated agent (ProbeAgent.tsx), never Claude. */
+  /** 9.1.13: a tester of a probe server (9.1.16: every account there, also in the app): the agent button opens the
+   *  simulated agent (ProbeAgent.tsx, Agentic OS look first), never Claude. */
   probeAgent?: boolean;
 }) {
   useWorkspace(ws);

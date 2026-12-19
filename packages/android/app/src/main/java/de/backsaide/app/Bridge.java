@@ -32,6 +32,8 @@ final class Bridge implements WebViewCompat.WebMessageListener {
     interface Host {
         /** Pairing link of the last QR code (JSON), once. */
         String pendingPair();
+        /** 9.1.15: the address of the server the app was downloaded from, or "". */
+        String apkServer();
         /** Server and pin of a fresh QR link for pairing, or null. */
         String[] linkFor(String cleanedServer);
         void forgetLink();
@@ -97,7 +99,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             return;
         }
         // 7.1: "speak" waits for the speech engine at its first use; it must not hold up the store's queue.
-        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("shareUpload") || op.equals("speak") || op.equals("voices") || op.startsWith("finger");
+        boolean net = op.equals("request") || op.equals("login") || op.equals("pair") || op.equals("pairCode") || op.equals("shareUpload") || op.equals("speak") || op.equals("voices") || op.startsWith("finger");
         (net ? pool : serial).execute(() -> {
             JSONObject r;
             try {
@@ -185,10 +187,14 @@ final class Bridge implements WebViewCompat.WebMessageListener {
                 return r;
             }
             case "login":
+                synchronized (this) { pending = null; } // a sign-in with a key ends a pairing that waited for a code
                 return r.put("status", login(str(m, "server"), str(m, "token"), str(m, "code"), null, null, m.optBoolean("discard", false)));
             case "pair":
                 return r.put("status", pair(str(m, "server"), str(m, "code"), m.optBoolean("discard", false)));
+            case "pairCode":
+                return r.put("status", pairCode(str(m, "code"), m.optBoolean("discard", false)));
             case "logout":
+                synchronized (this) { pending = null; }
                 store.logout();
                 host.signedOut();
                 return r;
@@ -208,6 +214,8 @@ final class Bridge implements WebViewCompat.WebMessageListener {
                 return r;
             case "pendingPair":
                 return r.put("value", host.pendingPair());
+            case "apkServer":
+                return r.put("value", host.apkServer());
             case "pendingShare":
                 // 6.6: what was shared or captured, without the pictures' bytes (those go to the server from here).
                 return r.put("value", new ShareInbox(b).meta());
@@ -362,7 +370,8 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             c = new Net.Cfg(s, t, id[0], pin, "", id[1], ausweis);
             status = Net.probe(c, x -> got[0] = x);
         }
-        if (status != 200 && status != 402) return status;
+        // 9.1.14: MFA_SETUP means the key is good and the person sets up the second factor next: sign in, the page shows it.
+        if (status != 200 && status != 402 && status != Net.MFA_SETUP) return status;
         if (renewed) store.keepInstallation(id);
         Net.Cfg ok = c.withSecret(got[0]);
         String person = Net.userOf(ok);
@@ -376,7 +385,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         store.setConfig(ok, person);
         store.sync.revoked = false;
         host.signedIn();
-        return status;
+        return status == Net.MFA_SETUP ? 200 : status;
     }
 
     /** Trades a pairing code for an own key (POST /v2/pair), then signs in with it. */
@@ -425,6 +434,25 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         }
         if (key.isEmpty()) return Net.OFFLINE;
         host.forgetLink();
-        return login(s, key, "", pin, ausweis, discard);
+        int st = login(s, key, "", pin, ausweis, discard);
+        // 9.1.14: the code is spent and the key is good, but this new device needs a code of the authenticator app (a code
+        // made by an admin). The key waits here, in memory only, for that code (pairCode); before, it was lost.
+        synchronized (this) { pending = st == 460 ? new String[] {s, key, pin, ausweis} : null; }
+        return st;
+    }
+
+    /** The key of a pairing that waits for an authenticator code (server, key, pin, identity); never leaves the app. */
+    private String[] pending;
+
+    /** Finishes a pairing that answered 460 with the code of the authenticator app (or a backup code). */
+    private int pairCode(String code, boolean discard) {
+        String[] p;
+        synchronized (this) { p = pending; }
+        if (p == null) return 401;
+        int st = login(p[0], p[1], code, p[2], p[3], discard);
+        // The pairing code is spent: keep the key for another try after a wrong code, a wait, a gap in the network or a busy server.
+        boolean retry = st == 460 || st == 461 || st == 429 || st == UNSENT || st == Net.OFFLINE || st == 503;
+        synchronized (this) { if (!retry) pending = null; }
+        return st;
     }
 }

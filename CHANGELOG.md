@@ -8,6 +8,65 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.17] – 19.12.2026
+
+Fehlerbehebung zu 9.1.16. Details: `docs/versionen/9.1.17.md`.
+
+### Behoben
+- **Englische Oberfläche: Texte zur Einladung waren deutsch.** Neun neue Texte aus 9.1.16 („Einladung anfordern“,
+  „Noch kein Zugang? Einladung anfordern“, „In der App öffnen“ und die Hinweise auf der Anfrage- und Status-Seite)
+  hatten ihre englische Fassung in der falschen Liste. Gefunden hat es der vollständige Testlauf vor dem Einspielen;
+  9.1.16 wurde deshalb nicht eingespielt.
+
+## [9.1.16] – 19.12.2026
+
+Probe-Server (probe.backsaide.de): Einladung anfordern und Agent in der App. Details: `docs/versionen/9.1.16.md`.
+
+### Neu
+- **Einladung anfordern, auch in der Handy-App.** Unter „Koppeln“ steht „Noch kein Zugang? Einladung anfordern“. Der
+  Knopf öffnet die Anfrage-Seite des Servers aus dem Adressfeld im Browser des Handys. Formular, Einwilligung und
+  privater Status-Link bleiben beim Server. Im Browser heißt der Link auf der Startseite eines Probe-Servers genauso.
+- **Probe-Server: angenommene Anfrage wird zur Einladung.** Nimmt der Betreiber an, entsteht noch kein Konto. Über den
+  Status-Link holt die Person einmalig eine Einladung ab und richtet damit einen Testzugang ein, mit Agent,
+  Zurücksetzen und Ablauf wie bei jeder Einladung. Danach trägt „In der App öffnen“ Adresse und Code in die App ein.
+  Ohne Probe-Modus bleibt alles wie in 7.5.
+
+### Behoben
+- **Agent fehlte in der App.** Auf einem Probe-Server erschien der Agent nur für Konten aus einer Einladung. Wer über
+  eine Bewerbung kam, sah ihn nicht, auch nicht in der App. Jetzt hat jedes Konto dort den simulierten Agenten, in der
+  Optik von Agentic OS (umschaltbar). Echtes Claude läuft auf dem Probe-Server weiterhin nicht.
+
+## [9.1.15] – 18.12.2026
+
+Fehlerbehebung für den Probe-Server (probe.backsaide.de). Details: `docs/versionen/9.1.15.md`.
+
+### Neu
+- **Handy-App kennt die Adresse ihres Servers.** Jeder Server schreibt beim Herunterladen der App seine eigene Adresse
+  in die App-Datei, an eine Stelle, die die Signatur ausdrücklich frei lässt (APK Signing Block, Signatur bleibt
+  gültig, mit `apksigner verify` geprüft). Die App trägt sie beim ersten Start ins Feld „Server“ ein; man bestätigt sie
+  wie bisher. Der Fingerabdruck eines Heimnetz-Servers kommt bewusst nicht mit, weil diese Stelle nicht signiert ist;
+  dafür bleibt der QR-Code vom PC.
+
+### Behoben
+- **Einladung zum Ausprobieren: Zugang im Browser an einem anderen Gerät.** Nach dem Einlösen zeigte die Seite nur
+  den Koppelcode für die App. Der Zugang im Browser ging nur über einen Knopf, der allein in diesem Browser wirkt.
+  Wer die Einladung am Handy einlöste, kam am PC nicht auf den Server. Jetzt zeigt die Seite auch den Code für den
+  Browser, mit Anleitung zum Eintippen am PC.
+
+## [9.1.14] – 18.12.2026
+
+Fehlerbehebung für den Probe-Server (probe.backsaide.de). Details: `docs/versionen/9.1.14.md`.
+
+### Behoben
+- **Handy-App: Koppeln einer neuen Person auf einem von außen erreichbaren Server.** Der Koppelcode wurde angenommen,
+  die App meldete danach aber „zu viele Geräte“ und beim nächsten Versuch „Koppelcode nicht gültig oder abgelaufen“.
+  Ursache: Eine neue Person muss dort zuerst die Zwei-Faktor-Anmeldung einrichten, und diese Antwort des Servers
+  kannte die App nicht. Jetzt meldet sich die App an und zeigt gleich die Einrichtung des zweiten Faktors.
+- **Handy-App: Koppelcode, für den das neue Gerät noch einen Authenticator-Code braucht** (Code vom Verwalter für ein
+  Mitglied): Die App fragt jetzt nach dem Code, statt den neuen Schlüssel zu verlieren.
+- **Handy-App: „zu viele Geräte“ nur noch, wenn es stimmt.** Andere Ablehnungen nach dem Koppeln haben einen eigenen
+  Text.
+
 ## [9.1.13 I] – 18.12.2026
 
 Interne Fassung (nicht veröffentlicht). Details: `docs/versionen/9.1.13.md`.

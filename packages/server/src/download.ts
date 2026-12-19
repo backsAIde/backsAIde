@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { LICENSE_ID, sourceUrlFor } from '@backsaide/core';
 import type { Handler } from './http.js';
 import { APK } from './apk.generated.js';
+import { SERVER_SHAPE, stampServer } from './apk-address.js';
 import { operatorFooter } from './legal.js';
 import { clientAddress, publicBase } from './netinfo.js';
 import type { OperatorView } from './operator.js';
@@ -28,7 +29,21 @@ const HEADERS = {
 
 export function downloadHandler(apk: ApkAsset = APK, now: () => number = Date.now, operator: () => OperatorView | null = () => null): Handler {
   const bytes = apk ? Buffer.from(apk.data, 'base64') : null;
-  const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : '';
+  // 9.1.15: each address gets the app with that address written in (and its own checksum on the page).
+  const stamped = new Map<string, { bytes: Buffer; sha256: string }>();
+  const served = (base: string | null): { bytes: Buffer; sha256: string } | null => {
+    if (!bytes) return null;
+    const key = base && SERVER_SHAPE.test(base) ? base : '';
+    let s = stamped.get(key);
+    if (!s) {
+      const b = key ? stampServer(bytes, key) : bytes;
+      s = { bytes: b, sha256: createHash('sha256').update(b).digest('hex') };
+      // Odd Host headers push out only the oldest entry, never the whole cache (review 9.1.15).
+      if (stamped.size >= 8) stamped.delete(stamped.keys().next().value as string);
+      stamped.set(key, s);
+    }
+    return s;
+  };
   const hits = new Map<string, { count: number; reset: number }>();
 
   const limited = (addr: string): boolean => {
@@ -52,17 +67,21 @@ export function downloadHandler(apk: ApkAsset = APK, now: () => number = Date.no
       return true;
     }
     if (p === '/download/backsaide.apk') {
-      if (!bytes || !apk) {
+      const app = served(publicBase(req));
+      if (!app || !apk) {
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Keine App in diesem Server enthalten.');
         return true;
       }
       res.writeHead(200, {
         ...HEADERS,
         'content-type': 'application/vnd.android.package-archive',
-        'content-length': bytes.length,
+        // The file carries the address it was fetched from: never shared between hosts by a cache in between.
+        'cache-control': 'private, no-store',
+        vary: 'host',
+        'content-length': app.bytes.length,
         'content-disposition': `attachment; filename="backsAIde-${apk.version}${EDITION === 'ja' ? '-JA' : ''}.apk"`,
       });
-      res.end(req.method === 'HEAD' ? undefined : bytes);
+      res.end(req.method === 'HEAD' ? undefined : app.bytes);
       return true;
     }
     if (p === `/download/${ROUTER_NAME}.zip`) {
@@ -71,7 +90,9 @@ export function downloadHandler(apk: ApkAsset = APK, now: () => number = Date.no
       res.end(req.method === 'HEAD' ? undefined : zip);
       return true;
     }
-    const body = Buffer.from(page(apk, bytes?.length ?? 0, sha256, operator(), publicBase(req)));
+    const base = publicBase(req);
+    const app = served(base);
+    const body = Buffer.from(page(apk, app?.bytes.length ?? 0, app?.sha256 ?? '', operator(), base));
     res.writeHead(200, { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'content-length': body.length });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;

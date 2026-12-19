@@ -3,6 +3,64 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.17",
+    "date": "2026-12-19",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Englische Oberfläche: Die neuen Texte rund um „Einladung anfordern“ erscheinen jetzt auf Englisch statt auf Deutsch."
+    ],
+    "en": [
+      "English interface: the new texts around “Ask for an invitation” now show in English instead of German."
+    ]
+  },
+  {
+    "version": "9.1.16",
+    "date": "2026-12-19",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Einladung anfordern: In der Handy-App steht unter „Koppeln“ jetzt „Noch kein Zugang? Einladung anfordern“. Auf einem Probe-Server wird aus einer angenommenen Anfrage eine Einladung, also ein Testzugang mit Agent. Ein Tipp auf „In der App öffnen“ trägt danach Adresse und Code in die App ein.",
+      "Probe-Server: Der Agent erscheint jetzt für jedes Konto, auch in der Handy-App, und startet in der Optik von Agentic OS."
+    ],
+    "en": [
+      "Ask for an invitation: below “Koppeln” the phone app now shows “No access yet? Ask for an invitation”. On a trial server an accepted request becomes an invitation, a trial access with the agent. Afterwards one tap on “Open in the app” puts address and code into the app.",
+      "Trial server: the agent now shows for every account, in the phone app too, and starts in the Agentic OS look."
+    ]
+  },
+  {
+    "version": "9.1.15",
+    "date": "2026-12-18",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Handy-App: Lädst du die App von deinem Server herunter, kennt sie dessen Adresse schon. Beim ersten Start steht sie im Feld „Server“, du musst sie nicht mehr eintippen.",
+      "Einladung zum Ausprobieren: Nach dem Einlösen zeigt die Seite jetzt auch den Koppelcode für den Browser. So kommst du auch am PC auf den Server, wenn du die Einladung am Handy geöffnet hast."
+    ],
+    "en": [
+      "Phone app: when you download the app from your server, it already knows the server's address. On first start it is in the “Server” field; no more typing.",
+      "Invitation to try: after redeeming, the page now also shows the pairing code for the browser. So you can reach the server on your PC as well when you opened the invitation on your phone."
+    ]
+  },
+  {
+    "version": "9.1.14",
+    "date": "2026-12-18",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Handy-App: Wer sich neu mit einem Server im Internet koppelt, richtet jetzt gleich in der App die Zwei-Faktor-Anmeldung ein. Vorher brach das Koppeln mit „zu viele Geräte“ ab.",
+      "Handy-App: Braucht ein neues Gerät nach dem Koppeln noch einen Authenticator-Code, fragt die App danach, statt den Koppelcode zu verbrauchen."
+    ],
+    "en": [
+      "Phone app: when you pair with a server on the internet for the first time, you now set up two-factor sign-in right in the app. Before, pairing stopped with “too many devices”.",
+      "Phone app: when a new device still needs an authenticator code after pairing, the app asks for it instead of using up the pairing code."
+    ]
+  },
+  {
     "version": "9.1.13",
     "date": "2026-12-18",
     "kind": [

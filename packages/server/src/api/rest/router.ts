@@ -153,6 +153,9 @@ export class Router {
       // Only changes count as activity; reading and polling do not (the page reports input with /v3/probe/alive).
       if (method !== 'GET' && method !== 'HEAD') service.probe.touch(auth.userId);
     }
+    // 9.1.16 (review): no real Claude on a probe server, for every account (the owner too): the Agenten-Cockpit cannot
+    // start or change anything there; the page shows the simulated agent instead.
+    if (service.probe.enabled && route.module === 'cockpit' && method !== 'GET' && method !== 'HEAD') throw new HttpError(403, 'probe_locked', { message: PROBE_LOCKED_TEXT });
     if (route.browserOnly && auth.kind !== 'browser') throw new HttpError(403, 'browser_only');
     if (route.admin && auth.role !== 'admin') throw new HttpError(403, 'forbidden');
     if (route.owner && service.users.user(auth.userId)?.mfaFile !== 'mfa.bin') throw new HttpError(403, 'forbidden');

@@ -104,7 +104,12 @@ export interface PublicApplyInfo {
   intro?: string;
   consent?: { version: string; de: { text: string; sha256: string }; en: { text: string; sha256: string }; age: { de: string; en: string } };
   max?: typeof APPLY_MAX;
+  /** 9.1.16: a probe server; an accepted application leads to an invitation (a trial access), not a member account. */
+  probe?: boolean;
 }
+
+/** 9.1.16: what an accepted person picks up: a pairing code, or on a probe server an invitation token (redeemed on /einladung). */
+export type ApplyPickup = { code: string; expiresAt: number } | { invite: string; linkUntil: string; accessDays: number };
 
 export interface ApplyStatusView {
   status: 'eingegangen' | 'angenommen' | 'abgelehnt';
@@ -116,6 +121,8 @@ export interface ApplyStatusView {
   abgeholt: boolean;
   /** The person can withdraw here (open, rejected, or accepted without a device yet). */
   zurueckziehbar: boolean;
+  /** 9.1.16: accepted on a probe server: the person picks up an invitation instead of a pairing code. */
+  einladung?: true;
 }
 
 export interface AdminApplication {
@@ -172,6 +179,7 @@ export class ApplicationService {
       intro: s.intro,
       consent: { version: LEGAL_TEXT_VERSION, de: { text: CONSENT_TEXT.de, sha256: consentHash('de') }, en: { text: CONSENT_TEXT.en, sha256: consentHash('en') }, age: { de: AGE_TEXT.de, en: AGE_TEXT.en } },
       max: APPLY_MAX,
+      ...(this.service.probe.enabled ? { probe: true } : {}),
     };
   }
 
@@ -245,14 +253,17 @@ export class ApplicationService {
   private view(a: Application): ApplyStatusView {
     const user = a.userId ? this.service.users.user(a.userId) : null;
     const noDevice = user !== null && this.service.users.devicesOf(user.id).length === 0;
+    // 9.1.16: accepted on a probe server: no account yet, the person picks up an invitation.
+    const invite = a.status === 'angenommen' && !a.userId;
     return {
       status: a.status,
       ...(a.status === 'eingegangen' && a.name ? { name: a.name } : {}),
       eingegangen: day(a.createdAt),
       ...(a.decidedAt ? { entschieden: day(a.decidedAt) } : {}),
-      abholbar: a.status === 'angenommen' && !a.pickedUp && noDevice,
+      abholbar: a.status === 'angenommen' && !a.pickedUp && (invite || noDevice),
       abgeholt: a.status === 'angenommen' && a.pickedUp === true,
-      zurueckziehbar: a.status !== 'angenommen' || noDevice,
+      zurueckziehbar: a.status !== 'angenommen' || noDevice || (invite && !a.pickedUp),
+      ...(invite ? { einladung: true as const } : {}),
     };
   }
 
@@ -275,17 +286,31 @@ export class ApplicationService {
         this.store.change({ remove: [a.id] });
         return;
       }
+      // 9.1.16: the invitation of a probe server was picked up; from now on it is a matter for the operator.
+      if (a.status === 'angenommen' && a.pickedUp) throw new ApplyError('picked_up');
       const outcome = a.status === 'eingegangen' ? [this.outcome('zurueckgezogen', a)] : [];
       this.store.change({ remove: [a.id], outcomes: outcome });
     });
   }
 
   /** The pairing code of an accepted person, exactly once (valid 10 minutes, like every pairing code). */
-  pickup(token: unknown, sender: string): Promise<{ code: string; expiresAt: number }> {
+  pickup(token: unknown, sender: string): Promise<ApplyPickup> {
     return this.serial(async () => {
       const a = this.byToken(token, sender);
-      if (a.status !== 'angenommen' || !a.userId) throw new ApplyError('not_accepted');
+      if (a.status !== 'angenommen') throw new ApplyError('not_accepted');
       if (a.pickedUp) throw new ApplyError('picked_up');
+      if (!a.userId) {
+        // 9.1.16: a probe server: an invitation, exactly once, with the usual link time and access length.
+        if (!this.service.probe.enabled) throw new ApplyError('gone');
+        this.store.change({ put: [{ ...a, pickedUp: true }] });
+        try {
+          const inv = await this.service.probe.create('Bewerbung');
+          return { invite: inv.token, linkUntil: inv.linkUntil, accessDays: inv.accessDays };
+        } catch {
+          this.store.change({ put: [{ ...a, pickedUp: false }] });
+          throw new ApplyError('codes');
+        }
+      }
       const user = this.service.users.user(a.userId);
       if (!user) throw new ApplyError('gone');
       if (this.service.users.devicesOf(user.id).length > 0) throw new ApplyError('picked_up');
@@ -333,6 +358,13 @@ export class ApplicationService {
       const a = this.store.application(id);
       if (!a) throw new ApplyError('not_found');
       if (a.status !== 'eingegangen' || !a.name) throw new ApplyError('not_open');
+      if (this.service.probe.enabled) {
+        // 9.1.16: on a probe server the person becomes a tester through an invitation (with the agent, reset and
+        // expiry); the account is made when it is redeemed. The personal data goes now, as with every decision; the
+        // consent record (text, version, hash, time; no name) stays with the stub as proof until the stub expires.
+        this.store.change({ put: [{ id: a.id, tokenHash: a.tokenHash, createdAt: a.createdAt, status: 'angenommen', decidedAt: this.now(), ...(a.consent ? { consent: a.consent } : {}) }], outcomes: [this.outcome('angenommen', a)] });
+        return { userId: '', name: a.name };
+      }
       const user = await this.service.users.create(a.name, 'member');
       try {
         await this.service.vaults.create('Notizen', 'personal', user.id);

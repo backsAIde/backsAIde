@@ -21,6 +21,8 @@ interface PublicInfo {
   intro?: string;
   consent?: { version: string; de: ConsentText; en: ConsentText; age?: { de: string; en: string } };
   max?: { name: number; message: number; contact: number };
+  /** 9.1.16: a probe server: an accepted application leads to an invitation (trial access with the agent). */
+  probe?: boolean;
 }
 
 interface StatusView {
@@ -31,6 +33,7 @@ interface StatusView {
   abholbar: boolean;
   abgeholt: boolean;
   zurueckziehbar: boolean;
+  einladung?: true;
 }
 
 // German wording; translated where it is shown.
@@ -122,7 +125,8 @@ export function ApplyPage() {
     <div class="center">
       <section class="card login apply-page" aria-labelledby="apply-title">
         <LogoCard small onHome={() => location.assign('/')} />
-        <h1 id="apply-title">{t('Bewerben')}</h1>
+        <h1 id="apply-title">{info?.probe ? t('Einladung anfordern') : t('Bewerben')}</h1>
+        {info?.probe && <p data-apply-probe>{t('Das ist ein Probe-Server. Nimmt der Betreiber deine Anfrage an, bekommst du über deinen privaten Link eine Einladung: einen Testzugang mit Agent, der nach einigen Tagen endet. Einrichten kann ihn nur, wer mindestens 18 Jahre alt ist.')}</p>}
         {loadErr && <p class="err" role="alert">{loadErr}</p>}
         {!info && !loadErr && <p class="muted" role="status">{t('Lade …')}</p>}
         {info && !info.available && <p role="status">{info.reason === 'locked' ? applyError(new ApiError(503, 'server_locked', {})) : applyError(new ApiError(404, 'applications_off', {}))}</p>}
@@ -181,7 +185,7 @@ export function ApplyStatusPage() {
   }, [token]);
   useEffect(load, [load]);
   const withdraw = async (): Promise<void> => {
-    const text = st?.status === 'angenommen'
+    const text = st?.status === 'angenommen' && !st.einladung
       ? t('Einwilligung widerrufen? Dein noch unbenutztes Konto und alle Angaben werden sofort gelöscht.')
       : t('Einwilligung widerrufen und Bewerbung zurückziehen? Deine Angaben werden sofort gelöscht.');
     if (!(await ask({ text, okText: t('Widerrufen und löschen'), danger: true }))) return;
@@ -198,7 +202,13 @@ export function ApplyStatusPage() {
   const pickup = async (): Promise<void> => {
     setBusy(true);
     try {
-      setCode(await api<{ code: string; expiresAt: number }>('POST', '/v3/apply/pickup', { token }));
+      const r = await api<{ code: string; expiresAt: number } | { invite: string }>('POST', '/v3/apply/pickup', { token });
+      // 9.1.16: a probe server hands out an invitation: straight on to the invitation page (the token stays in the fragment).
+      if ('invite' in r) {
+        location.assign(`/einladung#${r.invite}`);
+        return;
+      }
+      setCode(r);
       load();
     } catch (x) {
       setErr(applyError(x));
@@ -220,7 +230,14 @@ export function ApplyStatusPage() {
             <p class="muted tiny">{t('Eingegangen am {d}', { d: fmtDate(st.eingegangen, { day: '2-digit', month: '2-digit', year: 'numeric' }) })}{st.entschieden ? ` · ${t('entschieden am {d}', { d: fmtDate(st.entschieden, { day: '2-digit', month: '2-digit', year: 'numeric' }) })}` : ''}</p>
             {st.status === 'eingegangen' && <p>{t('Der Betreiber hat noch nicht entschieden. Schau später wieder über diesen Link vorbei.')}</p>}
             {st.status === 'abgelehnt' && <p>{t('Der Betreiber hat die Bewerbung abgelehnt. Deine Angaben sind gelöscht.')}</p>}
-            {st.status === 'angenommen' && st.abholbar && !code && (
+            {st.status === 'angenommen' && st.abholbar && st.einladung && (
+              <>
+                <p>{t('Willkommen! Hole jetzt deine Einladung ab. Das geht nur ein einziges Mal; danach richtest du deinen Testzugang ein.')}</p>
+                <p class="warn">{ts('Wer diesen Link hat, kann die Einladung abholen. Hole sie selbst ab und gib den Link niemandem weiter.')}</p>
+                <button class="primary" type="button" disabled={busy} onClick={() => void pickup()} data-pickup-invite>{t('Einladung abholen')}</button>
+              </>
+            )}
+            {st.status === 'angenommen' && st.abholbar && !st.einladung && !code && (
               <>
                 <p>{t('Willkommen! Hole jetzt deinen Koppelcode ab. Das geht nur ein einziges Mal; der Code gilt 10 Minuten.')}</p>
                 <p class="warn">{ts('Wer diesen Link hat, kann den Koppelcode abholen und damit dein Konto übernehmen. Hole ihn selbst ab und gib den Link niemandem weiter.')}</p>
@@ -234,7 +251,8 @@ export function ApplyStatusPage() {
                 <a class="btn primary" href={`/koppeln#${code.code}`}>{t('Jetzt anmelden')}</a>
               </div>
             )}
-            {st.status === 'angenommen' && st.abgeholt && !code && <p>{t('Der Koppelcode wurde abgeholt. Melde dich mit deinem Gerät an; brauchst du einen neuen Code, wende dich an den Betreiber.')}</p>}
+            {st.status === 'angenommen' && st.abgeholt && st.einladung && <p>{t('Die Einladung wurde abgeholt. Brauchst du eine neue, wende dich an den Betreiber.')}</p>}
+            {st.status === 'angenommen' && st.abgeholt && !st.einladung && !code && <p>{t('Der Koppelcode wurde abgeholt. Melde dich mit deinem Gerät an; brauchst du einen neuen Code, wende dich an den Betreiber.')}</p>}
             {st.zurueckziehbar && <p><button type="button" class="link danger" disabled={busy} onClick={() => void withdraw()}>{t('Einwilligung widerrufen und Bewerbung löschen')}</button></p>}
           </>
         )}
@@ -307,8 +325,9 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
     if (!ok) return;
     setBusy(true);
     try {
-      await api('POST', `/v3/admin/applications/${a.id}/${accept ? 'accept' : 'reject'}`, {});
-      say(accept ? t('{n} ist angenommen. Die Person holt den Koppelcode über ihren privaten Link ab.', { n: a.name }) : t('Abgelehnt und gelöscht.'));
+      const r = await api<{ userId?: string }>('POST', `/v3/admin/applications/${a.id}/${accept ? 'accept' : 'reject'}`, {});
+      // 9.1.16: on a probe server no account is made yet (userId ''): the person picks up an invitation.
+      say(!accept ? t('Abgelehnt und gelöscht.') : r.userId === '' ? t('{n} ist angenommen. Die Person holt ihre Einladung (Testzugang mit Agent) über ihren privaten Link ab.', { n: a.name }) : t('{n} ist angenommen. Die Person holt den Koppelcode über ihren privaten Link ab.', { n: a.name }));
       load();
       onChange();
     } catch (x) {
