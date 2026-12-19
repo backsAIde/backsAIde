@@ -1,6 +1,6 @@
-import type { ModuleId } from '@backsaide/core';
+import type { HelpSlot, ModuleId } from '@backsaide/core';
 import { MODULE_OFF, mod, moduleOfKind } from '../app/modules.js';
-import { EMPTY_PINNWAND, emptyAnsicht, joinPath as coreJoin, noteName } from '@backsaide/core';
+import { EMPTY_PINNWAND, emptyAnsicht, isPinnwandPath, joinPath as coreJoin, noteName } from '@backsaide/core';
 import { shownTheme } from '../theme.js';
 import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -34,6 +34,7 @@ import { loadEngine } from './engine-loader.js';
 import { isNoteTab, MAX_GROUPS, useWorkspace, type Tab, type Workspace } from './state.js';
 import { MailView } from './Mail.js';
 import { ProbeAgentView } from './ProbeAgent.js';
+import { HelpIconButton } from '../app/help-videos.js';
 import { DEFAULT_SPLIT, SplitPane, VorgaengePane, VorgangView } from './Vorgaenge.js';
 import { ExtHost } from '../ext/host.js';
 import { Reader } from '../app/speech.js';
@@ -131,6 +132,18 @@ let notesHandled = 0;
 /** 8.8.0: the same for the logo (back to the start). */
 let homeHandled = 0;
 let graphHandled = 0;
+
+/** 9.2.0: the help video place of a workspace tab. */
+function helpSlotOf(tab: Tab | undefined): HelpSlot | null {
+  // No tab open: the notes start page.
+  if (!tab) return 'notizen';
+  if (isNoteTab(tab)) return isPinnwandPath(tab.path) ? 'pinnwand' : 'notizen';
+  if (tab.kind === 'graph' || tab.kind === 'local-graph') return 'graph';
+  if (tab.kind === 'mail') return 'mail';
+  if (tab.kind === 'probe-agent') return 'agent-einschalten';
+  if (tab.kind === 'ext') return tab.path.startsWith('agenten-cockpit/') ? 'cockpit' : tab.path.startsWith('aufgaben/') ? 'aufgaben' : null;
+  return null;
+}
 
 export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appCommands, findCommands = [], vaults = [], intent = null, onIntentDone = () => undefined, onSwitchVault = () => undefined, agentAsk = 0, notesAsk = 0, homeAsk = 0, graphAsk = 0, onAgentAvailable = () => undefined, topLeft = null, topRight = null, onNarrow = () => undefined, probeAgent = false }: {
   ws: Workspace;
@@ -1085,6 +1098,8 @@ export function WorkspaceView({ ws, settings, onSettings, readOnly, say, appComm
                   ))}
                 </div>
                 <TabGroupMenu ws={ws} gi={gi} onBookmark={bookmarkActive} />
+                {/* 9.2.0: the help video of the tab in front (only when its place has a video). */}
+                <HelpIconButton id={helpSlotOf(g.tabs[g.active])} />
                 {(lastG || narrow) && <button class="icon" aria-label={t('Schnellwechsler')} title={`${t('Notiz öffnen')}${keyHint('switcher')}`} onClick={() => setPalette('switcher')}><Icon name="search" /></button>}
                 {(lastG || narrow) && <button class="icon" aria-label={t('Befehle')} title={`${t('Befehle')}${keyHint('palette')}`} onClick={() => setPalette('commands')}><Icon name="list" /></button>}
                 {(lastG || narrow) && <button class="icon" aria-label={t('Rechte Seitenleiste')} title={t('Rechte Seitenleiste')} aria-pressed={rightOpen} onClick={() => setRightOpen((o) => { saveLayout(leftOpen, !o); return !o; })}><Icon name="panel-right" /></button>}

@@ -1,3 +1,4 @@
+import type { HelpSlot } from '@backsaide/core';
 import { mod } from './modules.js';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { ApiError, api, nativeBridge } from '../api.js';
@@ -8,7 +9,7 @@ import { CopyButton, WRONG_ADDRESS, WrongAddress, waitText } from './auth.js';
 import { fmtDate, t, ts } from '../i18n.js';
 import { branded } from './brand.js';
 import { browserOnlyText } from './browser-only.js';
-import { VideoButton } from './first-steps.js';
+import { VideoButton } from './help-videos.js';
 import { kindText, type KeyRow } from './about.js';
 import type { KeysTab, MfaState } from './types.js';
 import { ClaudeConnectConfirm, ClaudeRules } from './claude.js';
@@ -28,6 +29,8 @@ export function pairCodeError(x: unknown): string {
 }
 
 /** Own page for everything about keys: one tab per kind of key. */
+const KEYS_VIDEO: Partial<Record<KeysTab, HelpSlot>> = { devices: 'schluessel-geraete', mfa: 'schluessel-zwei-faktor', reserve: 'schluessel-reserve', claude: 'schluessel-claude' };
+
 export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: MfaState | null; onMfa(): void; onReserve(): void; say(t: string): void }) {
   // 8.6.0: Claude reaches the server from its cloud, so the connector address is the public one when there is one.
   const origin = useShareOrigin();
@@ -67,6 +70,8 @@ export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: Mf
             <ClaudeRules say={props.say} />
           </>
         )}
+        {/* 9.2.0: the help video place of the tab (shown only when it has a video; "pair" has its own above). */}
+        {KEYS_VIDEO[props.tab] && <VideoButton id={KEYS_VIDEO[props.tab] as HelpSlot} />}
       </div>
     </section>
   );

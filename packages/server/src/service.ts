@@ -32,7 +32,10 @@ import { Directory, type Device, type ServerRole } from './users/directory.js';
 import { CollabService, type CollabOptions } from './collab/service.js';
 import { ChatService } from './app/chat.js';
 import { ApplicationService, ApplyError } from './app/applications.js';
-import { ProbeService } from './app/probe.js';
+import { HelpStore } from './app/hilfe.js';
+import { writeExamples } from './app/example-seed.js';
+import { InviteService } from './app/invites.js';
+import { PROBE_MAX_VAULT, ProbeService } from './app/probe.js';
 import { NewerSqliteError } from './storage/sqlite.js';
 import { COMMUNITY_DB_FILE, CommunityStore } from './storage/community.js';
 import { DEFAULT_QUERY_LIMITS, QueryService, type QueryLimits } from './app/query.js';
@@ -141,6 +144,10 @@ export class Service {
   readonly operator: OperatorStore;
   /** 9.1.0: the probe server (does nothing unless started with BSA_PROBE=1). */
   readonly probe: ProbeService;
+  /** 9.2.0: invitation links of an ordinary server (off on a probe server, which has its own). */
+  readonly invites: InviteService;
+  /** 9.2.0: help videos uploaded by an admin (data folder `hilfe/`, not in backups). */
+  readonly hilfe: HelpStore;
   /** 8.5.0: the identity key clients check before they send a secret. */
   readonly ausweis: AusweisStore;
   /** 8.5.0: the TLS keys this server answers with (bound Server-Ausweis, CT check). Configured at start (cli.ts). */
@@ -159,6 +166,8 @@ export class Service {
 
   constructor(private readonly opts: ServiceOptions) {
     this.probe = new ProbeService(this, opts.probe === true, opts.probeNow);
+    this.invites = new InviteService(this, opts.probe !== true, opts.probeNow);
+    this.hilfe = new HelpStore(opts.dataDir);
     this.keys = new KeyService({
       dataDir: opts.dataDir,
       emergencyDelayMs: opts.emergencyDelayMs ?? EMERGENCY_DELAY_MS,
@@ -915,15 +924,38 @@ export class Service {
     return r;
   }
 
+  /**
+   * 9.2.0: whether `bytes` more of attachments fit into a vault: null when they do, else the reason. A file already in
+   * the vault counts nothing. Limits: a probe tester's PROBE_MAX_VAULT (9.1.13) and the admin's limit per vault (none
+   * unless set). Asked by every way that puts an attachment into a vault (upload, web import, text from a photo).
+   */
+  attachmentRoom(userId: string | null, vaultId: string, hash: string | null, bytes: number): { code: 'store_full' | 'vault_full'; message?: string } | null {
+    const tester = userId !== null && this.probe.isTester(userId);
+    const max = this.users.vaultFilesMax();
+    if ((!tester && max === null) || (hash !== null && this.vaults.hasFile(hash, vaultId))) return null;
+    const after = (this.vaults.fileBytes().get(vaultId) ?? 0) + bytes;
+    if (tester && after > PROBE_MAX_VAULT) return { code: 'store_full' };
+    if (max !== null && after > max) return { code: 'vault_full', message: `Dieser Tresor ist voll: höchstens ${Math.round(max / 1048576)} MB für Anhänge. Lösche alte Anhänge oder bitte einen Admin, die Grenze zu erhöhen.` };
+    return null;
+  }
+
   /** Creates a further user with a personal vault and a pairing code for their first device (admins only). */
-  async createUser(name: string, role: ServerRole): Promise<{ id: string; name: string; role: ServerRole; vaultId: string; pairing: { code: string; expiresAt: number } }> {
+  async createUser(name: string, role: ServerRole, examples = false): Promise<{ id: string; name: string; role: ServerRole; vaultId: string; pairing: { code: string; expiresAt: number } }> {
     const u = await this.users.create(name, role);
-    const v = await this.vaults.create('Notizen', 'personal', u.id);
-    // A new admin reaches the master key from their first key on (not only after the next start).
-    const master = this.keys.masterKey;
-    if (role === 'admin' && master) await this.serialKeys(() => this.syncAdmins(this.keyrings, this.users, master));
-    const pairing = await this.pairings.create(u.id, true);
-    return { id: u.id, name: u.name, role: u.role, vaultId: v.id, pairing };
+    try {
+      const v = await this.vaults.create('Notizen', 'personal', u.id);
+      // 9.2.0: example notes, only into this vault made a moment ago.
+      if (examples) await writeExamples(this, v.id, Date.now());
+      // A new admin reaches the master key from their first key on (not only after the next start).
+      const master = this.keys.masterKey;
+      if (role === 'admin' && master) await this.serialKeys(() => this.syncAdmins(this.keyrings, this.users, master));
+      const pairing = await this.pairings.create(u.id, true);
+      return { id: u.id, name: u.name, role: u.role, vaultId: v.id, pairing };
+    } catch (e) {
+      // 9.2.0 (security review): no half account (a vault without a pairing code) stays behind when a step fails.
+      await this.deleteUser(u.id).catch(() => undefined);
+      throw e;
+    }
   }
 
   /**

@@ -133,6 +133,23 @@ export interface FileInfo {
 
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
+/** 9.2.0: a help video or its still for a place (admins, browser only). */
+export async function uploadHelp(slot: string, kind: 'video' | 'bild', file: File): Promise<void> {
+  await answerOf(await fetch(`/v3/admin/hilfe/${encodeURIComponent(slot)}/${kind}`, { method: 'PUT', credentials: 'same-origin', body: await file.arrayBuffer() }));
+}
+
+/** The JSON answer of a raw upload; an ApiError when the server refused it. */
+async function answerOf(res: Response): Promise<Record<string, unknown>> {
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) throw new ApiError(res.status, typeof data.error === 'string' ? data.error : 'error', data);
+  return data;
+}
+
 /**
  * Stores a file as an attachment in a vault (browser only); `folder` is the folder of the note it belongs to. The server
  * checks the hash, nothing is kept in the page. REST v3 since 6.4 (the v2 upload answers 410 for old apps).
@@ -141,14 +158,7 @@ export async function uploadFile(vaultId: string, file: File, folder = ''): Prom
   const bytes = await file.arrayBuffer();
   const hash = hex(await crypto.subtle.digest('SHA-256', bytes));
   const query = folder ? `?folder=${encodeURIComponent(folder)}` : '';
-  const res = await fetch(`/v3/vaults/${encodeURIComponent(vaultId)}/files/${hash}${query}`, { method: 'PUT', credentials: 'same-origin', headers: { 'x-file-name': encodeURIComponent(file.name || 'Datei') }, body: bytes });
-  let data: Record<string, unknown> = {};
-  try {
-    data = (await res.json()) as Record<string, unknown>;
-  } catch {
-    /* empty body */
-  }
-  if (!res.ok) throw new ApiError(res.status, typeof data.error === 'string' ? data.error : 'error', data);
+  const data = await answerOf(await fetch(`/v3/vaults/${encodeURIComponent(vaultId)}/files/${hash}${query}`, { method: 'PUT', credentials: 'same-origin', headers: { 'x-file-name': encodeURIComponent(file.name || 'Datei') }, body: bytes }));
   return data.file as FileInfo;
 }
 

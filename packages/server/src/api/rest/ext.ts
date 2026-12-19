@@ -404,6 +404,9 @@ async function confirmOcr(c: Call, v: string, folder: string, photo: { bytes: Bu
   const fileName = `Foto ${stamp.replace(' ', '-')}.${photo.ext}`;
   let meta;
   let had = false;
+  // 9.2.0 (security review): the limit per vault holds for a photo too.
+  const full = c.service.attachmentRoom(c.principal.userId, v, null, photo.bytes.length);
+  if (full) throw new HttpError(507, full.code, full.message ? { message: full.message } : undefined);
   try {
     meta = await c.service.files.put(photo.bytes, fileName);
     had = c.service.vaults.hasFile(meta.hash, v);

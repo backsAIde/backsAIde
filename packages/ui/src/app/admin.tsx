@@ -1,9 +1,12 @@
+import type { HelpSlot } from '@backsaide/core';
 import { AdminModules } from './modules-panel.js';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, api } from '../api.js';
 import { Confirm, Hint, Tabs, useConfirm, usePrompt, when, type Say } from '../common.js';
 import { qrSvg } from '../qr.js';
 import { AdminInvites } from './probe.js';
+import { AdminHilfe, AdminInviteLinks, AdminSpeicher } from './admin-extra.js';
+import { VideoButton } from './help-videos.js';
 import { useShareOrigin } from '../public-origin.js';
 import type { VaultInfo } from '../workspace/source.js';
 import { IdleOptOutPolicy } from './auto-signout.js';
@@ -50,6 +53,8 @@ function errText(e: unknown): string {
   return m ? t(m) : t('Das ging nicht ({s}).', { s: e.status });
 }
 
+const ADMIN_VIDEO: Partial<Record<AdminTab, HelpSlot>> = { users: 'verwaltung-personen', invites: 'verwaltung-personen', vaults: 'verwaltung-tresore', backup: 'verwaltung-sicherung', modules: 'verwaltung-module', speicher: 'verwaltung-speicher' };
+
 export function AdminView({ isAdmin, isOwner, me, say, probe = false }: { isAdmin: boolean; isOwner: boolean; me: string; say: Say; probe?: boolean }) {
   // 7.5.0: the banner of the self-monitoring opens the page on "Zustand".
   // 8.6.0: or the search; a tab the person does not have falls back to the first one (the request is always taken).
@@ -63,12 +68,16 @@ export function AdminView({ isAdmin, isOwner, me, say, probe = false }: { isAdmi
     ...(isAdmin ? [{ id: 'overview' as const, label: t('Übersicht') }, { id: 'users' as const, label: t('Benutzer') }, { id: 'devices' as const, label: t('Geräte') }] : []),
     // 9.1.0: invitations of a probe server (owner only).
     ...(probe && isOwner ? [{ id: 'invites' as const, label: t('Einladungen') }] : []),
+    // 9.2.0: invitation links on an ordinary server (admins).
+    ...(!probe && isAdmin ? [{ id: 'invites' as const, label: t('Einladungen') }] : []),
     // 7.5: applications to join, with the number of open ones.
     ...(isAdmin ? [{ id: 'applications' as const, label: applications ? `${t('Bewerbungen')} (${applications})` : t('Bewerbungen') }] : []),
     // 7.5.0: backup centre and self-monitoring.
     ...(isAdmin ? [{ id: 'backup' as const, label: t('Sicherung') }, { id: 'health' as const, label: t('Zustand') }] : []),
     // 8.0.0: core + modules.
     ...(isAdmin ? [{ id: 'modules' as const, label: t('Module') }] : []),
+    // 9.2.0: attachment limit per vault and the help videos.
+    ...(isAdmin ? [{ id: 'speicher' as const, label: t('Speicher') }, { id: 'hilfe' as const, label: t('Hilfe-Videos') }] : []),
     { id: 'vaults', label: t('Tresore') },
     ...(isOwner ? [{ id: 'archive' as const, label: t('Altdaten') }] : []),
   ];
@@ -87,6 +96,11 @@ export function AdminView({ isAdmin, isOwner, me, say, probe = false }: { isAdmi
         {tab === 'applications' && <AdminApplications say={say} onChange={reloadApplications} />}
         {tab === 'modules' && <AdminModules say={say} />}
         {tab === 'invites' && probe && isOwner && <AdminInvites say={say} />}
+        {tab === 'invites' && !probe && isAdmin && <AdminInviteLinks say={say} />}
+        {tab === 'speicher' && isAdmin && <AdminSpeicher say={say} />}
+        {tab === 'hilfe' && isAdmin && <AdminHilfe say={say} />}
+        {/* 9.2.0: the help video place of the tab (shown only when it has a video). */}
+        {ADMIN_VIDEO[tab] && <VideoButton id={ADMIN_VIDEO[tab]} />}
       </div>
     </section>
   );
@@ -248,6 +262,8 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
+  // 9.2.0: example notes in the new personal vault (on by default).
+  const [examples, setExamples] = useState(true);
   const [code, setCode] = useState<{ name: string; code: string; expiresAt: number } | null>(null);
   const [del, setDel] = useState<UserRow | null>(null);
   const [limit, setLimit] = useState<number | null>(null);
@@ -302,7 +318,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
     if (!name.trim() || creating) return;
     setCreating(true);
     try {
-      const r = await api<{ id: string; name: string; pairing: { code: string; expiresAt: number } }>('POST', '/v3/users', { name: name.trim(), role });
+      const r = await api<{ id: string; name: string; pairing: { code: string; expiresAt: number } }>('POST', '/v3/users', { name: name.trim(), role, examples });
       setCode({ name: r.name, code: r.pairing.code, expiresAt: r.pairing.expiresAt });
       setName('');
       load();
@@ -321,6 +337,7 @@ function Users({ me, isOwner, say }: { me: string; isOwner: boolean; say: Say })
         <input id="nu-name" name="person" autocomplete="off" placeholder={t('Name der neuen Person …')} value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={80} />
         <label class="sr-only" for="nu-role">{t('Rolle')}</label>
         <select id="nu-role" value={role} onChange={(e) => setRole(e.currentTarget.value as 'member' | 'admin')}><option value="member">{t('Mitglied')}</option><option value="admin">{t('Admin')}</option></select>
+        <label class="check"><input type="checkbox" checked={examples} onChange={(e) => setExamples(e.currentTarget.checked)} data-nu-examples /> {t('Beispielnotizen anlegen')}</label>
         <button class="primary" type="submit" disabled={!name.trim() || creating}>{creating ? t('Lege an …') : t('Anlegen und Koppelcode erzeugen')}</button>
       </form>
       {code && <PairingCard {...code} onClose={() => setCode(null)} />}

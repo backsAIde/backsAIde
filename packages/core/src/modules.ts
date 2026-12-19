@@ -7,7 +7,7 @@
  * Modules depend only on the core, never on each other (funktionsliste, rule 5.1).
  */
 
-export const MODULE_IDS = ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'claude', 'skills', 'cockpit', 'chat', 'bewerbungen', 'mail'] as const;
+export const MODULE_IDS = ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'claude', 'skills', 'cockpit', 'chat', 'bewerbungen', 'mail', 'hilfe'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export interface ModuleInfo {
@@ -44,6 +44,8 @@ export const MODULES: readonly ModuleInfo[] = Object.freeze([
   { id: 'chat', name: 'Team-Chat', info: 'Chat in geteilten Tresoren mit Anwesenheit.', needs: 'geteilte Tresore', outside: '' },
   { id: 'bewerbungen', name: 'Bewerbungen', info: 'Öffentliche Seite, über die Leute um Aufnahme bitten; der Admin gibt frei.', needs: 'öffentlich erreichbarer Server', outside: '', serverOnly: true },
   { id: 'mail', name: 'E-Mail', info: 'Vorhandene Postfächer (AOL, GMX, mail.de und andere) lesen, beantworten und als Notiz ablegen.', needs: 'App-Passwort oder freigeschalteter IMAP-Zugang beim Anbieter', outside: 'Verbindung zu deinem Mail-Anbieter; Claude liest nur Postfächer, die du dafür einschaltest.', newSince: '8.1.0' },
+  // 9.2.0 (owner, 19.12.2026): no newSince, so servers from before 9.2.0 show the videos without a release.
+  { id: 'hilfe', name: 'Hilfe-Videos', info: 'Kurze Erklärvideos an den Reitern; der Admin kann eigene Videos hochladen.', needs: '', outside: '' },
 ]);
 
 export type ModuleSwitches = Partial<Record<ModuleId, boolean>>;
@@ -66,9 +68,9 @@ export const EXTENSION_MODULE: Readonly<Record<string, ModuleId>> = Object.freez
 
 /** The start suggestions at setup (owner's decision 25.11.2026). "Selbst zusammenstellen" starts like "notizen". */
 export const PRESETS = {
-  notizen: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer'],
-  agent: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'claude', 'skills', 'cockpit', 'mail'],
-  team: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'chat', 'claude', 'mail'],
+  notizen: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'hilfe'],
+  agent: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'claude', 'skills', 'cockpit', 'mail', 'hilfe'],
+  team: ['graph', 'formeln', 'pdf', 'vorlagen', 'ansichten', 'pinnwand', 'umzug', 'aufgaben', 'helfer', 'chat', 'claude', 'mail', 'hilfe'],
 } as const satisfies Record<string, readonly ModuleId[]>;
 export type PresetId = keyof typeof PRESETS;
 

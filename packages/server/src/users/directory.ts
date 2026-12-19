@@ -1,5 +1,6 @@
 import type { MailAccount, MailPending, McpServerEntry, ModuleSwitches } from '@backsaide/core';
 import type { HintSeen } from '../hinweise.js';
+import type { Invite } from '../app/invites.js';
 import type { ProbeInvite } from '../app/probe.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename } from 'node:fs/promises';
@@ -188,6 +189,13 @@ export interface DirectoryState {
   mcpExtra?: false;
   /** 9.1.0: invitations of a probe server (only the SHA-256 of each link's token, see app/probe.ts). */
   probeInvites?: ProbeInvite[];
+  /** 9.2.0: invitation links of an ordinary server (only the SHA-256 of each link's token, see app/invites.ts). */
+  invites?: Invite[];
+  /**
+   * 9.2.0 (owner, 19.12.2026: "die speichergrenze immer bei Einrichtung ohne Begrenzung"): the most bytes of attachments
+   * one vault may hold, set by an admin. Missing: no limit (every new server and every update starts without one).
+   */
+  vaultFilesMax?: number;
 }
 
 const AAD = Buffer.from('backsaide:directory:v1');

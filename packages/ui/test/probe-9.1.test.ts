@@ -35,6 +35,8 @@ test('invitation page: check, rules and 18+, redeem shows the app pairing code o
   globalThis.fetch = (async (url: string, init?: { body?: string }) => {
     const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     calls.push({ url, body });
+    // 9.2.0: the page asks the ordinary invitation first; a probe server answers invites_off.
+    if (url === '/v3/invite/check') return new Response(JSON.stringify({ error: 'invites_off' }), { status: 404 });
     if (url === '/v3/probe/invite/check') return new Response(JSON.stringify({ accessDays: 14, linkUntil: new Date(Date.now() + 3600_000).toISOString() }), { status: 200 });
     if (url === '/v3/probe/invite/redeem') return new Response(JSON.stringify({ pairing: { code: 'BROWSER-CODE', expiresAt: Date.now() + 600_000 }, app: { code: 'APP-CODE-123', expiresAt: Date.now() + 600_000 }, until: new Date(Date.now() + 14 * 86400_000).toISOString() }), { status: 200 });
     return new Response('{}', { status: 404 });
@@ -117,4 +119,37 @@ test('idle texts for testers and every new text has an English version', async (
   for (const r of PROBE_RULES) assert.ok(EN[r], r);
   for (const k of ['Ich bin noch da', 'Einladungen', 'Nur auf deinem eigenen Server', 'Zurücksetzen wegen Untätigkeit']) assert.ok(EN[k], k);
   assert.ok(EN_SECURITY['Gültig bis {time} Uhr, einmalig. Gib ihn niemandem weiter.']);
+});
+
+test('9.2.0 invitation page of an ordinary server: name only, no probe rules, the ordinary redeem', async () => {
+  const { h } = await import('preact');
+  const { InvitePage } = await import('../src/app/probe.js');
+  window.location.hash = '#normalTOKEN_1';
+  const calls: string[] = [];
+  const old = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    calls.push(url);
+    if (url === '/v3/invite/check') return new Response(JSON.stringify({ linkUntil: new Date(Date.now() + 3600_000).toISOString() }), { status: 200 });
+    if (url === '/v3/invite/redeem') return new Response(JSON.stringify({ pairing: { code: 'BROWSER-CODE', expiresAt: Date.now() + 600_000 }, app: { code: 'APP-CODE-9', expiresAt: Date.now() + 600_000 } }), { status: 201 });
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+  try {
+    const root = await mount(h(InvitePage, {}));
+    for (let i = 0; i < 100 && !root.querySelector('form'); i++) await tick(20);
+    assert.match(root.textContent ?? '', /Einladung zu backsAIde/);
+    assert.equal(root.querySelector('.probe-rules'), null);
+    assert.equal(root.querySelectorAll('input[type=checkbox]').length, 0);
+    const name = root.querySelector('#inv-name') as HTMLInputElement;
+    name.value = 'Nora';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    const submit = root.querySelector('button[type=submit]') as HTMLButtonElement;
+    for (let i = 0; i < 50 && submit.disabled; i++) await tick(20);
+    submit.click();
+    for (let i = 0; i < 100 && !root.querySelector('[data-invite-ready]'); i++) await tick(20);
+    assert.ok(root.querySelector('[data-invite-ready]'));
+    assert.ok(calls.includes('/v3/invite/redeem'));
+    assert.ok(!calls.some((c) => c.startsWith('/v3/probe/')));
+  } finally {
+    globalThis.fetch = old;
+  }
 });

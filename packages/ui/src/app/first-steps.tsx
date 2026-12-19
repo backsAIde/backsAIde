@@ -1,8 +1,10 @@
+import type { HelpSlot } from '@backsaide/core';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { Icon } from '../icons.js';
 import type { KeyRow } from './about.js';
+import { HelpClip, useHasVideo } from './help-videos.js';
 import type { KeysTab } from './types.js';
 
 /**
@@ -12,42 +14,19 @@ import type { KeysTab } from './types.js';
  * from the server each time (the person's own keys and the second factor); the page stores nothing.
  */
 
-export type HelpVideo = 'erste-anmeldung' | 'geraet-verbinden' | 'agent-einschalten' | 'morgen-briefing';
-
 interface Step {
   id: 'mfa' | 'app' | 'pc' | 'agent' | 'briefing';
   title: string;
   how: string;
   done?: boolean;
   go?: KeysTab;
-  video: HelpVideo;
+  video: HelpSlot;
 }
 
-export const VIDEO_TITLE: Record<HelpVideo, string> = {
-  'erste-anmeldung': 'Video: Erste Anmeldung',
-  'geraet-verbinden': 'Video: Gerät verbinden',
-  'agent-einschalten': 'Video: Agent einschalten',
-  'morgen-briefing': 'Video: Morgen-Briefing',
-};
-
-/** A short, silent help video with its still; loads only when the person presses play. */
-export function HelpClip({ id }: { id: HelpVideo }) {
-  return (
-    <video class="help-clip" src={`./hilfe/${id}.mp4`} poster={`./hilfe/${id}.jpg`} controls muted playsInline preload="none" aria-label={t(VIDEO_TITLE[id])} data-help-video={id} />
-  );
-}
-
-/** A small "Video" button on a page; the clip opens below it and closes again. */
-export function VideoButton({ id }: { id: HelpVideo }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div class="video-button" data-video-button={id}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="play" /> {open ? t('Video schließen') : t(VIDEO_TITLE[id])}
-      </button>
-      {open && <HelpClip id={id} />}
-    </div>
-  );
+/** 9.2.0: the "Video" button of a step, only where its place has a video (help-videos.tsx). */
+function StepVideoButton({ slot, pressed, onPress }: { slot: HelpSlot; pressed: boolean; onPress(): void }) {
+  if (!useHasVideo(slot).video) return null;
+  return <button onClick={onPress} aria-pressed={pressed}><Icon name="play" /> {t('Video')}</button>;
 }
 
 /** A row of `GET /v2/tokens`; `user` is set on an admin's list (all keys of the server). */
@@ -101,7 +80,7 @@ export function FirstSteps({ userId, mfaOn, native, agentOn, sim, onGo }: { user
                   <p class="tiny">{s.how}</p>
                   <div class="actions">
                     {!s.done && s.go && <button class="primary" onClick={() => { setOpen(false); onGo(s.go as KeysTab); }}>{t('Dorthin')}</button>}
-                    <button onClick={() => setClip(clip === s.id ? null : s.id)} aria-pressed={clip === s.id}><Icon name="play" /> {t('Video')}</button>
+                    <StepVideoButton slot={s.video} pressed={clip === s.id} onPress={() => setClip(clip === s.id ? null : s.id)} />
                   </div>
                   {clip === s.id && <HelpClip id={s.video} />}
                 </div>

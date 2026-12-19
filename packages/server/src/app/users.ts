@@ -106,6 +106,19 @@ export class UserService {
     return limit;
   }
 
+  /** 9.2.0: the most bytes of attachments one vault may hold; null: no limit (the default, owner 19.12.2026). */
+  vaultFilesMax(): number | null {
+    return this.directory.data.vaultFilesMax ?? null;
+  }
+
+  /** Sets (bytes) or removes (null) the limit per vault. Attachments already stored stay. */
+  async setVaultFilesMax(bytes: number | null): Promise<void> {
+    await this.directory.update((s) => {
+      if (bytes === null) delete s.vaultFilesMax;
+      else s.vaultFilesMax = bytes;
+    });
+  }
+
   async create(name: string, role: ServerRole): Promise<User> {
     const clean = name.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
     if (!clean) throw new VaultError('name missing');

@@ -43,3 +43,4 @@ export { VORGANG_LIMITS, VORGANG_QUELLEN, VORGANG_WER, type Vorgang, type Vorgan
 export * from './modules.js';
 export * from './mcp-servers.js';
 export * from './mail.js';
+export { HELP_BUILTIN, HELP_SLOTS, HELP_STILL_MAX, HELP_VIDEO_MAX, isHelpSlot, type HelpSlot } from './hilfe.js';

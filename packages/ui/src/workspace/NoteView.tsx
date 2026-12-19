@@ -395,7 +395,7 @@ export function NoteView({ ws, path, prefs, readOnly, files, actions, mode, onMo
         editor.current?.insert(snippet, at);
         at += snippet.length;
       } catch (e) {
-        actions.say(e instanceof ApiError && e.status === 413 ? tr('„{n}“ ist zu groß für den Server.', { n: f.name }) : e instanceof ApiError && e.status === 507 ? tr('Der Speicher des Servers für Anhänge ist voll.') : tr('„{n}“ konnte nicht angehängt werden.', { n: f.name }));
+        actions.say(e instanceof ApiError && e.status === 413 ? tr('„{n}“ ist zu groß für den Server.', { n: f.name }) : e instanceof ApiError && e.status === 507 ? (e.code === 'vault_full' ? tr('Dieser Tresor hat seine Grenze für Anhänge erreicht. Lösche alte Anhänge oder bitte einen Admin, die Grenze zu erhöhen.') : tr('Der Speicher des Servers für Anhänge ist voll.')) : tr('„{n}“ konnte nicht angehängt werden.', { n: f.name }));
       }
     }
   };

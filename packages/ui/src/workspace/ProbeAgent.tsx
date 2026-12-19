@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { searchLocal } from './search.js';
 import type { Workspace } from './state.js';
 import { applyLook, storedLook, type AgentLook } from '../app/look.js';
-import { VideoButton } from '../app/first-steps.js';
+import { VideoButton } from '../app/help-videos.js';
 
 /**
  * 9.1.13 (owner, 18.12.2026): the agent of a probe server for testers, as a simulation. It looks like a chat with

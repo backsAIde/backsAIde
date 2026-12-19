@@ -48,7 +48,7 @@ test('"Selbst zusammenstellen": all fifteen modules, preselected like "Nur Notiz
   (root.querySelectorAll('button.preset')[3] as HTMLButtonElement).click();
   await tick();
   const rows = [...root.querySelectorAll('.module-row')];
-  assert.equal(rows.length, 15);
+  assert.equal(rows.length, 16);
   const on = (name: string): boolean => (rows.find((r) => r.querySelector('b')?.textContent === name)?.querySelector('input') as HTMLInputElement).checked;
   assert.equal(on('Graph'), true);
   assert.equal(on('Agenten-Cockpit'), false);
@@ -66,7 +66,7 @@ test('the person\'s switches: a module the admin did not release cannot be switc
   await tick();
   await tick();
   const rows = [...root.querySelectorAll('.module-row')];
-  assert.equal(rows.length, 15);
+  assert.equal(rows.length, 16);
   const row = (name: string): Element => rows.find((r) => r.querySelector('b')?.textContent === name) as Element;
   assert.ok((row('Graph').querySelector('input') as HTMLInputElement).disabled);
   assert.match(row('Graph').textContent ?? '', /vom Admin nicht freigegeben/);

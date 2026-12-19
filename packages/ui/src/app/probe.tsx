@@ -52,13 +52,18 @@ function inviteError(e: unknown): string {
 interface Redeemed {
   pairing: { code: string; expiresAt: number };
   app: { code: string; expiresAt: number };
-  until: string;
+  /** Probe server only: the end of the trial access. */
+  until?: string;
 }
 
-/** The public invitation page. */
+/**
+ * The public invitation page. 9.2.0: an ordinary server has invitation links too (app/invites.ts, `/v3/invite/…`); the
+ * page asks there first and falls back to the probe server's own invitations when the server answers invites_off.
+ */
 export function InvitePage() {
   const [token] = useState(() => location.hash.slice(1).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64));
-  const [info, setInfo] = useState<{ accessDays: number; linkUntil: string } | null>(null);
+  const [info, setInfo] = useState<{ accessDays?: number; linkUntil: string } | null>(null);
+  const [probe, setProbe] = useState(false);
   const [err, setErr] = useState('');
   const [name, setName] = useState('');
   const [adult, setAdult] = useState(false);
@@ -71,14 +76,20 @@ export function InvitePage() {
       setErr(t('Dieser Einladungslink ist nicht gültig. Prüfe, ob du ihn vollständig kopiert hast.'));
       return;
     }
-    api<{ accessDays: number; linkUntil: string }>('POST', '/v3/probe/invite/check', { token }).then(setInfo).catch((e) => setErr(inviteError(e)));
+    api<{ linkUntil: string }>('POST', '/v3/invite/check', { token })
+      .then(setInfo)
+      .catch((e) => {
+        if (!(e instanceof ApiError && e.code === 'invites_off')) return setErr(inviteError(e));
+        setProbe(true);
+        return api<{ accessDays: number; linkUntil: string }>('POST', '/v3/probe/invite/check', { token }).then(setInfo).catch((x) => setErr(inviteError(x)));
+      });
   }, [token]);
   const send = async (e: Event): Promise<void> => {
     e.preventDefault();
     setBusy(true);
     setErr('');
     try {
-      const r = await api<Redeemed>('POST', '/v3/probe/invite/redeem', { token, name, adult, rules });
+      const r = probe ? await api<Redeemed>('POST', '/v3/probe/invite/redeem', { token, name, adult, rules }) : await api<Redeemed>('POST', '/v3/invite/redeem', { token, name });
       // The token is used up: it leaves the address bar.
       history.replaceState(null, '', location.pathname);
       setDone(r);
@@ -95,8 +106,8 @@ export function InvitePage() {
         <section class="card login apply-page" aria-labelledby="invite-done">
           <LogoCard small onHome={() => location.assign('/')} />
           <h1 id="invite-done">{t('Willkommen!')}</h1>
-          <p>{t('Dein Probe-Zugang ist eingerichtet. Er gilt bis {d}.', { d: fmtDate(Date.parse(done.until), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
-          <p class="probe-limits" role="note" data-probe-limits>{t(PROBE_LIMITS_SHORT)}</p>
+          {done.until ? <p>{t('Dein Probe-Zugang ist eingerichtet. Er gilt bis {d}.', { d: fmtDate(Date.parse(done.until), { day: 'numeric', month: 'long', year: 'numeric' }) })}</p> : <p data-invite-ready>{t('Dein Konto ist eingerichtet. Verbinde jetzt dein Handy und deinen Browser.')}</p>}
+          {done.until && <p class="probe-limits" role="note" data-probe-limits>{t(PROBE_LIMITS_SHORT)}</p>}
           <div class="card" role="region" aria-label={t('Koppelcode für die App')} data-probe-app>
             <h2>{t('Für die Android-App')}</h2>
             <p>{t('Lade die App herunter, öffne sie und scanne diesen QR-Code oder tippe den Code ein.')} <a href="/download">{t('App herunterladen')}</a></p>
@@ -128,27 +139,32 @@ export function InvitePage() {
     <div class="center">
       <section class="card login apply-page" aria-labelledby="invite-title">
         <LogoCard small onHome={() => location.assign('/')} />
-        <h1 id="invite-title">{t('Einladung zum Ausprobieren')}</h1>
-        <p class="probe-thanks muted" data-probe-thanks>{t(PROBE_THANKS)}</p>
+        <h1 id="invite-title">{probe ? t('Einladung zum Ausprobieren') : t('Einladung zu backsAIde')}</h1>
+        {probe && <p class="probe-thanks muted" data-probe-thanks>{t(PROBE_THANKS)}</p>}
         {!info && !err && <p class="muted" role="status">{t('Lade …')}</p>}
         {info && (
           <form onSubmit={(e) => void send(e)}>
-            <p>{t('Du wurdest eingeladen, backsAIde auf diesem Probe-Server auszuprobieren. Dein Zugang gilt {n} Tage.', { n: info.accessDays })}</p>
+            {probe ? <p>{t('Du wurdest eingeladen, backsAIde auf diesem Probe-Server auszuprobieren. Dein Zugang gilt {n} Tage.', { n: info.accessDays ?? 14 })}</p> : <p>{t('Du wurdest auf diesen backsAIde-Server eingeladen. Gib deinen Namen ein, dann bekommst du ein Konto mit eigenem, verschlüsseltem Tresor.')}</p>}
             <label for="inv-name">{t('Name')} *</label>
             <input id="inv-name" type="text" autocomplete="nickname" maxlength={60} required value={name} onInput={(e) => setName(e.currentTarget.value)} aria-describedby="inv-name-why" />
             <p id="inv-name-why" class="tiny muted">{t('Dein Anzeigename auf diesem Server. Ein Vorname oder Spitzname reicht.')}</p>
-            <h2>{t('Regeln für den Probe-Server')}</h2>
-            <ul class="probe-rules">{PROBE_RULES.map((r) => <li key={r}>{t(r)}</li>)}</ul>
-            <label class="check apply-consent">
-              <input type="checkbox" checked={rules} onChange={(e) => setRules(e.currentTarget.checked)} required />
-              <span>{t('Ich habe die Regeln gelesen und bin einverstanden.')} * <a href="/legal/datenschutz" target="_blank" rel="noopener">{tl('Datenschutz')}</a></span>
-            </label>
-            <label class="check apply-consent">
-              <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.currentTarget.checked)} required />
-              <span>{t('Ich bin mindestens 18 Jahre alt.')} *</span>
-            </label>
+            {probe && (
+              <>
+                <h2>{t('Regeln für den Probe-Server')}</h2>
+                <ul class="probe-rules">{PROBE_RULES.map((r) => <li key={r}>{t(r)}</li>)}</ul>
+                <label class="check apply-consent">
+                  <input type="checkbox" checked={rules} onChange={(e) => setRules(e.currentTarget.checked)} required />
+                  <span>{t('Ich habe die Regeln gelesen und bin einverstanden.')} * <a href="/legal/datenschutz" target="_blank" rel="noopener">{tl('Datenschutz')}</a></span>
+                </label>
+                <label class="check apply-consent">
+                  <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.currentTarget.checked)} required />
+                  <span>{t('Ich bin mindestens 18 Jahre alt.')} *</span>
+                </label>
+              </>
+            )}
+            {!probe && <p class="tiny muted" data-invite-privacy>{t('Für das Konto brauchst du nur einen Namen, keine E-Mail-Adresse. Mehr dazu:')} <a href="/legal/datenschutz" target="_blank" rel="noopener">{tl('Datenschutz')}</a></p>}
             {err && <p class="err" role="alert">{err}</p>}
-            <button class="primary" type="submit" disabled={busy || !rules || !adult || !name.trim()}>{busy ? t('Richte ein …') : t('Zugang einrichten')}</button>
+            <button class="primary" type="submit" disabled={busy || (probe && (!rules || !adult)) || !name.trim()}>{busy ? t('Richte ein …') : t('Zugang einrichten')}</button>
           </form>
         )}
         {!info && err && <p class="err" role="alert">{err}</p>}

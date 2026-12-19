@@ -10,8 +10,8 @@ import { extBoot, type ExtBooted, type Who } from './support/ext-boot.js';
  */
 
 describe('the module list', () => {
-  test('fifteen modules, each with a name and a line; presets name only known modules', () => {
-    assert.equal(MODULES.length, 15);
+  test('sixteen modules (9.2.0: help videos), each with a name and a line; presets name only known modules', () => {
+    assert.equal(MODULES.length, 16); // 9.2.0: + hilfe
     assert.deepEqual(MODULES.map((m) => m.id), [...MODULE_IDS]);
     for (const m of MODULES) assert.ok(m.name && m.info, m.id);
     for (const list of Object.values(PRESETS)) for (const id of list) assert.ok((MODULE_IDS as readonly string[]).includes(id), id);
@@ -27,7 +27,7 @@ describe('the module list', () => {
     assert.equal(moduleOn('claude', {}, { claude: false }), true, 'the Claude module is the admin\'s choice');
     assert.equal(moduleOn('claude', { claude: false }, {}), false);
     assert.deepEqual(cleanSwitches({ graph: false, nix: true, chat: 'ja', pdf: true }), { graph: false, pdf: true });
-    assert.equal(Object.keys(modulesFor(undefined, undefined)).length, 15);
+    assert.equal(Object.keys(modulesFor(undefined, undefined)).length, 16);
   });
 
   test('8.1.0: a module new since 8.0 is not released until the admin decides; presets decide it', () => {
@@ -81,7 +81,7 @@ describe('modules on a server', () => {
     assert.equal((me.modules as Record<string, boolean>).cockpit, true);
     assert.equal((me.modules as Record<string, boolean>).chat, false);
     const list = await b.call(web, 'GET', '/v3/admin/modules');
-    assert.equal((list.body.modules as unknown[]).length, 15);
+    assert.equal((list.body.modules as unknown[]).length, 16);
     // An existing server is never put back into waiting.
     await b.service.users.markModulesPending();
     assert.equal(b.service.users.modulesPending(), false);

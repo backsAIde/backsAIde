@@ -13,6 +13,8 @@ import { HttpError, json, sendError } from './api/rest/util.js';
 import { v2Routes } from './api/rest/v2.js';
 import { v3Routes } from './api/rest/v3.js';
 import { applyRoutes } from './api/rest/apply.js';
+import { hilfeRoutes } from './api/rest/hilfe.js';
+import { inviteRoutes } from './api/rest/invites.js';
 import { probeRoutes } from './api/rest/probe.js';
 import { extRoutes } from './api/rest/ext.js';
 import { mailRoutes } from './api/rest/mail.js';
@@ -29,7 +31,7 @@ export { json };
 
 /** Plain HTTP, or HTTPS only when a certificate is given (then there is no unencrypted listener at all). */
 export function createHttpServer(service: Service, extraHandler?: Handler, tls?: TlsMaterial, updater?: UpdateControl, oauth: OAuthStore = new OAuthStore()): Server {
-  const router = new Router().add(...v2Routes({ ...(updater ? { updater } : {}), selfTls: () => selfTls, publicOrigin: () => publicOriginNow }), ...v3Routes(), ...applyRoutes(), ...probeRoutes(), ...extRoutes(), ...mailRoutes(), ...languageRoutes(), ...zustandRoutes(), ...claudeConnectRoutes(oauth));
+  const router = new Router().add(...v2Routes({ ...(updater ? { updater } : {}), selfTls: () => selfTls, publicOrigin: () => publicOriginNow }), ...v3Routes(), ...applyRoutes(), ...probeRoutes(), ...inviteRoutes(), ...hilfeRoutes(), ...extRoutes(), ...mailRoutes(), ...languageRoutes(), ...zustandRoutes(), ...claudeConnectRoutes(oauth));
   const listener = (req: IncomingMessage, res: ServerResponse): void => {
     // 7.1: a key of the Agenten-Cockpit works only through the loopback agent gateway, nowhere else.
     if (agentKeyOutside(service, req)) {

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { PROBE_MAX_VAULT } from '../../app/probe.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CryptoError } from '../../crypto/envelope.js';
 import { LEGAL_DOCS, legalText, type LegalDoc } from '../../legal.js';
@@ -715,11 +714,9 @@ export async function filePut(c: Call, hash: string, vaultId: string): Promise<v
   }
   const body = await readBytes(c.req, c.service.files.maxFileBytes);
   if (createHash('sha256').update(body).digest('hex') !== hash) throw new HttpError(400, 'hash_mismatch');
-  // 9.1.13: a tester of a probe server keeps at most PROBE_MAX_VAULT of attachments in a vault.
-  if (c.service.probe.isTester(c.principal.userId) && !c.service.vaults.hasFile(hash, vaultId)) {
-    const used = c.service.vaults.filesOf(vaultId).reduce((n, f) => n + f.size, 0);
-    if (used + body.length > PROBE_MAX_VAULT) throw new HttpError(507, 'store_full');
-  }
+  // 9.1.13 / 9.2.0: the probe tester's and the admin's limit per vault; attachments already there stay.
+  const full = c.service.attachmentRoom(c.principal.userId, vaultId, hash, body.length);
+  if (full) throw new HttpError(507, full.code, full.message ? { message: full.message } : undefined);
   try {
     const given = typeof raw === 'string' ? decodeLabel(raw) : '';
     const meta = await c.service.files.put(body, given);

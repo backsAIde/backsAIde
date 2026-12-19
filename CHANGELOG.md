@@ -8,6 +8,29 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.2.0] – 19.12.2026
+
+Details: `docs/versionen/9.2.0.md`. Übernommen vom Probe-Server, was jedem Server nützt.
+
+### Neu
+- **Per Link einladen:** Unter Verwaltung, Einladungen erzeugt ein Admin einen Einladungslink (einmal gültig, 1 bis
+  7 Tage, nur einmal angezeigt, zurückziehbar). Die Person öffnet ihn, gibt nur ihren Namen ein und bekommt ihr
+  Konto samt QR-Code für die App und Koppelcode für den Browser. Ohne Altersbestätigung und Regeln des Probe-Servers;
+  die Höchstzahl der Personen gilt. Gespeichert wird vom Link nur ein Prüfwert.
+- **Beispielnotizen:** Beim Anlegen (Benutzer) und beim Einladen kann der Admin einem neuen, leeren Tresor vier kurze
+  Beispielnotizen mitgeben (Häkchen ab Werk an). Vorhandene Tresore bleiben unberührt.
+- **Speicher je Tresor:** Unter Verwaltung, Speicher steht der belegte Platz je Tresor. Eine Grenze für Anhänge je
+  Tresor lässt sich setzen; ab Werk gibt es keine. Über der Grenze nimmt der Tresor keine neuen Anhänge an (507 mit
+  klarer Meldung), vorhandene bleiben.
+- **Hilfe-Videos ohne neuen Bau:** Jeder Reiter hat einen Platz für ein Erklärvideo. Ein Admin lädt unter Verwaltung,
+  Hilfe-Videos MP4 und Standbild hoch, ersetzt mitgelieferte Videos oder löscht eigene. Ohne Video gibt es keinen
+  Knopf. Die Videos liegen im Datenordner unter `hilfe/` und kommen nicht in die Sicherung. Neues Modul
+  „Hilfe-Videos“, bei der Einrichtung abwählbar, auf bestehenden Servern ohne Zutun an.
+
+### Geändert
+- Datenschutzhinweis (DATENSCHUTZ.md und Seite Datenschutz) um Einladungslink und Hilfe-Videos ergänzt; neue
+  Textversion `2026-12-19c-entwurf` (der Betreiber bestätigt die Angaben einmal neu).
+
 ## [9.1.20] – 19.12.2026
 
 Details: `docs/versionen/9.1.20.md`.

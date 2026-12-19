@@ -636,6 +636,16 @@ export class VaultService {
     return false;
   }
 
+  /** 9.2.0: bytes of all attachments per vault, in one pass (for the limits and the storage page). */
+  fileBytes(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const [hash, vaults] of Object.entries(this.dir.files)) {
+      const size = this.files.meta(hash)?.size ?? 0;
+      for (const v of vaults) out.set(v, (out.get(v) ?? 0) + size);
+    }
+    return out;
+  }
+
   /** 9.1.0: whether the attachment already belongs to this vault. */
   hasFile(hash: string, vaultId: string): boolean {
     return (this.dir.files[hash] ?? []).includes(vaultId);

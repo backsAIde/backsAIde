@@ -276,7 +276,9 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
     console.log('Open the address of this server in the browser and enter the code. The access key is then made and handed to that browser once.\n');
   }
   const mcp = mcpHandler(service);
-  const ui = uiHandler();
+  // 9.2.0: help videos an admin uploaded take the place of the built-in ones.
+  // 9.2.0: with the module off the uploaded videos are not served either (the built-in ones stay, they show only sample data).
+  const ui = uiHandler((p) => (service.users.serverModules().hilfe === false ? Promise.resolve(null) : service.hilfe.file(p)));
   const download = downloadHandler(undefined, undefined, () => service.operator.publicData());
   const legal = legalHandler(() => service.operator.publicData());
   let tlsFiles = env.BSA_TLS_CERT || env.BSA_TLS_KEY ? { cert: env.BSA_TLS_CERT ?? '', key: env.BSA_TLS_KEY ?? '' } : null;

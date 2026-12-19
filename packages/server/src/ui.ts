@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
+import type { ServedFile } from './app/hilfe.js';
 import type { Handler } from './http.js';
 import { UI_ASSETS } from './ui-assets.generated.js';
 
@@ -52,16 +55,34 @@ export function byteRange(a: string, b: string, size: number): [number, number] 
   return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to && from < size ? [from, to] : null;
 }
 
-/** Serves the embedded web UI: its files, the start page and the app's own page addresses. */
-export function uiHandler(): Handler {
+/** Sends the bytes from `from` to `to`; a file that vanished meanwhile or a reader that left only ends the answer. */
+async function send(head: boolean, src: ServedFile, res: ServerResponse, from: number, to: number): Promise<void> {
+  const body = head || to < from ? undefined : src.body(from, to);
+  if (body === undefined || Buffer.isBuffer(body)) {
+    res.end(body);
+    return;
+  }
+  await pipeline(body, res).catch(() => res.destroy());
+}
+
+/** An embedded file of the UI for a path (the app's own page addresses get the start page); null when there is none. */
+function embedded(pathname: string): ServedFile | null {
+  const asset = UI_ASSETS[pathname === '/' ? '/index.html' : pathname] ?? (APP_PATHS.test(pathname) ? UI_ASSETS['/index.html'] : undefined);
+  if (!asset) return null;
+  const body = bytesOf(asset);
+  return { type: asset.type, tag: etagOf(asset), size: body.length, body: (from, to) => body.subarray(from, to + 1) };
+}
+
+/**
+ * Serves the embedded web UI: its files, the start page and the app's own page addresses.
+ * 9.2.0: `own` gives a file the admin uploaded in place of an embedded one (help videos, app/hilfe.ts); null: the embedded.
+ */
+export function uiHandler(own?: (pathname: string) => Promise<ServedFile | null>): Handler {
   return async (req, res, _session, url) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-    const asset = UI_ASSETS[url.pathname === '/' ? '/index.html' : url.pathname] ?? (APP_PATHS.test(url.pathname) ? UI_ASSETS['/index.html'] : undefined);
-    if (!asset) return false;
-    const body = bytesOf(asset);
-    // 9.0.0 (design check): "no-cache" without a validator made the browser load everything again on every visit
-    // (about 600 KB of fonts alone). With an ETag it only asks; same content gives a 304, a new version loads at once.
-    const tag = etagOf(asset);
+    const src = (own ? await own(url.pathname).catch(() => null) : null) ?? embedded(url.pathname);
+    if (!src) return false;
+    const { type, tag, size } = src;
     // Review 9.0.0 (L1): the 304 carries the security headers too, so a release that changes only a header policy reaches
     // browsers that keep the page from an earlier version (index.html itself hardly ever changes).
     const common = {
@@ -80,29 +101,29 @@ export function uiHandler(): Handler {
       return true;
     }
     // 9.1.19: the help videos: Safari plays a video only from a server that answers byte ranges (one range is enough).
-    const video = asset.type.startsWith('video/');
+    const video = type.startsWith('video/');
     if (video) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? '').trim());
-      const range = m ? byteRange(m[1] ?? '', m[2] ?? '', body.length) : null;
+      const range = m ? byteRange(m[1] ?? '', m[2] ?? '', size) : null;
       if (m && !range) {
-        res.writeHead(416, { ...common, 'content-range': `bytes */${body.length}` });
+        res.writeHead(416, { ...common, 'content-range': `bytes */${size}` });
         res.end();
         return true;
       }
       if (range) {
         const [from, to] = range;
-        res.writeHead(206, { ...common, 'content-type': asset.type, 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${to}/${body.length}`, 'content-length': to - from + 1 });
-        res.end(req.method === 'HEAD' ? undefined : body.subarray(from, to + 1));
+        res.writeHead(206, { ...common, 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${to}/${size}`, 'content-length': to - from + 1 });
+        await send(req.method === 'HEAD', src, res, from, to);
         return true;
       }
     }
     res.writeHead(200, {
       ...common,
-      'content-type': asset.type,
-      'content-length': body.length,
+      'content-type': type,
+      'content-length': size,
       ...(video ? { 'accept-ranges': 'bytes' } : {}),
     });
-    res.end(req.method === 'HEAD' ? undefined : body);
+    await send(req.method === 'HEAD', src, res, 0, size - 1);
     return true;
   };
 }

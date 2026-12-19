@@ -50,6 +50,7 @@ const rx = (s: string): RegExp => new RegExp(`^/v3/vaults/${VAULT}${s}$`);
 
 const SERVER_ROLES: readonly ServerRole[] = ['admin', 'member'];
 const VAULT_ROLES: readonly VaultRole[] = ['owner', 'editor', 'reader'];
+const MB = 1024 * 1024;
 /** Exceptions never make somebody an owner (that is a membership, and a personal vault has only one owner). */
 const RULE_ROLES: readonly RuleRole[] = ['editor', 'reader', 'none'];
 const CLAUDE: readonly ClaudeAccess[] = ['none', 'read', 'append', 'write'];
@@ -471,7 +472,8 @@ export function v3Routes(): Route[] {
         const b = await readObject(c.req);
         let made: Awaited<ReturnType<typeof c.service.createUser>>;
         try {
-          made = await c.service.createUser(str(b, 'name', 80), b.role === undefined ? 'member' : pick(b.role, SERVER_ROLES, 'role'));
+          // 9.2.0: `examples` fills the new personal vault with example notes (the page ticks it by default).
+          made = await c.service.createUser(str(b, 'name', 80), b.role === undefined ? 'member' : pick(b.role, SERVER_ROLES, 'role'), b.examples === true);
         } catch (e) {
           if (e instanceof MemberLimitError) throw new HttpError(409, 'member_limit', { limit: e.limit, message: memberLimitText(e.limit) });
           throw e;
@@ -520,6 +522,27 @@ export function v3Routes(): Route[] {
         const n = b.maxMembers;
         if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_USERS) throw new HttpError(400, 'bad_request', { field: 'maxMembers', message: `Bitte eine ganze Zahl von 1 bis ${MAX_USERS} angeben.` });
         json(c.res, 200, { maxMembers: await c.service.users.setMaxMembers(n), members: c.service.users.users().length });
+      },
+    },
+    {
+      // 9.2.0: the attachment limit per vault in MB (null: none, the default). Stored in the encrypted directory.
+      method: 'GET', path: '/v3/admin/speicher', admin: true, noClaude: true,
+      run: (c) => {
+        const max = c.service.users.vaultFilesMax();
+        const owners = new Map(c.service.users.users().map((u) => [u.id, u.name] as const));
+        const used = c.service.vaults.fileBytes();
+        const vaults = c.service.users.directory.data.vaults.map((v) => ({ id: v.id, name: v.name, kind: v.kind, ...(v.ownerId ? { owner: owners.get(v.ownerId) ?? '' } : {}), usedMb: Math.ceil((used.get(v.id) ?? 0) / MB) }));
+        json(c.res, 200, { vaultMaxMb: max === null ? null : Math.round(max / MB), vaults });
+      },
+    },
+    {
+      method: 'PUT', path: '/v3/admin/speicher', admin: true, noClaude: true, browserOnly: true,
+      run: async (c) => {
+        const b = await readObject(c.req);
+        const n = b.vaultMaxMb;
+        if (n !== null && (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 1_000_000)) throw new HttpError(400, 'bad_request', { field: 'vaultMaxMb', message: 'Bitte eine ganze Zahl in MB angeben oder die Grenze ausschalten.' });
+        await c.service.users.setVaultFilesMax(n === null ? null : n * MB);
+        json(c.res, 200, { vaultMaxMb: n });
       },
     },
     {

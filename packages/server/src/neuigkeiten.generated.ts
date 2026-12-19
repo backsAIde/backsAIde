@@ -3,6 +3,25 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.2.0",
+    "date": "2026-12-19",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Per Link einladen: Ein Admin schickt einen Einladungslink. Die Person gibt nur ihren Namen ein und bekommt ihr Konto.",
+      "Neue Personen können auf Wunsch ein paar Beispielnotizen zum Ausprobieren bekommen.",
+      "Speicher je Tresor: Ein Admin kann die Menge an Anhängen pro Tresor begrenzen. Ab Werk gibt es keine Grenze.",
+      "Hilfe-Videos: Jeder Reiter hat einen Platz für ein Erklärvideo. Ein Admin lädt Videos selbst hoch, ganz ohne Update. Wer keine Videos möchte, schaltet das Modul aus."
+    ],
+    "en": [
+      "Invite by link: an admin sends an invitation link. The person enters only their name and gets their account.",
+      "New people can get a few example notes to try things out, if the admin wants.",
+      "Storage per vault: an admin can limit the attachments of each vault. By default there is no limit.",
+      "Help videos: every tab has a place for an explainer video. An admin uploads videos without any update. If you want no videos, switch the module off."
+    ]
+  },
+  {
     "version": "9.1.20",
     "date": "2026-12-19",
     "kind": [

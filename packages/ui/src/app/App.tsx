@@ -1,3 +1,4 @@
+import type { HelpSlot } from '@backsaide/core';
 import type { ComponentChildren, VNode } from 'preact';
 import { MailSetup, ModulesSetup } from './modules-panel.js';
 import { endSession, takeIdleFlag } from '../session-end.js';
@@ -40,6 +41,7 @@ import { TermLink } from '../ext/terminal.js';
 import { IdleWarning, idleNotice, useIdleSignOut } from './idle.js';
 import { ProbeLockedDialog } from './probe.js';
 import { FirstSteps } from './first-steps.js';
+import { VideoButton } from './help-videos.js';
 import { onAutoSignOut } from './auto-signout.js';
 import { NewsDialog, loadUnseenNews, type NewsItem } from './neuigkeiten.js';
 import { RatingDialog, loadRatingDue } from './bewertung.js';
@@ -53,6 +55,9 @@ import { reachableSettings, revealSetting, settingCommand, type SettingEntry } f
 
 type Phase = 'boot' | 'login' | 'app' | 'reserve' | 'failed';
 type Page = 'notes' | 'settings' | 'keys' | 'about' | 'legal' | 'trash' | 'skills' | 'overview' | 'admin' | 'mail';
+
+/** 9.2.0: the help video place of each page (workspace views have their own, see Workspace.tsx). */
+const PAGE_VIDEO: Partial<Record<Page, HelpSlot>> = { settings: 'einstellungen', trash: 'papierkorb', skills: 'skills', mail: 'mail' };
 
 const BANNER_MS = 7000;
 
@@ -758,6 +763,8 @@ export function App() {
             {page === 'trash' && ws && <TrashPage ws={ws} say={say} onRestored={(p) => { ws.open(p); setPage('notes'); }} />}
             {page === 'skills' && mod('skills') && <SkillsView say={say} />}
             {page === 'mail' && <MailSetup admin={isAdmin} inApp={native} say={say} />}
+            {/* 9.2.0: the help video place of the page (shown only when it has a video). */}
+            {PAGE_VIDEO[page] && <VideoButton id={PAGE_VIDEO[page]} />}
             {page === 'keys' && <KeysView tab={keysTab} onTab={setKeysTab} mfa={mfa} onMfa={loadMfa} onReserve={loadReserve} say={say} />}
             {page === 'settings' && <Settings key={jump} settings={settings} onChange={saveSettings} vault={vault} onLogout={() => void logout()} say={say} admin={isAdmin} />}
             {page === 'about' && <AboutView onHome={() => setPage('notes')} onLegal={(d) => { setLegalDoc(d); setPage('legal'); }} />}

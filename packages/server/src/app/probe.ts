@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { FailLimit, TOKEN_SHAPE, hashToken, newToken } from './invite-token.js';
 import type { Service } from '../service.js';
 import { newId, type DirectoryState, type User } from '../users/directory.js';
 import { probeSeed } from './probe-seed.js';
@@ -86,16 +86,13 @@ export interface ProbeStatus {
   until?: string;
 }
 
-const hashToken = (t: string): string => createHash('sha256').update(t, 'utf8').digest('hex');
-const tokenShape = /^[A-Za-z0-9_-]{43}$/;
 
 export class ProbeService {
   /** Last input per person (memory only). */
   private readonly last = new Map<string, number>();
   /** People whose content changed since their last reset (or who were active since the start). */
   private readonly dirty = new Set<string>();
-  private readonly fails = new Map<string, number[]>();
-  private readonly pepper = randomBytes(32);
+  private readonly limit = new FailLimit(PROBE_FAILS_PER_HOUR, () => this.now(), () => new ProbeError('rate'));
   private chain: Promise<unknown> = Promise.resolve();
   private timer: NodeJS.Timeout | null = null;
 
@@ -160,7 +157,7 @@ export class ProbeService {
     const days = Math.floor(accessDays);
     if (!Number.isFinite(days) || days < 1 || days > PROBE_MAX_ACCESS_DAYS) throw new ProbeError('bad_input');
     const note = label?.trim().slice(0, PROBE_LABEL_MAX) || undefined;
-    const token = randomBytes(32).toString('base64url');
+    const token = newToken();
     const t = this.now();
     const inv: ProbeInvite = { id: newId(), hash: hashToken(token), createdAt: new Date(t).toISOString(), linkUntil: new Date(t + PROBE_LINK_MS).toISOString(), accessDays: days, ...(note ? { label: note } : {}) };
     await this.service.users.directory.update((s) => {
@@ -185,27 +182,13 @@ export class ProbeService {
 
   // ---- redeeming (public) ----
 
-  private senderKey(sender: string): string {
-    return createHmac('sha256', this.pepper).update(sender).digest('hex').slice(0, 32);
-  }
-
-  private checkRate(sender: string): string {
-    const key = this.senderKey(sender);
-    const t = this.now();
-    const recent = (this.fails.get(key) ?? []).filter((x) => t - x < 3600_000);
-    this.fails.set(key, recent);
-    if (recent.length >= PROBE_FAILS_PER_HOUR) throw new ProbeError('rate');
-    if (this.fails.size > 5000) for (const [k, v] of this.fails) if (!v.some((x) => t - x < 3600_000)) this.fails.delete(k);
-    return key;
-  }
-
   private fail(key: string, code: ProbeError['code']): never {
-    this.fails.get(key)?.push(this.now());
+    this.limit.count(key);
     throw new ProbeError(code);
   }
 
   private find(token: string): ProbeInvite | null {
-    if (!tokenShape.test(token)) return null;
+    if (!TOKEN_SHAPE.test(token)) return null;
     const h = hashToken(token);
     return (this.dir().probeInvites ?? []).find((i) => i.hash === h) ?? null;
   }
@@ -213,7 +196,7 @@ export class ProbeService {
   /** What the invitation page shows before redeeming. */
   check(token: string, sender: string): { accessDays: number; linkUntil: string } {
     if (!this.enabled) throw new ProbeError('invalid');
-    const key = this.checkRate(sender);
+    const key = this.limit.check(sender);
     const inv = this.find(token);
     if (!inv) this.fail(key, 'invalid');
     if (inv.usedAt) this.fail(key, 'used');
@@ -230,7 +213,7 @@ export class ProbeService {
       if (!this.enabled) throw new ProbeError('invalid');
       const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').trim();
       if (!clean || clean.length > PROBE_NAME_MAX || confirmed.adult !== true || confirmed.rules !== true) throw new ProbeError('bad_input');
-      const key = this.checkRate(sender);
+      const key = this.limit.check(sender);
       const inv = this.find(token);
       if (!inv) this.fail(key, 'invalid');
       if (inv.usedAt) this.fail(key, 'used');

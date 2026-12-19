@@ -5,7 +5,7 @@ import { useConfirm, type Say } from '../common.js';
 import { fmtDate, getLang, t, tl, ts } from '../i18n.js';
 import { CopyButton } from './auth.js';
 import { LogoCard } from './brand.js';
-import { VideoButton } from './first-steps.js';
+import { VideoButton } from './help-videos.js';
 import { browserOnlyText } from './browser-only.js';
 import { useShareOrigin } from '../public-origin.js';
 
@@ -131,7 +131,7 @@ export function ApplyPage() {
         <LogoCard small onHome={() => location.assign('/')} />
         <h1 id="apply-title">{info?.probe ? t('Einladung anfordern') : t('Bewerben')}</h1>
         {info?.probe && <p data-apply-probe>{t('Das ist ein Probe-Server. Nimmt der Betreiber deine Anfrage an, bekommst du über deinen privaten Link eine Einladung: einen Testzugang mit Agent, der nach einigen Tagen endet. Einrichten kann ihn nur, wer mindestens 18 Jahre alt ist.')}</p>}
-        {info?.probe && <VideoButton id="erste-anmeldung" />}
+        {info?.probe ? <VideoButton id="erste-anmeldung" /> : <VideoButton id="bewerbung" />}
         {loadErr && <p class="err" role="alert">{loadErr}</p>}
         {!info && !loadErr && <p class="muted" role="status">{t('Lade …')}</p>}
         {info && !info.available && <p role="status">{info.reason === 'locked' ? applyError(new ApiError(503, 'server_locked', {})) : applyError(new ApiError(404, 'applications_off', {}))}</p>}

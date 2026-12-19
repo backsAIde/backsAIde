@@ -20,6 +20,9 @@ export function serviceSink(service: Service, target?: ImportTarget): Sink {
       return new Set(service.vaults.filesOf(t.vaultId).map((f) => f.hash));
     },
     async putFile(hash, data, name, folder) {
+      // 9.2.0 (security review): the limit per vault holds for an import too; the import stops before any note is written.
+      const full = service.attachmentRoom(t.principal?.userId ?? null, t.vaultId, hash, data.length);
+      if (full) throw new ImportError(full.message ?? `Anhang ${name}: der Tresor ist voll.`);
       const meta = await service.files.put(Buffer.from(data), name);
       if (meta.hash !== hash) throw new ImportError(`Anhang ${name}: Prüfsumme stimmt nicht.`);
       // Its home is the folder of the notes that use it, so it never becomes readable for the whole vault (IND-8).
