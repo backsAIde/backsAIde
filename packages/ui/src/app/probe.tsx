@@ -114,6 +114,8 @@ export function InvitePage() {
             <p>{t('Öffne im Browser {url}, tippe auf „Weitere Möglichkeiten“ und gib unter „Mit Koppelcode anmelden“ diesen Code ein:', { url: origin })}</p>
             <p><strong>{t('Koppelcode:')}</strong> <code class="secret" data-browser-code>{done.pairing.code}</code> <CopyButton text={done.pairing.code} what={t('Koppelcode')} /></p>
             <p class="muted tiny">{ts('Gültig bis {time} Uhr, einmalig. Gib ihn niemandem weiter.', { time: fmtDate(done.pairing.expiresAt, { hour: '2-digit', minute: '2-digit' }) })}</p>
+            {/* 9.1.18: the codes here are shown once; a new one for the PC comes from the app at any time. */}
+            <p class="muted tiny" data-pc-later>{t('Später am PC anmelden geht jederzeit über die App: Menü, Schlüssel, Gerät verbinden, „Am PC anmelden“ (mit einem Code aus deiner Authenticator-App).')}</p>
           </div>
           <p class="tiny"><a href="/legal/impressum">{tl('Impressum')}</a> · <a href="/legal/datenschutz">{tl('Datenschutz')}</a></p>
         </section>

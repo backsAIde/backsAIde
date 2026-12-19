@@ -3,6 +3,21 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.18",
+    "date": "2026-12-19",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "App: Unter Menü, Schlüssel, Gerät verbinden gibt es „Am PC anmelden“. Mit einem frischen Code aus der Authenticator-App holt die App einen neuen Koppelcode für den PC.",
+      "Probe-Server: Die Anfrage einer Einladung fragt jetzt wie der Probezugang nach mindestens 18 Jahren."
+    ],
+    "en": [
+      "App: Menu, Keys, Connect device now has “Sign in on a PC”. With a fresh code from the authenticator app, the app fetches a new pairing code for the PC.",
+      "Probe server: asking for an invitation now asks for at least 18 years, like the trial access."
+    ]
+  },
+  {
     "version": "9.1.17",
     "date": "2026-12-19",
     "kind": [

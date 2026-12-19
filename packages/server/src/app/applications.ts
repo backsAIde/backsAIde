@@ -31,6 +31,15 @@ export const AGE_TEXT = {
   en: 'I am at least 16 years old.',
 } as const;
 
+/**
+ * 9.1.18 (owner, legal review): on a probe server an accepted request leads to a trial access, whose rules ask for 18
+ * (probe.tsx), so the request asks for 18 too. Nobody under 18 leaves name and contact for an access they cannot get.
+ */
+export const AGE_TEXT_PROBE = {
+  de: 'Ich bin mindestens 18 Jahre alt.',
+  en: 'I am at least 18 years old.',
+} as const;
+
 export const APPLY_MAX = { name: 80, message: 1000, contact: 200, intro: 500 } as const;
 /** Undecided applications are deleted after this time. */
 export const APPLY_OPEN_DAYS = 30;
@@ -131,7 +140,8 @@ export interface AdminApplication {
   message: string;
   contact: string;
   createdAt: string;
-  consent: { at: string; version: string; lang: 'de' | 'en'; sha256: string } | null;
+  /** `age`: the age box was confirmed; `ageText` (9.1.18): its exact wording (16, or 18 on a probe server). */
+  consent: { at: string; version: string; lang: 'de' | 'en'; sha256: string; age?: boolean; ageText?: string } | null;
 }
 
 export class ApplicationService {
@@ -171,13 +181,19 @@ export class ApplicationService {
     return next;
   }
 
+  /** The age box of this server: 18 on a probe server, else 16. */
+  private ageText(): { de: string; en: string } {
+    return this.service.probe.enabled ? AGE_TEXT_PROBE : AGE_TEXT;
+  }
+
   publicInfo(): PublicApplyInfo {
     const s = this.store.settings;
     if (!s.enabled) return { available: false, reason: 'off' };
+    const age = this.ageText();
     return {
       available: true,
       intro: s.intro,
-      consent: { version: LEGAL_TEXT_VERSION, de: { text: CONSENT_TEXT.de, sha256: consentHash('de') }, en: { text: CONSENT_TEXT.en, sha256: consentHash('en') }, age: { de: AGE_TEXT.de, en: AGE_TEXT.en } },
+      consent: { version: LEGAL_TEXT_VERSION, de: { text: CONSENT_TEXT.de, sha256: consentHash('de') }, en: { text: CONSENT_TEXT.en, sha256: consentHash('en') }, age: { de: age.de, en: age.en } },
       max: APPLY_MAX,
       ...(this.service.probe.enabled ? { probe: true } : {}),
     };
@@ -225,7 +241,8 @@ export class ApplicationService {
       if (this.taken.length >= this.limits.perDay) throw new ApplyError('rate');
       if (this.store.applications().filter((a) => a.status === 'eingegangen').length >= this.limits.maxOpen) throw new ApplyError('full');
       const token = randomBytes(32).toString('base64url');
-      const consent: ConsentRecord = { at: new Date(t).toISOString(), text: CONSENT_TEXT[lang], lang, version: LEGAL_TEXT_VERSION, sha256: consentHash(lang), age: { text: AGE_TEXT[lang], sha256: sha256(AGE_TEXT[lang]) } };
+      const ageText = this.ageText()[lang];
+      const consent: ConsentRecord = { at: new Date(t).toISOString(), text: CONSENT_TEXT[lang], lang, version: LEGAL_TEXT_VERSION, sha256: consentHash(lang), age: { text: ageText, sha256: sha256(ageText) } };
       const a: Application = { id: newId(), tokenHash: tokenHash(token), createdAt: t, status: 'eingegangen', name, ...(message ? { message } : {}), ...(contact ? { contact } : {}), consent };
       this.store.change({ put: [a] });
       this.taken.push(t);
@@ -338,7 +355,7 @@ export class ApplicationService {
         message: a.message ?? '',
         contact: a.contact ?? '',
         createdAt: new Date(a.createdAt).toISOString(),
-        consent: a.consent ? { at: a.consent.at, version: a.consent.version, lang: a.consent.lang, sha256: a.consent.sha256, age: a.consent.age !== undefined } : null,
+        consent: a.consent ? { at: a.consent.at, version: a.consent.version, lang: a.consent.lang, sha256: a.consent.sha256, age: a.consent.age !== undefined, ...(a.consent.age ? { ageText: a.consent.age.text } : {}) } : null,
       })),
       outcomes: counts,
     };

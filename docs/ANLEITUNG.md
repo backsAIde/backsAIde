@@ -464,7 +464,8 @@ musst. Es gibt keine E-Mail: Alles läuft über einen privaten Link.
 - **Bewerben (die Person):** Name (Pflicht, wird bei Annahme der Anzeigename), freiwillig eine kurze Nachricht und
   eine Kontaktangabe. Pflicht ist das Häkchen bei der Einwilligung (nicht vorausgefüllt): „Ich mache diese Angaben
   freiwillig und willige ein, dass der Betreiber sie zur Prüfung meiner Bewerbung speichert.“ Ebenso Pflicht (seit 7.5.0):
-  „Ich bin mindestens 16 Jahre alt.“ (Art. 8 DSGVO; auch das prüft der Server und speichert es mit). Danach zeigt die Seite
+  „Ich bin mindestens 16 Jahre alt.“ (Art. 8 DSGVO; auch das prüft der Server und speichert es mit). Auf einem
+  Probe-Server heißt das Kästchen seit 9.1.18 „Ich bin mindestens 18 Jahre alt.“, weil der Probezugang ab 18 ist. Danach zeigt die Seite
   **einmal** den privaten Status-Link. Den muss die Person speichern (Lesezeichen oder kopieren); er ist der einzige Weg
   zu ihrer Bewerbung, der Server kennt ihn nicht im Klartext.
 - **Entscheiden (Admin):** Der Reiter zeigt die Zahl offener Bewerbungen, z. B. „Bewerbungen (2)“. Je Bewerbung

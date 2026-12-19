@@ -39,7 +39,9 @@ interface StatusView {
 // German wording; translated where it is shown.
 const FIELD = { name: 'Name', message: 'Nachricht', contact: 'Kontakt' } as const;
 
-function applyError(e: unknown): string {
+function applyError(e: unknown, probe = false): string {
+  // 9.1.18: on a probe server the request asks for 18, like the trial access.
+  if (e instanceof ApiError && e.code === 'age' && probe) return t('Eine Einladung anfordern kann nur, wer mindestens 18 Jahre alt ist.');
   if (!(e instanceof ApiError)) return t('Server nicht erreichbar.');
   if (e.code === 'member_limit' && typeof e.body.message === 'string') return e.body.message;
   if (e.code === 'invalid') {
@@ -93,14 +95,14 @@ export function ApplyPage() {
     if (!info || busy) return;
     const consent = consentOf(info);
     if (!agree || !consent) return setErr(applyError(new ApiError(400, 'consent', {})));
-    if (!adult) return setErr(applyError(new ApiError(400, 'age', {})));
+    if (!adult) return setErr(applyError(new ApiError(400, 'age', {}), info?.probe === true));
     setBusy(true);
     setErr('');
     try {
       const r = await api<{ token: string }>('POST', '/v3/apply', { name, message, contact, website, consent: true, age16: true, consentHash: consent.sha256 });
       setToken(r.token);
     } catch (x) {
-      setErr(applyError(x));
+      setErr(applyError(x, info?.probe === true));
     } finally {
       setBusy(false);
     }
@@ -265,7 +267,7 @@ export function ApplyStatusPage() {
 
 // ---- Verwaltung (admins) ----
 
-interface AdminApplication { id: string; name: string; message: string; contact: string; createdAt: string; consent: { at: string; version: string; lang: 'de' | 'en'; age?: boolean } | null }
+interface AdminApplication { id: string; name: string; message: string; contact: string; createdAt: string; consent: { at: string; version: string; lang: 'de' | 'en'; age?: boolean; ageText?: string } | null }
 interface AdminData { enabled: boolean; intro: string; open: AdminApplication[]; outcomes: Record<'angenommen' | 'abgelehnt' | 'abgelaufen' | 'zurueckgezogen', number>; people: number; maxMembers: number }
 
 const dt = (iso: string): string => fmtDate(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -355,7 +357,7 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
               <p><strong>{a.name}</strong> <span class="muted tiny">{t('eingegangen {d}', { d: dt(a.createdAt) })}</span></p>
               {a.message && <p class="application-message">{a.message}</p>}
               {a.contact && <p class="tiny">{t('Kontakt:')} {a.contact}</p>}
-              <p class="tiny muted">{a.consent ? t('Einwilligung erteilt am {d}, Textversion {v}', { d: dt(a.consent.at), v: a.consent.version }) : t('Keine Einwilligung gespeichert')}{a.consent?.age ? ` · ${t('mindestens 16 Jahre bestätigt')}` : ''}</p>
+              <p class="tiny muted">{a.consent ? t('Einwilligung erteilt am {d}, Textversion {v}', { d: dt(a.consent.at), v: a.consent.version }) : t('Keine Einwilligung gespeichert')}{a.consent?.age ? ` · ${a.consent.ageText?.includes('18') ? t('mindestens 18 Jahre bestätigt') : t('mindestens 16 Jahre bestätigt')}` : ''}</p>
               <div class="actions">
                 <button type="button" class="primary" disabled={busy} onClick={() => void decide(a, true)}>{t('Annehmen')}</button>
                 <button type="button" class="danger" disabled={busy} onClick={() => void decide(a, false)}>{t('Ablehnen')}</button>

@@ -8,6 +8,23 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.18] – 19.12.2026
+
+Details: `docs/versionen/9.1.18.md`.
+
+### Neu
+- **App: „Am PC anmelden“** unter Menü, Schlüssel, Gerät verbinden. Mit einem frischen Code aus der
+  Authenticator-App holt die App beim Server einen neuen, einmaligen Koppelcode (10 Minuten), den man am PC unter
+  „Weitere Möglichkeiten“, „Mit Koppelcode anmelden“ eingibt. Die App speichert ihn nicht; ohne eingerichtete
+  Zwei-Faktor-Anmeldung zeigt sie stattdessen den Weg dorthin. Die Willkommensseite des Probe-Servers weist darauf hin.
+
+### Behoben
+- **Probe-Server: zwei verschiedene Altersgrenzen.** Die Anfrage einer Einladung fragte nach mindestens 16 Jahren,
+  der Probezugang danach nach 18. Jetzt fragt auf einem Probe-Server beides nach 18 (der Server prüft es und speichert
+  den genauen Wortlaut mit); normale Server bleiben bei 16. Datenschutzhinweise und Anleitung nennen beides, die
+  Textversion steigt auf 2026-12-19 (Betreiber bestätigen die Texte einmal neu). Ein Test prüft, dass Anfrage und
+  Probezugang dasselbe Alter verlangen.
+
 ## [9.1.17] – 19.12.2026
 
 Fehlerbehebung zu 9.1.16. Details: `docs/versionen/9.1.17.md`.

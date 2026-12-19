@@ -45,7 +45,7 @@ export function KeysView(props: { tab: KeysTab; onTab(t: KeysTab): void; mfa: Mf
       <Tabs tabs={tabs} value={props.tab} onChange={props.onTab} label={t('Schlüssel')} />
       <div class="sub" role="tabpanel">
         {props.tab === 'devices' && <DevicesTab mfa={props.mfa} say={props.say} />}
-        {props.tab === 'pair' && <PairTab say={props.say} />}
+        {props.tab === 'pair' && <PairTab say={props.say} mfaOn={props.mfa?.enabled === true} />}
         {props.tab === 'reserve' && (
           <>
             <h3>{t('Reserveschlüssel')}</h3>
@@ -123,7 +123,7 @@ export function DevicesTab({ mfa, say }: { mfa: MfaState | null; say(t: string):
 
 export type PairFor = 'android' | 'iphone' | 'other' | 'rechner';
 
-export function PairTab({ say }: { say(t: string): void }) {
+export function PairTab({ say, mfaOn = false }: { say(t: string): void; mfaOn?: boolean }) {
   const [pairCode, setPairCode] = useState<{ code: string; until: string; kind: PairFor } | null>(null);
   // 7.4.4: one pairing request at a time (every click used up one of the few open codes).
   const [busy, setBusy] = useState(false);
@@ -181,8 +181,18 @@ export function PairTab({ say }: { say(t: string): void }) {
         </p>
       )}
       <Hint more={ts('Der Code gilt 10 Minuten und nur einmal. Das neue Gerät bekommt dabei seinen eigenen Schlüssel. Nicht mehr gebrauchte Schlüssel sperrst du im Reiter „Geräte“.')}>{t('Wähle das Gerät. Für ein Handy erscheint ein QR-Code: mit der Handy-Kamera scannen, den Rest erledigt das Handy.')}</Hint>
-      {/* Pairing codes hand out a key, so the app does not make them (review 6.3b, I1). */}
-      {nativeBridge() && <p class="muted">{t('Koppelcodes für ein neues Gerät erzeugst du im Browser (Menü, Schlüssel, Neues Gerät).')}</p>}
+      {/* Pairing codes hand out a key (review 6.3b, I1): 9.1.18 the app makes one only to sign in on a PC. The page offers it
+          only with the second factor on; the server then asks for a fresh authenticator code (8.2.1). It cannot tell the
+          app from other keyed devices, so without the factor it would not refuse (docs/versionen/9.1.18.md). Nothing is
+          kept in the app. */}
+      {nativeBridge() && (
+        <>
+          <p class="muted">{t('Am PC anmelden: Die App holt mit einem frischen Code aus deiner Authenticator-App einen neuen Koppelcode. Er gilt 10 Minuten und nur einmal; die App merkt ihn sich nicht.')}</p>
+          {mfaOn
+            ? <div class="actions"><button class="primary" disabled={busy} onClick={() => void make('other')}>{t('Am PC anmelden')}</button></div>
+            : <p>{t('Am PC anmelden über die App geht nur mit Zwei-Faktor. Richte zuerst unter Schlüssel, Zwei-Faktor die Authenticator-App ein.')}</p>}
+        </>
+      )}
       {!nativeBridge() && <div class="actions">
         <button disabled={busy} onClick={() => void make('android')}>{t('Android-Handy')}</button>
         <button disabled={busy} onClick={() => void make('iphone')}>iPhone</button>
