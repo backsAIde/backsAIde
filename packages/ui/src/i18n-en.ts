@@ -2671,6 +2671,17 @@ export const EN: Record<string, string> = {
   "Video: Gerät verbinden": "Video: connect a device",
   "Video: Agent einschalten": "Video: switch on the agent",
   "Video: Morgen-Briefing": "Video: morning briefing",
+  // 9.1.20: e-mail in the menu.
+  "Lies und beantworte die Mails deines vorhandenen Postfachs (AOL, GMX, web.de und andere) in backsAIde und lege sie als Notiz ab. Das Passwort bleibt verschlüsselt auf deinem Server.": "Read and answer the mail of your existing mailbox (AOL, GMX, web.de and others) in backsAIde and keep it as a note. The password stays encrypted on your server.",
+  "Der Admin dieses Servers hat E-Mail nicht freigegeben. Frag ihn, ob er es unter Verwaltung, Module einschaltet.": "The admin of this server has not released email. Ask them to switch it on under Administration, Modules.",
+  "E-Mail richtest du einmal am PC ein. Danach ist sie auch hier in der App da.": "You set up email once on your PC. After that it is here in the app as well.",
+  "Am PC im Browser {s} öffnen und anmelden.": "On your PC, open {s} in the browser and sign in.",
+  "Am PC im Browser deinen Server öffnen (dieselbe Adresse wie in der App) und anmelden.": "On your PC, open your server in the browser (the same address as in the app) and sign in.",
+  "Menü, E-Mail, dann „E-Mail einschalten“.": "Menu, Email, then “Switch on email”.",
+  "E-Mail-Adresse und Passwort (bei AOL, GMX und web.de ein App-Passwort) eintragen und „Prüfen und speichern“ wählen.": "Enter the email address and password (an app password for AOL, GMX and web.de) and choose “Check and save”.",
+  "Danach hier in der App Menü, E-Mail wählen: Die Mails sind dann da.": "Then choose Menu, Email here in the app: your mail is there.",
+  "Schalte ein …": "Switching on …",
+  "E-Mail einschalten": "Switch on email",
 };
 
 /** 7.4.5: English of the legal wording (see `tl` in i18n.ts); language files never replace it. */

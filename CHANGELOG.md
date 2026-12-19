@@ -8,6 +8,19 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.1.20] – 19.12.2026
+
+Details: `docs/versionen/9.1.20.md`.
+
+### Neu
+- **E-Mail im Menü:** Bisher war E-Mail nur über ein kleines Briefsymbol in der linken Leiste erreichbar, und zum
+  Einschalten brauchte es zwei Schalter (Verwaltung und Einstellungen). Jetzt steht „E-Mail“ im Menü. Ist sie an,
+  öffnen sich die Postfächer. Ist sie aus, schaltet im Browser ein Knopf „E-Mail einschalten“ sie in einem Schritt ein
+  (für einen Admin samt Freigabe für den Server) und öffnet gleich „Postfächer“ zum Eintragen.
+- **In der App** schaltet der Menüpunkt nichts, sondern erklärt in vier Schritten, wie E-Mail einmal am PC im Browser
+  eingerichtet wird (mit der Adresse des Servers). Admin-Schalter bleiben wie bisher nur im Browser änderbar. Wurde
+  E-Mail inzwischen am PC eingeschaltet, öffnet die App beim nächsten Tippen gleich die Postfächer.
+
 ## [9.1.19] – 19.12.2026
 
 Details: `docs/versionen/9.1.19.md`.

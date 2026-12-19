@@ -157,6 +157,57 @@ export function AdminModules({ say }: { say: Say }) {
   );
 }
 
+/**
+ * 9.1.20 (owner): Menü, E-Mail while the module is off. In the browser one button switches it on (for an admin also the
+ * release for the server) and opens the mailboxes; the app only explains the way on the PC (admin switches stay
+ * browser-only).
+ */
+export function MailSetup({ admin, inApp, say }: { admin: boolean; inApp: boolean; say: Say }) {
+  const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState('');
+  useEffect(() => {
+    if (!inApp) return;
+    void api<{ publicUrl?: string }>('GET', '/v2/health').then((h) => setServer(h.publicUrl ?? '')).catch(() => undefined);
+    // Switched on at the PC meanwhile: this page loaded the old state; reload straight into the mailboxes.
+    void api<{ modules?: Switches }>('GET', '/v3/me').then((m) => { if (m.modules?.mail === true) location.search = 'mail'; }).catch(() => undefined);
+  }, [inApp]);
+  const blocked = !released('mail') && !admin;
+  const on = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      if (!released('mail')) await api('PUT', '/v3/admin/modules', { modules: { mail: true } });
+      await api('PUT', '/v3/me/modules', { modules: { mail: true } });
+      location.search = 'mail';
+    } catch (e) {
+      say(failText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <section class="page" data-mail-setup>
+      <h2>{t('E-Mail')}</h2>
+      <p>{t('Lies und beantworte die Mails deines vorhandenen Postfachs (AOL, GMX, web.de und andere) in backsAIde und lege sie als Notiz ab. Das Passwort bleibt verschlüsselt auf deinem Server.')}</p>
+      {blocked ? (
+        <p data-mail-blocked>{t('Der Admin dieses Servers hat E-Mail nicht freigegeben. Frag ihn, ob er es unter Verwaltung, Module einschaltet.')}</p>
+      ) : inApp ? (
+        <div data-mail-guide>
+          <p><strong>{t('E-Mail richtest du einmal am PC ein. Danach ist sie auch hier in der App da.')}</strong></p>
+          <ol>
+            <li>{server ? t('Am PC im Browser {s} öffnen und anmelden.', { s: server }) : t('Am PC im Browser deinen Server öffnen (dieselbe Adresse wie in der App) und anmelden.')}</li>
+            <li>{t('Menü, E-Mail, dann „E-Mail einschalten“.')}</li>
+            <li>{t('E-Mail-Adresse und Passwort (bei AOL, GMX und web.de ein App-Passwort) eintragen und „Prüfen und speichern“ wählen.')}</li>
+            <li>{t('Danach hier in der App Menü, E-Mail wählen: Die Mails sind dann da.')}</li>
+          </ol>
+        </div>
+      ) : (
+        <div class="actions">
+          <button class="primary" type="button" disabled={busy} onClick={() => void on()} data-mail-on>{busy ? t('Schalte ein …') : t('E-Mail einschalten')}</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** After a fresh setup: the owner picks a start suggestion (or puts the modules together). */
 export function ModulesSetup({ say }: { say: Say }) {
   const [own, setOwn] = useState<Record<ModuleId, boolean> | null>(null);

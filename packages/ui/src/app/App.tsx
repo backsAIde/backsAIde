@@ -1,5 +1,5 @@
 import type { ComponentChildren, VNode } from 'preact';
-import { ModulesSetup } from './modules-panel.js';
+import { MailSetup, ModulesSetup } from './modules-panel.js';
 import { endSession, takeIdleFlag } from '../session-end.js';
 import { FEEDBACK_URL, LICENSE_ID, noteName, sourceUrlFor, type ModuleId } from '@backsaide/core';
 import { mod, setModules } from './modules.js';
@@ -52,7 +52,7 @@ import { reachableSettings, revealSetting, settingCommand, type SettingEntry } f
  */
 
 type Phase = 'boot' | 'login' | 'app' | 'reserve' | 'failed';
-type Page = 'notes' | 'settings' | 'keys' | 'about' | 'legal' | 'trash' | 'skills' | 'overview' | 'admin';
+type Page = 'notes' | 'settings' | 'keys' | 'about' | 'legal' | 'trash' | 'skills' | 'overview' | 'admin' | 'mail';
 
 const BANNER_MS = 7000;
 
@@ -164,6 +164,11 @@ export function App() {
   // 6.6: a direct link (/open, /new, /daily, /unique) the page was opened with; it is taken off the address at once,
   // so a reload never runs it again, and it waits for the sign-in. Writing links run only after a confirmation.
   const [intent, setIntent] = useState<FlowIntent | null>(() => {
+    // 9.1.20: "?mail" after switching e-mail on (Menü, E-Mail) opens the mailboxes once.
+    if (typeof location !== 'undefined' && location.search === '?mail') {
+      history.replaceState(null, '', location.pathname);
+      return { kind: 'mail' };
+    }
     const l = typeof location === 'undefined' ? null : parseDirectLink(location.pathname, location.search);
     if (l) history.replaceState(null, '', '/');
     return l ? { kind: 'link', link: l } : null;
@@ -690,6 +695,8 @@ export function App() {
                 {mod('graph') && <button role="menuitem" onClick={openGraph}>{t('Vernetzung')}</button>}
                 {/* 9.1.0: text recognition from a photo (Claude Code on the person's computer), also in the app. */}
                 {mod('cockpit') && vault?.access !== 'read' && <button role="menuitem" data-menu-ocr="" onClick={() => { showNotes(); setIntent({ kind: 'ocr' }); }}>{t('Text aus Foto')}</button>}
+                {/* 9.1.20 (owner): e-mail in the menu: on, it opens the mailboxes; off, how to switch it on (not for testers). */}
+                {!tester && <button role="menuitem" data-menu-mail="" onClick={() => { if (mod('mail')) { showNotes(); setIntent({ kind: 'mail' }); } else go('mail'); }}>{t('E-Mail')}</button>}
                 <button role="menuitem" onClick={() => go('trash')}>{t('Papierkorb')}</button>
                 {mod('skills') && <button role="menuitem" onClick={() => go('skills')}>{t('Skills')}</button>}
                 <hr />
@@ -740,7 +747,7 @@ export function App() {
           <WorkspaceView key={ws.source.vault.id} ws={ws} settings={settings} onSettings={saveSettings} readOnly={false} say={say} appCommands={appCommands} findCommands={findCommands}
             agentAsk={agentAsk} notesAsk={notesAsk} homeAsk={homeAsk} graphAsk={graphAsk} onAgentAvailable={setAgentOn} probeAgent={me?.probe !== undefined}
             vaults={vaults}
-            intent={intent && (intent.kind === 'capture' || intent.kind === 'ocr' || linkVault === ws.source.vault.id) ? intent : null}
+            intent={intent && (intent.kind === 'capture' || intent.kind === 'ocr' || intent.kind === 'mail' || linkVault === ws.source.vault.id) ? intent : null}
             onIntentDone={() => { setIntent(null); setLinkVault(null); }}
             onSwitchVault={(id, i) => { switchVault(id); setIntent(i); }} />
         )}
@@ -750,6 +757,7 @@ export function App() {
             {page === 'overview' && ws && <OverviewPage ws={ws} />}
             {page === 'trash' && ws && <TrashPage ws={ws} say={say} onRestored={(p) => { ws.open(p); setPage('notes'); }} />}
             {page === 'skills' && mod('skills') && <SkillsView say={say} />}
+            {page === 'mail' && <MailSetup admin={isAdmin} inApp={native} say={say} />}
             {page === 'keys' && <KeysView tab={keysTab} onTab={setKeysTab} mfa={mfa} onMfa={loadMfa} onReserve={loadReserve} say={say} />}
             {page === 'settings' && <Settings key={jump} settings={settings} onChange={saveSettings} vault={vault} onLogout={() => void logout()} say={say} admin={isAdmin} />}
             {page === 'about' && <AboutView onHome={() => setPage('notes')} onLegal={(d) => { setLegalDoc(d); setPage('legal'); }} />}

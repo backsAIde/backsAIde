@@ -3,6 +3,21 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.1.20",
+    "date": "2026-12-19",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "E-Mail steht jetzt im Menü. Ist sie aus, schaltet ein Knopf sie im Browser ein und öffnet gleich die Postfächer.",
+      "In der App erklärt Menü, E-Mail kurz, wie du E-Mail einmal am PC einrichtest."
+    ],
+    "en": [
+      "Email is now in the menu. If it is off, one button in the browser switches it on and opens the mailboxes right away.",
+      "In the app, Menu, Email briefly explains how to set up email once on your PC."
+    ]
+  },
+  {
     "version": "9.1.19",
     "date": "2026-12-19",
     "kind": [

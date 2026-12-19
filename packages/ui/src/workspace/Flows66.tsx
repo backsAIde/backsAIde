@@ -35,7 +35,9 @@ export type FlowIntent =
   | { kind: 'link'; link: DirectLink }
   | { kind: 'capture'; text: string; images: SharedImage[]; from: 'share' | 'capture'; target?: string; seen?: string }
   /** 9.1.0: text recognition from a photo (the menu). */
-  | { kind: 'ocr' };
+  | { kind: 'ocr' }
+  /** 9.1.20: the mailboxes (Menü, E-Mail). */
+  | { kind: 'mail' };
 
 interface AskState {
   q: AskRequest;
@@ -360,6 +362,7 @@ export function useFlows(o: {
     o.onIntentDone();
     if (i.kind === 'capture') setCapture(i);
     else if (i.kind === 'ocr') setOcr(true);
+    else if (i.kind === 'mail') ws.openView('mail');
     else if (linkWrites(i.link)) {
       if (!o.canWrite) say(t('Du kannst in diesem Tresor nur lesen.'));
       else setLink(i.link);
