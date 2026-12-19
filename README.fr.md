@@ -10,6 +10,32 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.2.0</b> (19.12.2026) : inviter par lien, vidéos d'aide, stockage par coffre</summary>
+
+- **Inviter par lien :** Administration › Invitations crée un lien (valable une fois, 1 à 7 jours). La personne saisit
+  seulement son nom et reçoit un compte, un code QR pour l'app et un code d'appairage pour le navigateur. Du lien, seule
+  une valeur de contrôle est enregistrée. Sur demande, le nouveau coffre reçoit quatre notes d'exemple.
+- **Vidéos d'aide :** « Premiers pas » montre les étapes restantes avec de courtes vidéos. Chaque onglet a une place
+  pour une vidéo ; un admin téléverse les siennes sous Administration › Vidéos d'aide, sans nouvelle compilation. Elles
+  ne font pas partie de la sauvegarde. Désactivable comme module.
+- **Stockage par coffre :** Administration › Stockage affiche l'espace utilisé ; une limite des pièces jointes par
+  coffre est possible, aucune par défaut.
+- **E-mail dans le menu**, activé dans le navigateur d'un seul bouton ; l'app explique la configuration sur le PC.
+- **App mobile :** « Se connecter sur le PC » obtient un code d'appairage unique pour le navigateur ; l'app connaît
+  l'adresse du serveur d'où elle a été téléchargée ; l'appairage avec double authentification fonctionne aussi sur des
+  serveurs accessibles depuis internet.
+- **Nouveaux serveurs :** tous les modules activés (commandes et vrai agent restent désactivés) ; au choix un e-mail à
+  l'admin lors d'une nouvelle candidature. Code de l'authentificateur pour lancer un agent une seule fois par connexion
+  du navigateur (30 minutes au plus).
+- **Corrigé :** messages d'appairage plus clairs, avertissement en cas d'accès par adresse IP, `pair` en root dans
+  Docker, installateur Linux avec le port 80 occupé, agent Windows avec une clé refusée.
+- **Mise à jour depuis 9.1.3 :** installer le serveur par-dessus, les notes restent inchangées. L'exploitant confirme
+  une fois la notice de confidentialité modifiée. Passer l'app Android et l'agent Windows en 9.2.0. Les manuels de
+  9.1.2 restent valables. Détails dans `docs/versionen/9.2.0.md` et `CHANGELOG.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>9.1.3</b> (14.12.2026) : voix de lecture au choix, logotype</summary>
 
 - **Voix de lecture au choix :** Réglages › Général › Voix de lecture, avec un extrait à écouter. « Automatique »

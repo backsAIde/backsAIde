@@ -8,6 +8,30 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.2.0</b> (19.12.2026): invite by link, help videos, storage per vault</summary>
+
+- **Invite by link:** Administration › Invitations makes a link (single use, 1 to 7 days). The person types only their
+  name and gets an account, a QR code for the app and a pairing code for the browser. Of the link only a check value is
+  stored. On request the new vault gets four example notes.
+- **Help videos:** “First steps” shows the open steps with short explainer videos. Every tab has a place for a video;
+  an admin uploads their own under Administration › Help videos, without a new build. They are not part of the backup.
+  Can be switched off as a module.
+- **Storage per vault:** Administration › Storage shows the space used; a limit for attachments per vault is possible,
+  there is none by default.
+- **E-mail in the menu**, switched on in the browser with one button; the app explains the setup on the PC.
+- **Phone app:** “Sign in on a PC” gets a one-time pairing code for the browser; the app knows the address of the
+  server it was downloaded from; pairing with two-factor sign-in now also works on servers on the internet.
+- **New servers:** all modules on (commands and the real agent stay off); optionally a mail to the admin on a new
+  application. Authenticator code for agent starts only once per browser sign-in (at most 30 minutes).
+- **Fixed:** clearer pairing messages, warning when opened by IP address, `pair` as root in Docker, Linux installer
+  with port 80 in use, computer agent with a rejected key.
+- **Update from 9.1.3:** install the server over the old one, notes stay unchanged. The operator confirms the changed
+  privacy notice once. Bring the Android app and the computer agent to 9.2.0. The 9.1.2 handbooks still apply. Details
+  in `docs/versionen/9.2.0.md` and `CHANGELOG.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.1.3</b> (14.12.2026): choose the reading voice, word mark</summary>
 
 - **Choose the reading voice:** Settings › General › Reading voice, with a sample. “Automatic” uses the voice set in

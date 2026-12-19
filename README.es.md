@@ -10,6 +10,32 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.2.0</b> (19.12.2026): invitar con un enlace, vídeos de ayuda, almacenamiento por caja fuerte</summary>
+
+- **Invitar con un enlace:** Administración › Invitaciones crea un enlace (válido una vez, de 1 a 7 días). La persona
+  solo escribe su nombre y recibe una cuenta, un código QR para la app y un código de emparejamiento para el navegador.
+  Del enlace solo se guarda un valor de control. Si se desea, la nueva caja fuerte recibe cuatro notas de ejemplo.
+- **Vídeos de ayuda:** «Primeros pasos» muestra los pasos pendientes con vídeos cortos. Cada pestaña tiene un sitio para
+  un vídeo; un admin sube los suyos en Administración › Vídeos de ayuda, sin compilar de nuevo. No entran en la copia de
+  seguridad. Se pueden desactivar como módulo.
+- **Almacenamiento por caja fuerte:** Administración › Almacenamiento muestra el espacio usado; se puede fijar un límite
+  de adjuntos por caja fuerte, por defecto no hay ninguno.
+- **Correo en el menú**, activado en el navegador con un botón; la app explica la configuración en el PC.
+- **App móvil:** «Iniciar sesión en el PC» obtiene un código de emparejamiento único para el navegador; la app conoce la
+  dirección del servidor desde el que se descargó; el emparejamiento con verificación en dos pasos funciona ahora también
+  en servidores accesibles desde internet.
+- **Servidores nuevos:** todos los módulos activados (los comandos y el agente real siguen desactivados); opcionalmente
+  un correo al admin ante una nueva solicitud. Código del autenticador para iniciar agentes solo una vez por inicio de
+  sesión en el navegador (30 minutos como máximo).
+- **Corregido:** mensajes de emparejamiento más claros, aviso al abrir por dirección IP, `pair` como root en Docker,
+  instalador de Linux con el puerto 80 ocupado, agente de Windows con una clave rechazada.
+- **Actualizar desde 9.1.3:** instalar el servidor encima, las notas no cambian. El operador confirma una vez el aviso
+  de privacidad modificado. Llevar la app Android y el agente de Windows a 9.2.0. Los manuales de 9.1.2 siguen valiendo.
+  Detalles en `docs/versionen/9.2.0.md` y `CHANGELOG.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.1.3</b> (14.12.2026): voz de lectura a elegir, logotipo</summary>
 
 - **Voz de lectura a elegir:** Ajustes › General › Voz de lectura, con una muestra. «Automático» usa la voz ajustada

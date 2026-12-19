@@ -8,6 +8,30 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.2.0</b> (19.12.2026): Per Link einladen, Hilfe-Videos, Speicher je Tresor</summary>
+
+- **Per Link einladen:** Verwaltung › Einladungen erzeugt einen Link (einmal gültig, 1 bis 7 Tage). Die Person gibt
+  nur ihren Namen ein und bekommt Konto, QR-Code für die App und Koppelcode für den Browser. Gespeichert wird vom Link
+  nur ein Prüfwert. Auf Wunsch bekommt der neue Tresor vier Beispielnotizen.
+- **Hilfe-Videos:** „Erste Schritte“ zeigt die offenen Schritte mit kurzen Erklärvideos. Jeder Reiter hat einen Platz
+  für ein Video; ein Admin lädt eigene unter Verwaltung › Hilfe-Videos hoch, ohne neuen Bau. Sie kommen nicht in die
+  Sicherung. Abschaltbar als Modul.
+- **Speicher je Tresor:** Verwaltung › Speicher zeigt den belegten Platz; eine Grenze für Anhänge je Tresor ist
+  möglich, ab Werk gibt es keine.
+- **E-Mail im Menü**, im Browser mit einem Knopf eingeschaltet; die App erklärt die Einrichtung am PC.
+- **Handy-App:** „Am PC anmelden“ holt einen einmaligen Koppelcode für den Browser; die App kennt die Adresse des
+  Servers, von dem sie geladen wurde; Koppeln mit Zwei-Faktor-Anmeldung funktioniert jetzt auch auf Servern im Internet.
+- **Neue Server:** alle Module an (Befehle und echter Agent bleiben aus); auf Wunsch Mail an den Admin bei einer neuen
+  Bewerbung. Authenticator-Code für Agenten-Starts nur einmal je Browser-Anmeldung (höchstens 30 Minuten).
+- **Behoben:** klarere Meldungen beim Koppeln, Warnung bei Aufruf über die IP-Adresse, `pair` als root in Docker,
+  Linux-Installer bei belegtem Port 80, Rechner-Agent mit abgelehntem Schlüssel.
+- **Update von 9.1.3:** Server drüberspielen, Notizen bleiben unverändert. Den geänderten Datenschutzhinweis bestätigt
+  der Betreiber einmal neu. Android-App und Rechner-Agent auf 9.2.0 bringen. Handbücher von 9.1.2 gelten weiter.
+  Details in `docs/versionen/9.2.0.md` und `CHANGELOG.md`.
+
+</details>
+
+<details>
 <summary><b>9.1.3</b> (14.12.2026): Vorlesestimme wählbar, Schriftzug</summary>
 
 - **Vorlesestimme wählbar:** Einstellungen › Allgemein › Vorlesestimme, mit Hörprobe. „Automatisch“ nimmt die Stimme,
