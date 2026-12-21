@@ -368,6 +368,10 @@ npm run build:server  # build the server bundle into dist/
 
 Developer documentation: `docs/ENTWICKLUNG.md`.
 
+## Related: Token-Sparer
+
+[Token-Sparer](https://github.com/backsAIde/token-sparer) is a separate, free tool for Claude Code (MIT license). It measures the fixed baseline of tokens every step reads, lowers it without deleting anything and compares usage before and after. Every change can be undone. It works without backsAIde too.
+
 ## License
 
 Copyright (C) 2026 Timo Kaepplinger.

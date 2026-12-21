@@ -370,6 +370,10 @@ npm run build:server  # build the server bundle into dist/
 
 Entwicklerdokumentation: `docs/ENTWICKLUNG.md`.
 
+## Passend dazu: Token-Sparer
+
+[Token-Sparer](https://github.com/backsAIde/token-sparer) ist ein eigenes, kostenloses Werkzeug für Claude Code (MIT-Lizenz). Es misst, wie viele Tokens jeder Schritt als feste Grundlast mitliest, senkt sie, ohne etwas zu löschen, und vergleicht den Verbrauch vorher und nachher. Jede Änderung lässt sich zurücknehmen. Es funktioniert auch ohne backsAIde.
+
 ## Lizenz
 
 Copyright (C) 2026 Timo Kaepplinger.

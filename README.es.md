@@ -384,6 +384,10 @@ npm run build:server  # build the server bundle into dist/
 
 Documentación para desarrolladores: `docs/ENTWICKLUNG.md`.
 
+## Relacionado: Token-Sparer
+
+[Token-Sparer](https://github.com/backsAIde/token-sparer) es una herramienta gratuita e independiente para Claude Code (licencia MIT). Mide la carga base fija de tokens que lee cada paso, la reduce sin borrar nada y compara el consumo antes y después. Cada cambio se puede deshacer. También funciona sin backsAIde.
+
 ## Licencia
 
 Copyright (C) 2026 Timo Kaepplinger.
