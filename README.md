@@ -1,4 +1,4 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/schriftzug-dunkel.svg"><img src="docs/bilder/schriftzug-hell.svg" alt="backsAIde" width="420"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/bilder/schriftzug-dunkel.svg"><img src="docs/bilder/schriftzug-hell.svg" alt="backsAIde" width="560"></picture></h1>
 
 **Deutsch** · [English](README.en.md) · [Français](README.fr.md) · [Español](README.es.md)
 
