@@ -384,9 +384,9 @@ npm run build:server  # build the server bundle into dist/
 
 Documentación para desarrolladores: `docs/ENTWICKLUNG.md`.
 
-## Relacionado: Token-Sparer
+## Relacionado: tokenspAIre
 
-[Token-Sparer](https://github.com/backsAIde/token-sparer) es una herramienta gratuita e independiente para Claude Code (licencia MIT). Mide la carga base fija de tokens que lee cada paso, la reduce sin borrar nada y compara el consumo antes y después. Cada cambio se puede deshacer. También funciona sin backsAIde.
+[tokenspAIre](https://github.com/backsAIde/tokenspAIre) es una herramienta gratuita e independiente para Claude Code (licencia MIT). Mide la carga base fija de tokens que lee cada paso, la reduce sin borrar nada y compara el consumo antes y después. Cada cambio se puede deshacer. También funciona sin backsAIde.
 
 ## Licencia
 
@@ -421,7 +421,7 @@ actualizaciones ni de que estén libres de errores.
 - Contribuciones: `CONTRIBUTING.md` (Developer Certificate of Origin, regla de sala limpia).
 - Por favor, informa de las vulnerabilidades de forma confidencial: `SECURITY.md`.
 - Protección de datos del software: `DATENSCHUTZ.md`. Aviso legal: `IMPRESSUM.md`.
-- ¿Usas backsAIde en una asociación o en una empresa? Cuéntanoslo con gusto en info@backsaide.de. Es voluntario, no se
+- ¿Usas backsAIde en una asociación o en una empresa? Cuéntanoslo con gusto en info@backsAIde.de. Es voluntario, no se
   informa de nada automáticamente.
 
 Las versiones anteriores hasta la 6.x se conservan solo para lectura en el archivo; solo se sigue desarrollando la 8.x.

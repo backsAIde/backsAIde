@@ -2,7 +2,7 @@
 
 ## Sicherheitslücke melden
 
-Hast du eine Sicherheitslücke in backsAIde gefunden, melde sie bitte **vertraulich** per E-Mail an **sicherheit@backsaide.de**. Bitte nicht als öffentliches Issue, nicht im Diskussionsforum und nicht in sozialen Netzwerken, solange es keine Lösung gibt.
+Hast du eine Sicherheitslücke in backsAIde gefunden, melde sie bitte **vertraulich** per E-Mail an **sicherheit@backsAIde.de**. Bitte nicht als öffentliches Issue, nicht im Diskussionsforum und nicht in sozialen Netzwerken, solange es keine Lösung gibt.
 
 Hilfreich sind:
 
@@ -44,7 +44,7 @@ backsAIde wird unentgeltlich und ohne Gewährleistung überlassen, soweit gesetz
 
 ## English
 
-**Reporting a vulnerability:** Please report security issues **privately** by email to **info@backsaide.de** with the subject "Security". Do not open a public issue. Include the affected version and platform, a description and steps to reproduce. Never send real access keys, recovery keys, two-factor codes or note contents. Only test against your own server.
+**Reporting a vulnerability:** Please report security issues **privately** by email to **info@backsAIde.de** with the subject "Security". Do not open a public issue. Include the affected version and platform, a description and steps to reproduce. Never send real access keys, recovery keys, two-factor codes or note contents. Only test against your own server.
 
 **What to expect:** backsAIde is a free project without any support promise. There is **no guaranteed response or fix time**. Reports are reviewed and fixed where possible; **updates are voluntary, without commitment**. Please do not disclose a vulnerability publicly before a fixed version has been released or a date has been agreed.
 

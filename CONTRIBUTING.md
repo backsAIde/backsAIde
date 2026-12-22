@@ -75,4 +75,4 @@ Datenschutz-Hinweis: Name und E-Mail-Adresse in der `Signed-off-by`-Zeile und im
 
 ## Sicherheitslücken
 
-Bitte nicht als öffentliches Issue melden, sondern vertraulich per E-Mail an sicherheit@backsaide.de, siehe `SECURITY.md`.
+Bitte nicht als öffentliches Issue melden, sondern vertraulich per E-Mail an sicherheit@backsAIde.de, siehe `SECURITY.md`.

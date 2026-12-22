@@ -8,10 +8,10 @@ Raiffeisenstr. 29
 Deutschland
 
 **Kontakt**
-E-Mail: info@backsaide.de
+E-Mail: info@backsAIde.de
 
 **Sicherheitslücken melden**
-Sicherheitslücken in backsAIde bitte per E-Mail an sicherheit@backsaide.de melden, bitte vertraulich und nicht öffentlich; Einzelheiten in `SECURITY.md`.
+Sicherheitslücken in backsAIde bitte per E-Mail an sicherheit@backsAIde.de melden, bitte vertraulich und nicht öffentlich; Einzelheiten in `SECURITY.md`.
 
 **Urheberrecht**
 Copyright (C) 2026 Timo Kaepplinger. backsAIde ist freie Software unter der GNU Affero General Public License, Version 3 oder (nach deiner Wahl) jeder späteren Version (AGPL-3.0-or-later). Der Lizenztext steht in der Datei `LICENSE.txt`, der Urheberhinweis in `NOTICE`, der Quellcode unter https://github.com/backsAIde/backsAIde. Den Namen backsAIde verwendet Timo Kaepplinger für das Originalprojekt; geänderte Fassungen bitte unter anderem Namen weitergeben. Die Rechte aus der AGPL schränkt das nicht ein.
