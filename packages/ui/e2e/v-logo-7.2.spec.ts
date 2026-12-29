@@ -27,7 +27,8 @@ test('7.2 logo on the welcome page and the sign-in form, click leads back to the
     await page.goto(base());
     const logo = page.getByRole('button', { name: 'backsAIde, zur Startseite' });
     await expect(logo).toBeVisible();
-    expect(await loaded(page, '.logo-card img')).toBe(true);
+    // 9.1.8: phone and computer have pictures of their own; the hidden ones never load (lazy).
+    await expect.poll(() => loaded(page, '.logo-card img:visible')).toBe(true);
     await expect(page.getByRole('heading', { name: 'backsAIde' })).toBeAttached();
     await shot(page, `empfang-${scheme}`);
     await page.getByRole('button', { name: 'Weiter', exact: true }).click();

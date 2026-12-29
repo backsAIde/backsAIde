@@ -10,6 +10,18 @@ navegador, la aplicación móvil y los asistentes de IA. Software libre bajo la 
 ## Novedades de esta versión
 
 <details open>
+<summary><b>9.2.1</b> (29.12.2026): página de inicio de sesión tras un reinicio</summary>
+
+- **Corregido:** desde la 9.2.0, un servidor reiniciado mostraba el error 500 en lugar de la página de inicio de sesión y
+  no se podía desbloquear en el navegador. Actualízalo antes del próximo reinicio.
+- **Agente del ordenador (Windows):** nuevo instalador, porque un antivirus marcaba el anterior por error. Instálalo
+  encima; el emparejamiento se conserva.
+- **Actualizar desde la 9.2.0:** instala sobre el servidor existente; las notas no cambian. Después inicia sesión una vez
+  como administrador. Detalles en `docs/versionen/9.2.1.md` y `CHANGELOG.md` (en alemán).
+
+</details>
+
+<details>
 <summary><b>9.2.0</b> (19.12.2026): invitar con un enlace, vídeos de ayuda, almacenamiento por caja fuerte</summary>
 
 - **Invitar con un enlace:** Administración › Invitaciones crea un enlace (válido una vez, de 1 a 7 días). La persona

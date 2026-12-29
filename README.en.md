@@ -8,6 +8,18 @@ phone app and AI assistants. Free software under the AGPL-3.0-or-later.
 ## New in this version
 
 <details open>
+<summary><b>9.2.1</b> (29.12.2026): sign-in page after a restart</summary>
+
+- **Fixed:** since 9.2.0, a restarted server answered with error 500 instead of the sign-in page, so it could not be
+  unlocked in the browser. Please update before the next restart.
+- **Computer agent (Windows):** new installer, because a virus scanner wrongly flagged the old one. Install it over the
+  old version; the pairing stays.
+- **Updating from 9.2.0:** install over the running server; notes stay unchanged. Then sign in once as an admin. Details
+  in `docs/versionen/9.2.1.md` and `CHANGELOG.md` (German).
+
+</details>
+
+<details>
 <summary><b>9.2.0</b> (19.12.2026): invite by link, help videos, storage per vault</summary>
 
 - **Invite by link:** Administration › Invitations makes a link (single use, 1 to 7 days). The person types only their

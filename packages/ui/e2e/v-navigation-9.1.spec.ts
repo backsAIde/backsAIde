@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { freshOwnerCode, login, state, watchConsole } from './util.js';
+import { backKey, freshOwnerCode, login, state, watchConsole } from './util.js';
 
 /**
  * 9.1.0 (phone test 08.12.): every main-menu entry reached from every other view, and the ways back to the notes (menu
@@ -99,9 +99,7 @@ for (const size of [
       const ways: Record<string, () => Promise<void>> = {
         toolbar: () => page.getByRole('button', { name: 'Notizen', exact: true }).click(),
         logo: () => page.locator('header.top').getByRole('button', { name: 'backsAIde, zur Startseite' }).click(),
-        back: async () => {
-          await page.evaluate(() => (window as unknown as { __bsaBack?: () => boolean }).__bsaBack?.());
-        },
+        back: () => backKey(page),
       };
       for (const [way, run] of Object.entries(ways)) {
         for (const from of ENTRIES) {
@@ -117,13 +115,13 @@ for (const size of [
       }
       // Back key with the menu open: the menu closes first.
       await page.getByRole('button', { name: 'Menü', exact: true }).click();
-      await page.evaluate(() => (window as unknown as { __bsaBack?: () => boolean }).__bsaBack?.());
+      await backKey(page);
       if (await page.locator('nav.menu').count()) problems.push('back key with the menu open: menu stays open');
       // Back key with a dialog open on a page: the dialog closes, the page stays.
       await pick(page, 'Über backsAIde und Export');
       await page.getByRole('button', { name: 'Was ist neu' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
-      await page.evaluate(() => (window as unknown as { __bsaBack?: () => boolean }).__bsaBack?.());
+      await backKey(page);
       if (await page.getByRole('dialog').count()) problems.push('back key with a dialog open: dialog stays open');
       const after = await view(page);
       if (!after.startsWith('page:Über')) problems.push(`back key with a dialog open: shows ${after}`);

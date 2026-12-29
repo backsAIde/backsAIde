@@ -44,6 +44,18 @@ export async function freshOwnerCode(): Promise<string> {
 
 let lastOwnerStep: number | null = null;
 
+/**
+ * The Android back key. 9.2.1: a menu or dialog takes the key over once it has been painted; no person is faster than
+ * two frames, a test is.
+ */
+export async function backKey(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => setTimeout(r, 0));
+    (window as unknown as { __bsaBack?: () => boolean }).__bsaBack?.();
+  });
+}
+
 /** Signs in through the page: access key, then a one-time code (the backup codes of the test users). */
 export async function login(page: Page, token: string, code: string): Promise<void> {
   await page.goto(state().base);

@@ -1,6 +1,6 @@
 // backsAIde Rechner-Agent for Windows: the symbol in the notification area. It starts the agent
-// (node.exe backsaide-server.cjs rechner start) without a window, watches it and offers pairing and the settings.
-// 9.1.2: installing and removing is done by a normal installer (Inno Setup, rechner-setup.iss), not by this program:
+// (node.exe backsaide-rechner.cjs rechner start) without a window, watches it and offers pairing and the settings.
+// 9.1.2: installing and removing is done by a normal installer (rechner-setup.nsi), not by this program:
 // a program that copies itself to AppData, writes Autostart and starts its copy is what security suites call a
 // dropper (Kaspersky PDM:Trojan.Win32.Generic, Microsoft Wacatac.B!ml), and so was the VBS/PowerShell chain of 7.4
 // to 9.1.1. Built with the C# compiler of the .NET Framework that ships with Windows (C# 5): scripts/build-rechner.mjs.
@@ -107,7 +107,7 @@ namespace BacksAIde.Rechner
         // 9.1.2: the words the agent writes when the server is locked (agent.ts SERVER_LOCKED_MARK).
         public const string ServerLockedMark = "Server ist gesperrt";
         public const string CommandsMenu = "Claude darf auf diesem PC Befehle ausführen (PowerShell und Bash)";
-        /// The installer (rechner-setup.iss) sets this event to end the symbol and its agent before an update or removal.
+        /// The installer (rechner-setup.nsi) sets this event to end the symbol and its agent before an update or removal.
         public const string QuitEvent = "Local\\backsAIdeRechnerQuit";
 
         public static string Dir { get { return Path.GetDirectoryName(Application.ExecutablePath); } }
@@ -195,7 +195,7 @@ namespace BacksAIde.Rechner
         {
             string node = Node(dir);
             if (node == null) return null;
-            ProcessStartInfo psi = new ProcessStartInfo(node, Program.Quote(Path.Combine(dir, "backsaide-server.cjs")) + " " + args);
+            ProcessStartInfo psi = new ProcessStartInfo(node, Program.Quote(Path.Combine(dir, "backsaide-rechner.cjs")) + " " + args);
             psi.WorkingDirectory = dir; psi.UseShellExecute = false; psi.CreateNoWindow = true;
             return psi;
         }
@@ -385,7 +385,7 @@ namespace BacksAIde.Rechner
         {
             try
             {
-                // The shortcut was made by the installer; it is only moved, never written here (see rechner-setup.iss).
+                // The shortcut was made by the installer; it is only moved, never written here (see rechner-setup.nsi).
                 string from = on ? Program.StartupOff : Program.Startup, to = on ? Program.Startup : Program.StartupOff;
                 if (File.Exists(to)) return;
                 if (!File.Exists(from)) { Program.Info("Die Verknüpfung fehlt. Bitte backsAIde Rechner neu installieren und dabei „Mit Windows starten“ wählen.", MessageBoxIcon.Warning); return; }

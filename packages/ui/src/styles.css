@@ -253,6 +253,7 @@ button:disabled, button:disabled:hover, a.btn[aria-disabled='true'] {
 :where(code, kbd) + :is(button:not(.link), a.btn) { margin-inline-start: var(--space-2); }
 /* 9.1.0: the button row at the end of a form without a grid keeps its distance from what stands above it. */
 .flow-settings > .actions { margin-top: var(--space-3); }
+.applications > .actions { margin-bottom: var(--space-3); }
 
 /* Fields: one look for every kind of text field, choice and text area. */
 input:where([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], [type='tel'], [type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week'], :not([type])), select, textarea {

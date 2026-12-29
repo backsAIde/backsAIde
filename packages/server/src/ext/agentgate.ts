@@ -25,7 +25,6 @@ import type { ExtStore } from './store.js';
  * from loopback, and an agent on the same machine must not fake its address (wrong-try counting).
  */
 
-export const AGENT_MCP_FILE = 'backsaide-mcp.json';
 export const AGENT_KEY_LABEL = 'Agenten-Cockpit';
 export const RECHNER_KEY_LABEL = 'Claude auf meinem Rechner';
 /** 7.3: what the device key of a Rechner-Agent may reach. */

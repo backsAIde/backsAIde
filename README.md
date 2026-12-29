@@ -8,6 +8,18 @@ Handy-App und KI-Assistenten. Freie Software unter der AGPL-3.0-or-later.
 ## Neu in dieser Version
 
 <details open>
+<summary><b>9.2.1</b> (29.12.2026): Anmeldeseite nach einem Neustart</summary>
+
+- **Behoben:** Nach einem Neustart zeigte der Server seit 9.2.0 nur Fehler 500 statt der Anmeldeseite und ließ sich im
+  Browser nicht öffnen. Bitte vor dem nächsten Neustart aktualisieren.
+- **Rechner-Agent (Windows):** neuer Installer, weil ein Virenscanner den alten fälschlich meldete. Einfach drüberspielen,
+  die Kopplung bleibt.
+- **Update von 9.2.0:** Server drüberspielen, Notizen bleiben unverändert. Danach einmal als Admin anmelden. Details in
+  `docs/versionen/9.2.1.md` und `CHANGELOG.md`.
+
+</details>
+
+<details>
 <summary><b>9.2.0</b> (19.12.2026): Per Link einladen, Hilfe-Videos, Speicher je Tresor</summary>
 
 - **Per Link einladen:** Verwaltung › Einladungen erzeugt einen Link (einmal gültig, 1 bis 7 Tage). Die Person gibt

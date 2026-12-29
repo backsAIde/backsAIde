@@ -35,6 +35,7 @@ export function hilfeRoutes(): Route[] {
       // Taken back for the server by an admin: no place has a video.
       method: 'GET', path: '/v3/hilfe', public: true,
       run: async (c) => {
+        if (c.service.isLocked) throw new HttpError(503, 'server_locked');
         const own = await c.service.hilfe.list();
         const off = c.service.users.serverModules().hilfe === false;
         // list() follows HELP_SLOTS, so the titles come in the same order.

@@ -8,7 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { format } from 'node:util';
 import { homedir, hostname } from 'node:os';
 import { WebSocket } from 'ws';
-import { execWithInput } from '../ext/term/launch.js';
+import { execWithInput } from '../ext/term/exec.js';
 import { attachKind, folderOf } from '../ext/term/files.js';
 import { projectFolder, projectList } from '../ext/term/projects.js';
 import { openPipe, openPty, type Pty, type PtyOptions } from '../ext/term/pty.js';

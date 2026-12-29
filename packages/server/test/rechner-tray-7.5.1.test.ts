@@ -70,22 +70,24 @@ test('9.1.2: no script chain and no self-installing program: the symbol only sta
 });
 
 test('9.1.2: the installer installs as usual, starts the symbol with normal rights and ends it through its event', () => {
-  const iss = readFileSync(fileURLToPath(new URL('../rechner-windows/rechner-setup.iss', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
+  const nsi = readFileSync(fileURLToPath(new URL('../rechner-windows/rechner-setup.nsi', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   // Per user only: an admin install puts the Autostart shortcut into the profile of whoever typed the admin password.
-  assert.match(iss, /^PrivilegesRequired=lowest$/m);
-  assert.ok(!/PrivilegesRequiredOverridesAllowed|UsedUserAreasWarning/.test(iss), 'no install for all users');
-  const runs = iss.split('\n').filter((l) => l.startsWith('Filename: "{app}\\backsAIde Rechner.exe"'));
-  assert.equal(runs.length, 1);
-  for (const r of runs) assert.match(r, /Flags: nowait runasoriginaluser$/, 'never started as administrator');
+  assert.match(nsi, /^RequestExecutionLevel user$/m);
+  assert.ok(!/SetShellVarContext|(Write|Delete)Reg\w+ HKLM|RequestExecutionLevel (admin|highest)/.test(nsi), 'no install for all users');
+  assert.deepEqual(nsi.split('\n').filter((l) => /^\s*Exec(Wait|Shell)? /.test(l)).map((l) => l.trim()), ["Exec '\"$INSTDIR\\${EXE}\"'"], 'starts the symbol and nothing else');
+  // Started as administrator (29.12.2026: the symbol refused to run): it is not started, the person is told how.
+  assert.match(nsi, /\$\{If\} \$0 == "Admin"\n {2}\$\{AndIf\} \$1 <> 0\n {4}MessageBox [^\n]*"\$\(StartIt\)" \/SD IDOK\n {2}\$\{Else\}\n {4}Exec /);
   const event = (/QuitEvent = "([^"]+)";/.exec(app)?.[1] ?? '').replace(/\\\\/g, '\\');
   assert.equal(event, 'Local\\backsAIdeRechnerQuit');
-  assert.ok(iss.includes(`OpenEvent(EVENT_MODIFY_STATE, False, '${event}')`), 'the installer sets the same event');
-  assert.match(iss, /^Name: "\{userstartup\}\\backsAIde Rechner"; .*Tasks: autostart$/m);
-  assert.match(iss, /^Name: "\{userappdata\}\\backsAIde-Rechner\\Autostart aus\\backsAIde Rechner"; .*Tasks: not autostart$/m);
+  assert.ok(nsi.includes(`OpenEventW(i 0x0002, i 0, w "${event}")`), 'the installer sets the same event');
+  assert.match(nsi, /^Section "\$\(Autostart\)" SecAutostart\n {2}CreateShortcut "\$SMSTARTUP\\\$\{LNK\}"/m);
+  assert.ok(nsi.includes('!define PARKED "$APPDATA\\backsAIde-Rechner\\Autostart aus"'));
   assert.ok(app.includes('Path.Combine(CfgDir, "Autostart aus", "backsAIde Rechner.lnk")'), 'symbol and installer use the same place');
-  // The old per-user installation is only removed by the installer, after the person ended its symbol.
-  assert.match(iss, /DelTree\(OldDir\(\), True, True, True\);/);
-  assert.ok(!/taskkill|Exec\(/i.test(iss), 'the installer does not stop programs behind the back of the person');
+  // 9.2.1: the installation made with Inno Setup is taken over in its folder, only its entry and uninstaller go.
+  assert.match(nsi, /DeleteRegKey HKCU "\$\{INNOKEY\}"/);
+  // Only the program folder of 7.4 to 9.1.1 is removed as a whole; the uninstaller deletes the installed files, one by one.
+  assert.deepEqual(nsi.match(/RMDir \/r .*/g), ['RMDir /r "${OLDDIR}"']);
+  assert.ok(!/taskkill|KillProc|nsExec/i.test(nsi), 'the installer does not stop programs behind the back of the person');
 });
 
 const csc = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');

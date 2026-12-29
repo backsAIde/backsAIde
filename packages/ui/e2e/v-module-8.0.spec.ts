@@ -53,14 +53,14 @@ test('the settings list the modules; the graph shows as not released; the admini
   await page.getByRole('button', { name: 'Menü' }).click();
   await page.getByRole('menuitem', { name: 'Einstellungen' }).click();
   await page.getByRole('tab', { name: 'Module' }).click();
-  await expect(page.locator('.module-row')).toHaveCount(15);
+  await expect(page.locator('.module-row')).toHaveCount(16); // 9.2.0: + Hilfe-Videos
   await expect(row('Graph')).toContainText('vom Admin nicht freigegeben');
   await expect(row('Claude-Zugang').locator('input')).toBeDisabled();
   await page.getByRole('button', { name: 'Menü' }).click();
   await page.getByRole('menuitem', { name: 'Verwaltung' }).click();
   await page.getByRole('tab', { name: 'Module' }).click();
-  // 15 modules (8.1.0: E-Mail) and the switch for further MCP servers (review 8.0.0, N3).
-  await expect(page.locator('.module-row')).toHaveCount(16);
+  // 16 modules (8.1.0: E-Mail, 9.2.0: Hilfe-Videos) and the switch for further MCP servers (review 8.0.0, N3).
+  await expect(page.locator('.module-row')).toHaveCount(17);
   await expect(row('Weitere MCP-Server erlauben').locator('input')).toBeChecked();
   await expect(row('Graph').locator('input')).not.toBeChecked();
   // Back on for the server with one click (the page reloads).

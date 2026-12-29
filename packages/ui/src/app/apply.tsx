@@ -407,7 +407,7 @@ export function AdminApplications({ say, onChange }: { say: Say; onChange(): voi
       {d.enabled && <p>{t('Link zur Bewerbung:')} <code>{link}</code> <CopyButton text={link} what={t('Link zur Bewerbung')} /></p>}
       <label for="ap-intro">{t('Kurzer Begrüßungstext auf der Bewerbungsseite (freiwillig)')}</label>
       <textarea id="ap-intro" rows={3} maxlength={500} value={intro} onInput={(e) => setIntro(e.currentTarget.value)} />
-      <div><button type="button" disabled={busy || intro === d.intro} onClick={() => void save({ intro })}>{t('Text speichern')}</button></div>
+      <div class="actions"><button type="button" disabled={busy || intro === d.intro} onClick={() => void save({ intro })}>{t('Text speichern')}</button></div>
       <NoticeMail notify={d.notify ?? null} say={say} onSaved={load} />
       <h3>{t('Offene Bewerbungen ({n})', { n: d.open.length })}</h3>
       <p class="muted tiny">{t('Personen: {p} von höchstens {m}. Nicht entschiedene Bewerbungen löscht der Server nach 30 Tagen.', { p: d.people, m: d.maxMembers })}</p>

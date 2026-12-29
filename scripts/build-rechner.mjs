@@ -1,15 +1,18 @@
-// 7.3: the package of the Rechner-Agent for Windows (x64): the server bundle (it holds the "rechner" command), node-pty
+// 7.3: the package of the Rechner-Agent for Windows (x64): its own small program (9.2.1; the whole server bundle before), node-pty
 // for a real terminal (MIT, Microsoft; installed from npm without running its install scripts, only the prebuilt
-// Windows x64 parts are kept) and a short guide. 9.1.2: with Node.js and the symbol (C#), packed by Inno Setup into
-// backsAIde-Rechner-<version>-Setup.exe. Builds on Windows only. Needs dist/backsaide-server.cjs (npm run build:server).
+// Windows x64 parts are kept) and a short guide. 9.1.2: with Node.js and the symbol (C#), packed by NSIS (since 9.2.1,
+// Inno Setup before) into backsAIde-Rechner-<version>-Setup.exe. Builds on Windows only. Needs dist/backsaide-server.cjs (npm run build:server).
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { build } from 'esbuild';
 import { editionLabel, editionOf, editionSuffix, internOf } from './edition.mjs';
 import { legalFileFor } from './public-edition.mjs';
 
 if (process.platform !== 'win32') throw new Error('Der Rechner-Agent für Windows wird unter Windows gebaut (C#-Compiler von Windows).');
 const NODE_PTY = '1.1.0';
+// 9.2.1 (security review): npm checks the download only against what the registry says; this is the package we reviewed.
+const NODE_PTY_INTEGRITY = 'sha512-20JqtutY6JPXTUnL0ij1uad7Qe1baT46lyolh2sSENDd4sTzKZ4nmAFkeAARDKwmlLjPx6XKRlwRUxwjOy+lUg==';
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (!existsSync('dist/backsaide-server.cjs')) throw new Error('dist/backsaide-server.cjs fehlt: erst npm run build:server');
 const stage = join('dist', 'rechner-stage');
@@ -29,6 +32,8 @@ writeFileSync(join(npmDir, 'package.json'), '{"name":"stage","version":"0.0.0","
 const npmArgs = ['install', `node-pty@${NODE_PTY}`, '--ignore-scripts', '--no-audit', '--no-fund', '--omit=dev'];
 execFileSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', 'npm', ...npmArgs], { cwd: npmDir, stdio: 'inherit' });
 const src = join(npmDir, 'node_modules', 'node-pty');
+const ptyIntegrity = JSON.parse(readFileSync(join(npmDir, 'package-lock.json'), 'utf8')).packages['node_modules/node-pty'].integrity;
+if (ptyIntegrity !== NODE_PTY_INTEGRITY) throw new Error(`node-pty ${NODE_PTY}: Prüfsumme passt nicht (erwartet ${NODE_PTY_INTEGRITY}, ist ${ptyIntegrity})`);
 const dst = join(out, 'node_modules', 'node-pty');
 for (const part of ['package.json', 'LICENSE', 'lib', join('deps', 'winpty', 'LICENSE')]) cpSync(join(src, part), join(dst, part), { recursive: true });
 if (!existsSync(join(src, 'prebuilds', 'win32-x64', 'conpty.node'))) throw new Error('node-pty hat keine fertigen Windows-Teile (prebuilds/win32-x64)');
@@ -37,16 +42,21 @@ cpSync(join(src, 'prebuilds', 'win32-x64'), join(dst, 'prebuilds', 'win32-x64'),
 // Tests and maps are not needed.
 execFileSync(process.execPath, ['-e', `const fs=require('fs'),p=require('path');(function w(d){for(const f of fs.readdirSync(d,{withFileTypes:true})){const x=p.join(d,f.name);if(f.isDirectory())w(x);else if(/\\.test\\.js$|\\.map$/.test(f.name))fs.rmSync(x)}})(${JSON.stringify(join(dst, 'lib'))})`]);
 
-cpSync('dist/backsaide-server.cjs', join(out, 'backsaide-server.cjs'));
+// 9.2.1: only the agent (`rechner` and the `mcp` bridge), not the whole server with the embedded app and web page. The limit
+// keeps server parts from slipping in again over an import.
+const agentFile = join(out, 'backsaide-rechner.cjs');
+await build({ entryPoints: ['packages/server/src/rechner/main.ts'], bundle: true, platform: 'node', format: 'cjs', target: 'node20', minify: true, legalComments: 'inline',
+  outfile: agentFile, logOverride: { 'empty-import-meta': 'silent' } });
+if (statSync(agentFile).size > 800_000) throw new Error(`${agentFile} is ${statSync(agentFile).size} bytes: does the agent import server parts?`);
 for (const f of ['LICENSE.txt', 'NOTICE', 'LIZENZEN.md', 'DATENSCHUTZ.md']) writeFileSync(join(out, f), legalFileFor(f, edition));
 
 const crlf = (s) => s.replace(/\r?\n/g, '\r\n');
 
 // 7.4: Node.js comes with the package (official Windows x64 build, checked against its published SHA-256), so the one
 // click install needs nothing beforehand. The download is cached in dist/cache.
-const NODE = 'v24.20.0';
+const NODE = 'v24.24.0';
 // Review 7.4 (finding 7): the expected hash is pinned here, not only taken from the same server as the file.
-const NODE_SHA256 = '6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba';
+const NODE_SHA256 = '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc';
 const cache = join('dist', 'cache');
 mkdirSync(cache, { recursive: true });
 const nodeZipName = `node-${NODE}-win-x64.zip`;
@@ -74,7 +84,7 @@ for (const f of ['node.exe', 'LICENSE']) cpSync(join(nodeRoot, f), join(out, 'no
 rmSync(nodeStage, { recursive: true, force: true });
 
 // 9.1.2: the symbol in the notification area is one plain Windows program, built with the C# compiler of the .NET
-// Framework that ships with every Windows 10/11, and installing is done by an Inno Setup installer. The VBS/PowerShell
+// Framework that ships with every Windows 10/11, and installing is done by a normal installer. The VBS/PowerShell
 // chain of 7.4 to 9.1.1, and a first program that installed itself, were blocked by security suites as malware.
 const win = join('packages', 'server', 'rechner-windows');
 const csc = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -130,15 +140,21 @@ Entfernen
   "Entkoppeln ..." oder in backsAIde unter Menü > Schlüssel > Geräte.
 `));
 
-// The installer (Inno Setup 7, free: https://jrsoftware.org). BSA_ISCC names ISCC.exe when it is not in a usual place.
-const isccCandidates = [process.env.BSA_ISCC, join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Inno Setup 7', 'ISCC.exe'),
-  join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Inno Setup 7', 'ISCC.exe'), join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Inno Setup 7', 'ISCC.exe')];
-const iscc = isccCandidates.find((f) => f && existsSync(f));
-if (!iscc) throw new Error('Inno Setup 7 (ISCC.exe) fehlt: installieren von https://jrsoftware.org/isdl.php oder BSA_ISCC setzen');
+// The installer (NSIS, free: https://nsis.sourceforge.io). BSA_MAKENSIS names makensis.exe when it is not in the usual place.
+const makensis = [process.env.BSA_MAKENSIS, join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'NSIS', 'makensis.exe')].find((f) => f && existsSync(f));
+if (!makensis) throw new Error('NSIS (makensis.exe) fehlt: installieren von https://nsis.sourceforge.io/Download oder BSA_MAKENSIS setzen');
 const setup = join('dist', `backsAIde-Rechner-${version}${editionSuffix(edition)}-Setup.exe`);
 rmSync(setup, { force: true });
 rmSync(join('dist', `${name}.zip`), { force: true });
-execFileSync(iscc, ['/Q', `/DAppVer=${version}`, `/DNumVer=${numeric}`, `/DSuffix=${editionSuffix(edition)}`, `/DSrc=${resolve(out)}`, `/O${resolve('dist')}`,
-  resolve(join(win, 'rechner-setup.iss'))], { stdio: 'inherit' });
+// What the uninstaller deletes: exactly the installed files, then the folders that are empty by then (deepest first).
+const entries = readdirSync(out, { recursive: true, withFileTypes: true }).map((e) => ({ dir: e.isDirectory(), path: relative(out, join(e.parentPath, e.name)) }));
+const list = join(stage, 'dateien.nsh');
+writeFileSync(list, '\uFEFF' + crlf([...entries.filter((e) => !e.dir).map((e) => `Delete "$INSTDIR\\${e.path}"`),
+  ...entries.filter((e) => e.dir).sort((a, b) => b.path.length - a.path.length).map((e) => `RMDir "$INSTDIR\\${e.path}"`)].join('\n') + '\n'));
+// The programs and libraries Windows locks while they run: the installer checks them all before it replaces anything.
+const lockList = join(stage, 'programme.nsh');
+writeFileSync(lockList, '\uFEFF' + crlf(entries.filter((e) => !e.dir && /\.(exe|dll|node)$/.test(e.path)).map((e) => `!insertmacro StillRuns "$INSTDIR\\${e.path}"`).join('\n') + '\n'));
+execFileSync(makensis, ['/V2', '/WX', '/INPUTCHARSET', 'UTF8', `/DAppVer=${version}`, `/DNumVer=${numeric}`, `/DSrc=${resolve(out)}`, `/DFiles=${resolve(list)}`, `/DLocks=${resolve(lockList)}`, `/DSetup=${resolve(setup)}`,
+  resolve(join(win, 'rechner-setup.nsi'))], { stdio: 'inherit' });
 if (!existsSync(setup)) throw new Error(`${setup} wurde nicht gebaut`);
 console.log(`Rechner-Agent: ${setup}`);

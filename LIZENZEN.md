@@ -677,7 +677,7 @@ darunter. Nicht ausgeliefert: die Typbeschreibungen `@types/*` (32 Pakete, nur f
 - dagre-d3-es@7.0.14 (MIT): Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors
 - dayjs@1.11.23 (MIT): Copyright (c) 2018-present, iamkun
 - delaunator@5.1.0 (ISC): Copyright (c) 2026, Mapbox
-- dompurify@3.4.18 (MPL-2.0 OR Apache-2.0, gewählt: Apache-2.0): Copyright Dr.-Ing. Mario Heiderich, Cure53
+- dompurify@3.5.2 (MPL-2.0 OR Apache-2.0, gewählt: Apache-2.0): Copyright Dr.-Ing. Mario Heiderich, Cure53
 - es-toolkit@1.53.2 (MIT): Copyright (c) 2024 Viva Republica, Inc.
 - fastdom@1.0.12 (MIT): Autor: Wilson Page
 - hachure-fill@0.5.2 (MIT): Copyright (c) 2023 Preet Shihn
@@ -773,17 +773,16 @@ Paket). Darin enthalten: winpty (MIT, Copyright (c) 2011-2016 Ryan Prichard, Tex
 node-pty unter seiner MIT-Lizenz mitliefert. Geprüft am 22.11.2026 an den LICENSE-Dateien des Pakets; keine GPL, AGPL,
 EPL oder SSPL. Offen: eine eigene Lizenzdatei für die ConPTY-Dateien liegt dem npm-Paket nicht bei.
 
-**Seit 9.1.2 ist das Paket ein Installer, gebaut mit Inno Setup 7** (Copyright (C) 1997-2026 Jordan Russell,
-Portions Copyright (C) 2000-2026 Martijn Laan; https://jrsoftware.org). Die Inno-Setup-Lizenz erlaubt die Nutzung für
-jeden Zweck, auch kommerziell, wenn die Urheberhinweise und Webadressen im Installer erhalten bleiben (das tut der
-unveränderte Installer von selbst). Eine bezahlte Lizenz erbittet der Hersteller nur von Firmen und Selbstständigen mit
-mehr als 5.000 US-Dollar Jahresumsatz aus der Arbeit; backsAIde hat keine Einnahmen. Inno Setup wird nur zum Bauen
-benutzt, im Installer steckt sein Installationsteil. Geprüft am 10.12.2026 an `license.txt` und der Seite zu
-kommerziellen Lizenzen. Das Symbol `backsAIde Rechner.exe` ist eigener Code unter der AGPL und nutzt nur Bibliotheken
-von Windows (.NET Framework), die nicht mitgeliefert werden.
+**Das Paket ist ein Installer, seit 9.2.1 gebaut mit NSIS** (Nullsoft Scriptable Install System, Copyright (C) 1999-2018
+Contributors, https://nsis.sourceforge.io; 9.1.2 bis 9.2.0 mit Inno Setup 7). NSIS steht unter der zlib/libpng-Lizenz und
+darf für jeden Zweck benutzt werden. Sein LZMA-Kompressionsmodul (Igor Pavlov, Amir Szekely) steht unter der Common Public
+License 1.0 mit einer Ausnahme, die das Verbinden mit eigenem Code ausdrücklich erlaubt, ohne ihn dieser Lizenz zu
+unterstellen; das Modul ist unverändert. NSIS wird nur zum Bauen benutzt, im Installer steckt sein Installationsteil.
+Geprüft am 29.12.2026 an der Datei `COPYING` von NSIS 3.04. Das Symbol `backsAIde Rechner.exe` ist eigener Code unter der
+AGPL und nutzt nur Bibliotheken von Windows (.NET Framework), die nicht mitgeliefert werden.
 
-**Seit 7.4 liegt im selben Paket Node.js v24.20.0** (`node/node.exe`, unverändert aus dem offiziellen Archiv
-`node-v24.20.0-win-x64.zip` von nodejs.org, SHA-256 im Bauskript festgehalten). Lizenz: MIT (Copyright Node.js
+**Seit 7.4 liegt im selben Paket Node.js v24.24.0** (`node/node.exe`, unverändert aus dem offiziellen Archiv
+`node-v24.24.0-win-x64.zip` von nodejs.org, SHA-256 im Bauskript festgehalten). Lizenz: MIT (Copyright Node.js
 contributors, Joyent); `node.exe` enthält gebündelte Bausteine wie V8 (BSD-3-Clause), libuv (MIT), OpenSSL
 (Apache-2.0), ICU (Unicode-Lizenz) und zlib (zlib-Lizenz). Der vollständige Text mit allen Drittlizenzen liegt im Paket
 unter `node/LICENSE`. Node.js wird getrennt neben backsAIde ausgeliefert (bloße Zusammenstellung). Geprüft am
@@ -856,43 +855,33 @@ SOFTWARE.
 
 In der Server-Datei enthalten (gebündelt), nur im Server, nicht in der Oberfläche oder der Android-App. Sie holen und
 senden Mails über IMAP und SMTP, zerlegen Mails und entschärfen deren HTML. Lizenz und Rechteinhaber laut Paket (Prüfung
-25.11.2026, alle Pakete, die diese vier mitbringen). Für MIT gilt der Text bei Preact oben, für ISC und BSD-3-Clause die
+25.11.2026, Fassungen vom 29.12.2026, alle Pakete, die diese vier mitbringen). Für MIT gilt der Text bei Preact oben, für ISC und BSD-3-Clause die
 Texte weiter oben, für BSD-2-Clause und MIT-0 die Texte darunter. Alle Lizenzen sind mit der AGPL-3.0 vereinbar.
 
 - @pinojs/redact@0.4.0 (MIT): Copyright (c) 2025 pinojs contributors
-- @selderee/plugin-htmlparser2@0.12.0 (MIT): Copyright (c) 2021-2026 KillyMXI <killy@mxii.eu.org>
-- @zone-eu/mailsplit@5.4.31 (MIT): Copyright (c) Andris Reinman (Lizenz nach Wahl MIT oder EUPL-1.2; wir wählen MIT)
+- @zone-eu/mailsplit@5.4.31, @zone-eu/mailsplit@5.4.34 (MIT): Copyright (c) Andris Reinman (Lizenz nach Wahl MIT oder EUPL; wir wählen MIT)
 - atomic-sleep@1.0.0 (MIT): Copyright (c) 2020 David Mark Clements
-- deepmerge-ts@8.0.2 (BSD-3-Clause): Copyright (c) 2021, Rebecca Stevens
-- dom-serializer@2.0.0 (MIT): Copyright (c) 2014 The cheeriojs contributors
-- dom-serializer@3.1.1 (MIT): Copyright (c) 2022 The Cheerio contributors
-- domelementtype@2.3.0 (BSD-2-Clause): Copyright (c) Felix Böhm
+- dom-serializer@3.2.0 (MIT): Copyright (c) 2014 The cheeriojs contributors
 - domelementtype@3.0.0 (BSD-2-Clause): Copyright (c) Felix Böhm
-- domhandler@5.0.3 (BSD-2-Clause): Copyright (c) Felix Böhm
 - domhandler@6.0.1 (BSD-2-Clause): Copyright (c) Felix Böhm
-- domutils@3.2.2 (BSD-2-Clause): Copyright (c) Felix Böhm
-- domutils@4.0.2 (BSD-2-Clause): Copyright (c) Felix Böhm
+- domutils@4.1.2 (BSD-2-Clause): Copyright (c) Felix Böhm
 - encoding-japanese@2.5.0 (MIT): Copyright (c) 2012-present polygonplanet
-- entities@4.5.0 (BSD-2-Clause): Copyright (c) Felix Böhm
-- entities@7.0.1 (BSD-2-Clause): Copyright (c) Felix Böhm
-- entities@8.1.0 (BSD-2-Clause): Copyright (c) Felix Böhm
+- entities@8.1.0, entities@9.0.0 (BSD-2-Clause): Copyright (c) Felix Böhm
 - escape-string-regexp@4.0.0 (MIT): Copyright (c) Sindre Sorhus <sindresorhus@gmail.com>
 - he@1.2.0 (MIT): Copyright Mathias Bynens
-- html-to-text@10.0.1 (MIT): Portions Copyright (c) 2012-2019 werk85 <malte@werk85.de>
-- htmlparser2@10.1.0 (MIT): Copyright 2010, 2011, Chris Winberry <chris@winberry.net>. All rights reserved.
 - htmlparser2@12.0.0 (MIT): Copyright 2010, 2011, Chris Winberry <chris@winberry.net>. All rights reserved.
-- iconv-lite@0.7.3 (MIT): Copyright (c) 2011 Alexander Shtuchkin
+- iconv-lite@0.6.3, iconv-lite@0.7.3, iconv-lite@0.7.4 (MIT): Copyright (c) 2011 Alexander Shtuchkin
 - imapflow@2.12.2 (MIT): Copyright (c) 2020-2024 Postal Systems OÜ
 - ip-address@10.7.6 (MIT): Copyright (C) 2011 by Beau Gunderson
 - is-plain-object@5.1.0 (MIT): Copyright (c) 2014-2017, Jon Schlinkert.
 - launder@1.7.2 (MIT): Copyright (c) 2021 Apostrophe Technologies, Inc.
 - libbase64@1.4.1 (MIT): Copyright (c) 2014-2017 Andris Reinman
-- libmime@5.6.5 (MIT): Copyright (c) 2014-2016 Andris Reinman
+- libmime@5.6.5, libmime@5.6.6 (MIT): Copyright (c) 2014-2016 Andris Reinman
 - libqp@3.0.2 (MIT): Copyright (c) 2014-2022 Andris Reinman
-- linkify-it@6.1.0 (MIT): Copyright (c) 2015 Vitaly Puzrin.
-- mailparser@3.15.0 (MIT): Copyright (c) 2020 - 2025 Andris Reinman
+- linkify-it@6.1.3 (MIT): Copyright (c) 2015 Vitaly Puzrin.
+- mailparser@3.15.17 (MIT): Copyright (c) 2020 - 2025 Andris Reinman
 - nanoid@3.3.20 (MIT): Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>
-- nodemailer@10.6.1 (MIT-0): Copyright (c) 2011-2023 Andris Reinman
+- nodemailer@10.6.1, nodemailer@11.4.1 (MIT-0): Copyright (c) 2011-2023 Andris Reinman
 - on-exit-leak-free@2.1.2 (MIT): Copyright (c) 2021 Matteo Collina
 - parse-srcset@1.0.2 (MIT): Copyright (c) 2014 Alex Bell
 - picocolors@1.1.1 (ISC): Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov
@@ -903,11 +892,9 @@ Texte weiter oben, für BSD-2-Clause und MIT-0 die Texte darunter. Alle Lizenzen
 - process-warning@5.1.1 (MIT): Copyright (c) 2020-present The Fastify team <https://github.com/fastify/fastify#team>
 - punycode.js@2.3.1 (MIT): Copyright Mathias Bynens
 - quick-format-unescaped@4.0.4 (MIT): Copyright (c) 2016-2019 David Mark Clements
-- real-require@0.2.0 (MIT): Copyright (c) 2021 Paolo Insogna and the real-require contributors
-- real-require@1.0.0 (MIT): Copyright (c) 2021 Paolo Insogna and the real-require contributors
+- real-require@0.2.0, real-require@1.0.0 (MIT): Copyright (c) 2021 Paolo Insogna and the real-require contributors
 - safe-stable-stringify@2.5.0 (MIT): Copyright (c) Ruben Bridgewater
 - sanitize-html@2.18.2 (MIT): Copyright (c) 2013, 2014, 2015 P'unk Avenue LLC
-- selderee@0.12.0 (MIT): Copyright (c) 2021-2026 KillyMXI <killy@mxii.eu.org>
 - smart-buffer@4.2.0 (MIT): Copyright (c) 2013-2017 Josh Glazebrook
 - socks@2.8.11 (MIT): Copyright (c) 2013 Josh Glazebrook
 - sonic-boom@4.2.1 (MIT): Copyright (c) 2017 Matteo Collina

@@ -1,5 +1,4 @@
 import { PROBE_BACKUP_KEEP, PROBE_MAX_FILE, PROBE_MAX_TOTAL } from './app/probe.js';
-import { createInterface } from 'node:readline';
 import { capBackupKeep, cleanLeftovers } from './backup.js';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
@@ -15,6 +14,7 @@ import { createHttpServer, setPublicOrigin, setSelfTls } from './http.js';
 import { ensureSelfTls, lanAddresses, pinForPeople } from './selftls.js';
 import { proxyCertFiles, proxyProbe } from './tlspins.js';
 import { isPin, pinnedRequest } from './pinfetch.js';
+import { bridge } from './bridge.js';
 import { extCommand } from './ext/cli.js';
 import type { Server as HttpsServer } from 'node:https';
 import { downloadHandler } from './download.js';
@@ -77,14 +77,8 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<void
   }
   if (cmd === 'rechner') {
     // 7.3: the Rechner-Agent on the person's own computer (Claude Code of the cockpit runs there).
-    const { rechnerCommand, isPtyNoise } = await import('./rechner/agent.js');
-    // 7.4.1: see isPtyNoise; everything else still ends the agent with a message.
-    process.on('uncaughtException', (e) => {
-      if (isPtyNoise(e)) return;
-      console.error(e);
-      process.exit(1);
-    });
-    process.exitCode = await rechnerCommand(argv.slice(1), env);
+    const { runRechner } = await import('./rechner/run.js');
+    process.exitCode = await runRechner(argv.slice(1), env);
     return;
   }
   if (cmd === 'migrate') {
@@ -278,7 +272,9 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   const mcp = mcpHandler(service);
   // 9.2.0: help videos an admin uploaded take the place of the built-in ones.
   // 9.2.0: with the module off the uploaded videos are not served either (the built-in ones stay, they show only sample data).
-  const ui = uiHandler((p) => (service.users.serverModules().hilfe === false ? Promise.resolve(null) : service.hilfe.file(p)));
+  // 9.2.1: a locked server (after every restart) knows no modules yet; it must still serve the sign-in page, or nobody can
+  // unlock it in the browser. async: whatever fails here falls back to the embedded page (ui.ts).
+  const ui = uiHandler(async (p) => (service.isLocked || service.users.serverModules().hilfe === false ? null : service.hilfe.file(p)));
   const download = downloadHandler(undefined, undefined, () => service.operator.publicData());
   const legal = legalHandler(() => service.operator.publicData());
   let tlsFiles = env.BSA_TLS_CERT || env.BSA_TLS_KEY ? { cert: env.BSA_TLS_CERT ?? '', key: env.BSA_TLS_KEY ?? '' } : null;
@@ -390,45 +386,6 @@ async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-}
-
-async function bridge(env: NodeJS.ProcessEnv): Promise<void> {
-  const url = env.BACKSAIDE_URL;
-  const token = env.BACKSAIDE_TOKEN;
-  if (!url || !token) {
-    console.error('Set BACKSAIDE_URL and BACKSAIDE_TOKEN.');
-    process.exitCode = 2;
-    return;
-  }
-  const pin = (env.BACKSAIDE_PIN ?? '').trim();
-  if (pin && !isPin(pin)) {
-    console.error('BACKSAIDE_PIN is not a fingerprint (43 characters, as the server shows it).');
-    process.exitCode = 2;
-    return;
-  }
-  const rl = createInterface({ input: process.stdin });
-  for await (const line of rl) {
-    if (!line.trim()) continue;
-    let id: unknown = null;
-    try {
-      id = (JSON.parse(line) as { id?: unknown }).id ?? null;
-      const target = `${url.replace(/\/$/, '')}/mcp`;
-      const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-      const r = pin ? await pinnedRequest(target, pin, 'POST', headers, line) : await fetch(target, { method: 'POST', headers, body: line }).then(async (x) => ({ status: x.status, text: await x.text() }));
-      if (r.status === 202) continue;
-      process.stdout.write(`${r.text}\n`);
-    } catch (e) {
-      // fetch reports the TLS reason one level deeper ("fetch failed", cause: self-signed certificate).
-      const cause = e instanceof Error ? (e.cause as { message?: string; code?: string } | undefined) : undefined;
-      const text = `${e instanceof Error ? e.message : ''} ${cause?.message ?? ''} ${cause?.code ?? ''}`;
-      const message = /fingerprint/.test(text)
-        ? 'backsAIde server fingerprint does not match BACKSAIDE_PIN: not your server, nothing was sent'
-        : /self.signed|certificate/i.test(text) && !pin
-          ? 'backsAIde server has no public certificate (home network): set BACKSAIDE_PIN to its fingerprint'
-          : 'backsAIde server not reachable';
-      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message } })}\n`);
-    }
-  }
 }
 
 async function importNotes(oldUrl: string | undefined, newUrl: string | undefined, env: NodeJS.ProcessEnv): Promise<void> {

@@ -10,6 +10,18 @@ le navigateur, l'application mobile et les assistants IA. Logiciel libre sous li
 ## Nouveau dans cette version
 
 <details open>
+<summary><b>9.2.1</b> (29.12.2026) : page de connexion après un redémarrage</summary>
+
+- **Corrigé :** depuis la 9.2.0, un serveur redémarré affichait l’erreur 500 au lieu de la page de connexion et ne
+  pouvait plus être déverrouillé dans le navigateur. Mettez-le à jour avant le prochain redémarrage.
+- **Agent de l’ordinateur (Windows) :** nouvel installateur, car un antivirus signalait l’ancien à tort. Installez-le
+  par-dessus, l’appairage est conservé.
+- **Mise à jour depuis la 9.2.0 :** installez par-dessus le serveur existant, les notes restent inchangées. Connectez-vous
+  ensuite une fois en tant qu’administrateur. Détails dans `docs/versionen/9.2.1.md` et `CHANGELOG.md` (en allemand).
+
+</details>
+
+<details>
 <summary><b>9.2.0</b> (19.12.2026) : inviter par lien, vidéos d'aide, stockage par coffre</summary>
 
 - **Inviter par lien :** Administration › Invitations crée un lien (valable une fois, 1 à 7 jours). La personne saisit

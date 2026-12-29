@@ -84,7 +84,14 @@ test.describe('wide window', () => {
     expect(await page.evaluate(() => history.length)).toBe(entries);
 
     // Nothing left to go back to: the browser leaves backsAIde as usual.
-    await browserBack(page);
+    // 9.2.1: a spec that ran before may have left a note open in the saved workspace; back rightly shows that one first.
+    // Every step must lead somewhere else, a back key without effect fails here.
+    const where = async (): Promise<string> => (page.url().startsWith('data:') ? 'left' : (await page.locator('.group.on .inline-title').allTextContents()).join());
+    for (let at = await where(), i = 0; at !== 'left' && i < 5; i++) {
+      await browserBack(page);
+      await expect.poll(where).not.toBe(at);
+      at = await where();
+    }
     await expect.poll(() => page.url(), { timeout: 10_000 }).toMatch(/^data:/);
     expect(errors).toEqual([]);
   });

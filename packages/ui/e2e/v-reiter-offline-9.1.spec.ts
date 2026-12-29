@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { freshOwnerCode, login, serverNote, state, watchConsole } from './util.js';
+import { backKey, freshOwnerCode, login, serverNote, state, watchConsole } from './util.js';
 
 /**
  * 9.1.0 (phone test 08.12.): tabs (notes, graph, Pinnwand) opened, switched and closed down to the last one; drawers,
@@ -17,7 +17,6 @@ async function putNote(page: Page, path: string, content: string): Promise<void>
   expect(r.status()).toBeLessThan(300);
 }
 
-const back = (page: Page): Promise<unknown> => page.evaluate(() => (window as unknown as { __bsaBack?: () => boolean }).__bsaBack?.());
 const sideways = (page: Page): Promise<number> => page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - innerWidth);
 
 async function swipe(page: Page, sel: string, dx: number): Promise<void> {
@@ -99,7 +98,7 @@ for (const size of [
       await expect(page.locator('.group.on .welcome')).toBeVisible();
       if (size.narrow) {
         // Back key with no tab: the file list opens.
-        await back(page);
+        await backKey(page);
         await expect(page.locator('aside.side.left')).toBeVisible();
         await check('file list');
         // Swipe to close the left drawer (back again would leave the app).
@@ -123,7 +122,7 @@ for (const size of [
         await page.keyboard.press('Escape');
         await expect(page.locator('.overlay')).toHaveCount(0);
         await page.getByRole('button', { name, exact: true }).first().click();
-        await back(page);
+        await backKey(page);
         await expect(page.locator('.overlay')).toHaveCount(0);
       }
       // Search in the left sidebar, then Esc.

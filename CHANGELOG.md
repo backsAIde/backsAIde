@@ -8,6 +8,28 @@ Testläufe und offene Punkte.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [9.2.1] – 29.12.2026
+
+Details: `docs/versionen/9.2.1.md`.
+
+### Behoben
+- **Anmeldeseite nach einem Neustart:** Ein neu gestarteter Server ist gesperrt, bis sich ein Admin anmeldet. In 9.2.0
+  antwortete er in diesem Zustand auf jede Seite mit Fehler 500, auch auf die Anmeldeseite. Im Browser ließ er sich
+  deshalb nicht mehr öffnen, und ein neu installierter Server ließ sich nicht einrichten. Jetzt liefert er die Seite aus. Hochgeladene Hilfe-Videos bleiben bis zum Entsperren
+  zurückgehalten. Auch die Liste der Hilfe-Videos meldet jetzt sauber „gesperrt“ statt eines internen Fehlers.
+- **Knopfabstand:** Unter Verwaltung, Bewerbungen klebte „Text speichern“ direkt am Kasten „Mail bei neuer Bewerbung“
+  (seit 9.1.19).
+
+### Sicherheit
+- **Mail-Modul und Diagramme:** `mailparser`, `domutils` und `dompurify` aktualisiert, weil für die alten Fassungen
+  Schwachstellen bekannt sind (unter anderem hohe Last durch präparierte HTML-Mails).
+- **Rechner-Agent (Windows):** mitgeliefertes Node.js von 24.20.0 auf 24.24.0 (Sicherheitsupdates). Der Installer lehnt
+  Ordner mit fremden Dateien ab und prüft vor dem Austausch alle Programmdateien.
+
+### Geändert
+- **Installer des Rechner-Agenten (Windows):** jetzt mit NSIS gebaut statt mit Inno Setup, weil ein Virenscanner den alten
+  Installer fälschlich meldete. Darin steckt nur noch der Agent selbst statt des ganzen Serverprogramms. Einfach über die vorhandene Installation spielen; Kopplung und Einstellungen bleiben.
+
 ## [9.2.0] – 19.12.2026
 
 Details: `docs/versionen/9.2.0.md`. Übernommen vom Probe-Server, was jedem Server nützt.

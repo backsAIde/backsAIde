@@ -3,6 +3,23 @@ import type { NewsEntry } from './neuigkeiten.js';
 
 export const NEUIGKEITEN: readonly NewsEntry[] = [
   {
+    "version": "9.2.1",
+    "date": "2026-12-29",
+    "kind": [
+      "features"
+    ],
+    "de": [
+      "Behoben: Nach einem Neustart des Servers erscheint die Anmeldeseite wieder, und neue Server lassen sich wieder einrichten. Seit 9.2.0 kam dort nur ein Fehler.",
+      "Verwaltung, Bewerbungen: Der Knopf „Text speichern“ hat wieder Abstand zum nächsten Kasten.",
+      "Rechner-Agent für Windows: neuer Installer, weil ein Virenscanner den alten fälschlich meldete. Kopplung und Einstellungen bleiben beim Update."
+    ],
+    "en": [
+      "Fixed: after a server restart the sign-in page appears again, and new servers can be set up again. Since 9.2.0 there was only an error.",
+      "Administration, Applications: the “Save text” button keeps its distance from the next box again.",
+      "Computer agent for Windows: new installer, because a virus scanner wrongly flagged the old one. Pairing and settings stay when updating."
+    ]
+  },
+  {
     "version": "9.2.0",
     "date": "2026-12-19",
     "kind": [
